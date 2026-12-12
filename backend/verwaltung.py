@@ -386,13 +386,28 @@ def _zugang(z: str) -> str:
 
 
 @admin.put("/regale/{rid}")
-def regal_aendern(rid: int, d: RegalDaten, umlagern: bool = False) -> dict:
+def regal_aendern(rid: int, d: RegalDaten, umlagern: bool = False, tauschen: bool = False) -> dict:
     """Regal ändern. Fallen belegte Fächer weg, wird erst nachgefragt (409, code=belegt);
-    mit ?umlagern=true wandern die Geräte ins nächstgelegene verbleibende Fach."""
+    mit ?umlagern=true wandern die Geräte ins nächstgelegene verbleibende Fach.
+    Ist der neue Name schon vergeben, kommt 409 (code=name_vergeben); mit ?tauschen=true
+    bekommt das andere Regal den bisherigen Namen dieses Regals."""
     with db.verbindung() as con:
         alt = con.execute("SELECT * FROM regal WHERE id=?", (rid,)).fetchone()
         if not alt:
             raise HTTPException(404, "Regal nicht gefunden.")
+        neuer_name = d.name.strip()
+        anderes = con.execute("SELECT id, name FROM regal WHERE name=? COLLATE NOCASE AND id<>?",
+                              (neuer_name, rid)).fetchone()
+        getauscht = None
+        if anderes:
+            if not tauschen:
+                raise HTTPException(409, {
+                    "code": "name_vergeben", "anderes_id": anderes["id"], "anderes_name": anderes["name"],
+                    "alter_name": alt["name"],
+                    "fehler": f"Den Namen „{anderes['name']}“ hat schon ein anderes Regal."})
+            # Platz schaffen: das andere Regal bekommt den bisherigen Namen dieses Regals
+            con.execute("UPDATE regal SET name=? WHERE id=?", (f"~tausch{rid}", anderes["id"]))
+            getauscht = {"id": anderes["id"], "name": alt["name"], "vorher": anderes["name"]}
         belegt = con.execute(
             "SELECT g.id, g.konzern_id, g.name, g.anzahl, g.notiz, f.ebene, f.spalte"
             " FROM fach f JOIN geraet g ON g.fach_id = f.id"
@@ -422,10 +437,45 @@ def regal_aendern(rid: int, d: RegalDaten, umlagern: bool = False) -> dict:
                       von=f"{alt['name']}-F{g['ebene']}-A{g['spalte']}", nach=f"{d.name.strip()}-F{e}-A{s_}",
                       anzahl=g["anzahl"], person="Regal verkleinert")
         con.execute("DELETE FROM fach WHERE regal_id=? AND (ebene > ? OR spalte > ?)", (rid, d.ebenen, d.faecher))
-        if (alt["ebenen"], alt["faecher"], alt["name"]) != (d.ebenen, d.faecher, d.name.strip()):
+        if getauscht:
+            con.execute("UPDATE regal SET name=? WHERE id=?", (getauscht["name"], getauscht["id"]))
+            protokoll(con, "Regalnamen getauscht", von=f"{alt['name']} ↔ {getauscht['vorher']}",
+                      nach=f"{neuer_name} / {getauscht['name']}")
+        if (alt["ebenen"], alt["faecher"], alt["name"]) != (d.ebenen, d.faecher, d.name.strip()) and not getauscht:
             protokoll(con, "Regal geändert", von=f"{alt['name']}: {alt['ebenen']} Fächer × {alt['faecher']} Abschnitte",
                       nach=f"{d.name.strip()}: {d.ebenen} Fächer × {d.faecher} Abschnitte")
-    return {"ok": True, "umgelagert": len(belegt)}
+    return {"ok": True, "umgelagert": len(belegt), "getauscht": getauscht}
+
+
+class RegalNamen(BaseModel):
+    namen: Dict[int, str]  # Regal-ID -> neuer Name
+
+
+@admin.post("/regale/namen")
+def regal_namen(d: RegalNamen) -> dict:
+    """Mehrere Regale auf einmal umbenennen (z. B. neu nummerieren). Namen dürfen dabei
+    untereinander die Plätze tauschen; am Ende muss jeder Name eindeutig sein."""
+    neu = {int(k): v.strip() for k, v in d.namen.items()}
+    if any(not v or len(v) > 20 for v in neu.values()):
+        raise HTTPException(400, "Jeder Regalname muss 1 bis 20 Zeichen haben.")
+    if len({v.lower() for v in neu.values()}) != len(neu):
+        raise HTTPException(400, "Ein Name kommt doppelt vor.")
+    with db.verbindung() as con:
+        alt = {r["id"]: r["name"] for r in con.execute("SELECT id, name FROM regal")}
+        fehlt = [k for k in neu if k not in alt]
+        if fehlt:
+            raise HTTPException(404, "Regal nicht gefunden.")
+        for rid in neu:  # erst Platzhalter, damit Namen die Plätze tauschen können
+            con.execute("UPDATE regal SET name=? WHERE id=?", (f"~umbenennen{rid}", rid))
+        try:
+            for rid, name in neu.items():
+                con.execute("UPDATE regal SET name=? WHERE id=?", (name, rid))
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "Mindestens ein Name gehört schon einem anderen Regal, das nicht mit umbenannt wird.")
+        geaendert = [f"{alt[k]}→{v}" for k, v in neu.items() if alt[k] != v]
+        if geaendert:
+            protokoll(con, "Regale umbenannt", von=f"{len(geaendert)} Regale", nach=", ".join(geaendert)[:500])
+    return {"ok": True, "alt": {k: alt[k] for k in neu}, "geaendert": len(geaendert)}
 
 
 @admin.delete("/regale/{rid}")
@@ -450,10 +500,87 @@ def regal_loeschen(rid: int, mit_inhalt: bool = False) -> dict:
         for g in inhalt:
             protokoll(con, "Gelöscht", g["name"], g["konzern"], von=f"{r[0]}-F{g['ebene']}-A{g['spalte']}",
                       anzahl=g["anzahl"], person="mit Regal gelöscht")
+        papierkorb = _regal_sichern(con, rid)
         con.execute("DELETE FROM geraet WHERE fach_id IN (SELECT id FROM fach WHERE regal_id=?)", (rid,))
         con.execute("DELETE FROM regal WHERE id=?", (rid,))
         protokoll(con, "Regal gelöscht", von=r[0])
-    return {"ok": True}
+    return {"ok": True, "papierkorb": papierkorb}
+
+
+def _regal_sichern(con: sqlite3.Connection, rid: int) -> dict:
+    """Alles, was zum Wiederherstellen eines Regals nötig ist (für „Rückgängig“)."""
+    return {
+        "regal": dict(con.execute("SELECT * FROM regal WHERE id=?", (rid,)).fetchone()),
+        "faecher": [dict(f) for f in con.execute("SELECT * FROM fach WHERE regal_id=?", (rid,))],
+        "geraete": [dict(g) for g in con.execute(
+            "SELECT g.*, k.name AS konzern, k.farbe AS konzern_farbe FROM geraet g JOIN fach f ON f.id=g.fach_id"
+            " JOIN konzern k ON k.id=g.konzern_id WHERE f.regal_id=?", (rid,))],
+    }
+
+
+class Wiederherstellen(BaseModel):
+    regale: List[dict] = []
+    elemente: List[dict] = []
+
+
+REGAL_SPALTEN = ("name", "beschreibung", "x", "y", "breite", "tiefe", "hoehe", "drehung", "ebenen", "faecher", "zugang")
+ELEMENT_SPALTEN = ("typ", "bezeichnung", "wand", "pos", "x", "y", "breite", "tiefe", "hoehe", "drehung", "anschlag", "oeffnet")
+
+
+def _frei(con: sqlite3.Connection, tabelle: str, id_) -> bool:
+    return isinstance(id_, int) and con.execute(f"SELECT 1 FROM {tabelle} WHERE id=?", (id_,)).fetchone() is None
+
+
+@admin.post("/wiederherstellen")
+def wiederherstellen(d: Wiederherstellen) -> dict:
+    """Gelöschte Regale (mit Fächern und Geräten) und Raumelemente zurückholen – möglichst mit
+    den alten IDs, damit Etiketten und Rückgängig-Schritte weiter passen."""
+    ids = {"regale": [], "elemente": []}
+    with db.verbindung() as con:
+        for p in d.regale:
+            r = p.get("regal") or {}
+            if con.execute("SELECT 1 FROM regal WHERE name=? COLLATE NOCASE", (r.get("name"),)).fetchone():
+                raise HTTPException(409, f"Es gibt inzwischen wieder ein Regal „{r.get('name')}“. "
+                                         "Bitte das erst umbenennen, dann noch einmal „Rückgängig“.")
+            werte = [r.get(s) for s in REGAL_SPALTEN]
+            if _frei(con, "regal", r.get("id")):
+                cur = con.execute(f"INSERT INTO regal (id, {', '.join(REGAL_SPALTEN)}) VALUES (?{', ?' * len(REGAL_SPALTEN)})",
+                                  [r["id"], *werte])
+            else:
+                cur = con.execute(f"INSERT INTO regal ({', '.join(REGAL_SPALTEN)}) VALUES ({', '.join('?' * len(REGAL_SPALTEN))})", werte)
+            rid = cur.lastrowid
+            fach_neu = {}
+            for f in p.get("faecher", []):
+                if _frei(con, "fach", f.get("id")):
+                    c = con.execute("INSERT INTO fach (id, regal_id, ebene, spalte) VALUES (?,?,?,?)",
+                                    (f["id"], rid, f["ebene"], f["spalte"]))
+                else:
+                    c = con.execute("INSERT INTO fach (regal_id, ebene, spalte) VALUES (?,?,?)", (rid, f["ebene"], f["spalte"]))
+                fach_neu[f.get("id")] = c.lastrowid
+            db.faecher_anlegen(con, rid, r["ebenen"], r["faecher"])
+            for g in p.get("geraete", []):
+                k = con.execute("SELECT id FROM konzern WHERE name=? COLLATE NOCASE", (g.get("konzern"),)).fetchone()
+                kid = k[0] if k else con.execute("INSERT INTO konzern (name, farbe) VALUES (?,?)",
+                                                 (g.get("konzern"), g.get("konzern_farbe") or "#64748b")).lastrowid
+                fid = fach_neu.get(g.get("fach_id"))
+                if fid is None:
+                    continue
+                con.execute("INSERT INTO geraet (konzern_id, fach_id, name, anzahl, notiz) VALUES (?,?,?,?,?)",
+                            (kid, fid, g["name"], g["anzahl"], g.get("notiz") or ""))
+                protokoll(con, "Wiederhergestellt", g["name"], g.get("konzern") or "", nach=r["name"], anzahl=g["anzahl"],
+                          person="Rückgängig")
+            protokoll(con, "Regal wiederhergestellt", nach=r["name"])
+            ids["regale"].append(rid)
+        for e in d.elemente:
+            werte = [e.get(s) for s in ELEMENT_SPALTEN]
+            spalten = ", ".join(ELEMENT_SPALTEN)
+            if _frei(con, "element", e.get("id")):
+                cur = con.execute(f"INSERT INTO element (id, {spalten}) VALUES (?{', ?' * len(ELEMENT_SPALTEN)})", [e["id"], *werte])
+            else:
+                cur = con.execute(f"INSERT INTO element ({spalten}) VALUES ({', '.join('?' * len(ELEMENT_SPALTEN))})", werte)
+            protokoll(con, "Element wiederhergestellt", nach=e.get("bezeichnung") or ELEMENT_TYPEN.get(e.get("typ"), ""))
+            ids["elemente"].append(cur.lastrowid)
+    return {"ok": True, **ids}
 
 
 class Zuruecksetzen(BaseModel):
@@ -605,9 +732,10 @@ def element_loeschen(eid: int) -> dict:
         e = con.execute("SELECT typ, bezeichnung FROM element WHERE id=?", (eid,)).fetchone()
         if not e:
             raise HTTPException(404, "Element nicht gefunden.")
+        papierkorb = dict(con.execute("SELECT * FROM element WHERE id=?", (eid,)).fetchone())
         con.execute("DELETE FROM element WHERE id=?", (eid,))
         protokoll(con, "Element gelöscht", von=e["bezeichnung"] or ELEMENT_TYPEN.get(e["typ"], e["typ"]))
-    return {"ok": True}
+    return {"ok": True, "papierkorb": papierkorb}
 
 
 # ================================================================ Verlauf (PIN)

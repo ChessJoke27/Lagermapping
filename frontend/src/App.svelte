@@ -46,6 +46,20 @@
 
   onMount(uebersichtLaden);
 
+  // Wurde das Programm im Hintergrund aktualisiert, die Seite neu laden lassen
+  let neueVersion = $state(false);
+  let ersterStand = null;
+  $effect(() => { if (status?.stand && !ersterStand) ersterStand = status.stand; });
+  onMount(() => {
+    const t = setInterval(async () => {
+      try {
+        const s = await fetch('/api/status', { cache: 'no-store' }).then((r) => r.json());
+        if (ersterStand && s.stand && s.stand !== ersterStand) neueVersion = true;
+      } catch { /* Server startet gerade neu */ }
+    }, 30000);
+    return () => clearInterval(t);
+  });
+
   // Nach jeder Änderung (Entnahme, Umlagern …) Übersicht und Suchergebnis aktualisieren
   let ersterLauf = true;
   $effect(() => {
@@ -112,6 +126,13 @@
     {/if}
   </div>
 </header>
+
+{#if neueVersion}
+  <div class="update" role="status">
+    <span>Das Programm wurde aktualisiert.</span>
+    <button class="knopf gelb" onclick={() => location.reload()}>Jetzt neu laden</button>
+  </div>
+{/if}
 
 <main class:breit={ansicht === 'verwaltung'}>
   {#if ansicht === 'verwaltung' && admin.token}
@@ -245,6 +266,10 @@
   .punkt { width: 16px; height: 16px; border-radius: 50%; background: var(--farbe); }
   .liste { display: flex; flex-direction: column; gap: 10px; }
   .grau { color: var(--grau); }
+  .update {
+    display: flex; gap: 14px; align-items: center; justify-content: center; flex-wrap: wrap;
+    padding: 10px 16px; background: #fef3c7; border-bottom: 2px solid #f59e0b; font-weight: 600;
+  }
   .fehler {
     margin-top: 18px; padding: 14px 18px; border-radius: 12px; display: flex; flex-direction: column; gap: 4px;
     background: #fef2f2; border: 2px solid #fecaca; color: #991b1b; font-size: 16px;

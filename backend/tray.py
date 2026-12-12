@@ -58,6 +58,38 @@ def autostart_umschalten() -> None:
     AUTOSTART.write_text(f'CreateObject("WScript.Shell").Run """{STARTER}""", 0, False\r\n', encoding="utf-16")
 
 
+# ---------------------------------------------------------------- Selbst-Update
+
+def update_waechter(faden, hauptprogramm) -> None:
+    """Werden die Programmdateien ersetzt (Update), startet sich die Lagerverwaltung von selbst neu.
+    Der neue Prozess löst den alten über /api/intern/beenden ab (siehe main.vorbereiten)."""
+    import subprocess
+
+    kandidat, seit, gestartet = None, 0.0, set()
+    while faden.is_alive():
+        time.sleep(10)
+        try:
+            neu = hauptprogramm._programmstand()
+        except Exception:
+            continue
+        if neu == hauptprogramm.STAND or neu in gestartet:
+            kandidat = None
+            continue
+        if neu != kandidat:  # erst warten, bis alle Dateien fertig kopiert sind
+            kandidat, seit = neu, time.time()
+            continue
+        if time.time() - seit < 15:
+            continue
+        print(f"Neuer Programmstand {neu} gefunden – starte neu …")
+        gestartet.add(neu)
+        flags = 0x00000008 if sys.platform == "win32" else 0  # DETACHED_PROCESS
+        try:
+            subprocess.Popen([sys.executable, "-m", "backend.tray", "--kein-browser"], cwd=str(db.BASIS),
+                             creationflags=flags, close_fds=True)
+        except OSError as e:
+            print(f"Neustart fehlgeschlagen: {e}")
+
+
 # ---------------------------------------------------------------- Hauptprogramm
 
 def _bild():
@@ -143,6 +175,7 @@ def main() -> None:
         symbol.stop()
 
     threading.Thread(target=waechter, daemon=True).start()
+    threading.Thread(target=update_waechter, args=(faden, hauptprogramm), daemon=True).start()
     symbol.run()  # blockiert, bis „Beenden“ gewählt wird
 
     hauptprogramm.NEUSTART = False

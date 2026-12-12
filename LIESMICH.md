@@ -67,6 +67,12 @@ Ohne Autostart von Hand starten: `start_mac.command`.
     automatisch gesichert. Beim Verkleinern (weniger Fächer oder Abschnitte) werden die Geräte auf Nachfrage
     ins nächstgelegene Fach umgelagert.
   - **Türen:** Eine Tür lässt sich als ★ Startpunkt für die Wegbeschreibung festlegen.
+  - **Rückgängig (Strg + Z)** nimmt auch Löschen zurück: Gelöschte Regale kommen samt Fächern und Geräten
+    wieder, gelöschte Türen und Hindernisse ebenso.
+  - **Regalnamen tauschen:** Bekommt ein Regal einen Namen, den schon ein anderes hat, fragt das Programm
+    nach und tauscht die beiden Namen. Der Name wird erst mit Enter oder beim Verlassen des Feldes übernommen.
+  - **🔢 Ab Eingang nummerieren:** R1 ist das Regal direkt am Eingang. Gezählt wird erst an den Wänden
+    entlang im Kreis, danach die Regale in der Raummitte Reihe für Reihe. Vorher kommt eine Vorschau.
 - **3D-Ansicht:** Bei den Wänden gibt es drei Modi. „Automatisch“ blendet die Wand aus, durch die man
   schaut. Dazu kommen „Durchsichtig“ und „Niedrig“.
 - **Weg zum Fach:** Beim Anklicken eines Treffers berechnet das Programm den Weg vom Eingang zum Fach
@@ -79,6 +85,11 @@ Ohne Autostart von Hand starten: `start_mac.command`.
 - **Neu beginnen** (unter „Excel & Backup“): nur alle Geräte oder alles löschen, z. B. um die Demodaten loszuwerden.
 - **Excel & Backup**: Bestand als Excel herunterladen, viele Geräte per Excel-Vorlage
   einlagern (mit Vorschau und Prüfung), Sicherungen ansehen, herunterladen und wiederherstellen.
+
+## Updates
+Werden die Programmdateien ersetzt (z. B. neue Version aus GitHub), startet sich die Lagerverwaltung unter
+Windows nach etwa einer halben Minute von selbst neu. Im Browser erscheint dann oben „Das Programm wurde
+aktualisiert – Jetzt neu laden“.
 
 ## Begriffe
 - **Fach** = ein Boden des Regals, von unten gezählt (Fach 1 = unten).

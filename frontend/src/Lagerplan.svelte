@@ -6,6 +6,7 @@
   import { onMount } from 'svelte';
   import Lager3D from './Lager3D.svelte';
   import { api, aktion, melden, bestaetigen, geaendert, ui } from './zustand.svelte.js';
+  import { reihenfolgeAbEingang } from './nummerierung.js';
   import { TYPEN, WAND_TYPEN, FREI_TYPEN, istWand, elementName, wandPunkt, wandLaenge, scharnierAmAnfang, schwenkRichtung } from './elementtypen.js';
 
   const RASTER = 10;   // cm – Raster beim Verschieben
@@ -18,7 +19,8 @@
   let elemente = $state([]);
   let auswahlListe = $state([]);        // [{ art: 'regal' | 'element', id }] – zuletzt gewählt steht hinten
   let status = $state('');              // '', 'speichert', 'ok', 'fehler'
-  let rueckgaengigListe = $state([]);   // [{ schritte: [{ art, id, daten }], text }]
+  // Rückgängig-Schritte: { schritte: [{ art, id, daten }] } · { namen: { id: alterName } } · { papierkorb: { regale, elemente } }
+  let rueckgaengigListe = $state([]);
   let fuehrung = $state(null);          // Hilfslinien beim Einrasten { x, y }
   let rahmen = $state(null);            // Auswahlrahmen { x0, y0, x1, y1, dazu }
   let zeige3d = $state(true);
@@ -125,6 +127,7 @@
       try {
         await api(url(art, o.id), { method: 'PUT', body: d });
       } catch (e) {
+        if (e.code === 'name_vergeben' && art === 'regal') return await namenTauschen(o, d, e.daten, vorher);
         // Fallen beim Verkleinern belegte Fächer weg? Dann nachfragen.
         if (e.code !== 'belegt' || art !== 'regal') throw e;
         const ok = await bestaetigen(`${e.message}\n\nSollen diese Geräte ins nächstgelegene verbleibende Fach von ${d.name} umgelagert werden?`,
@@ -150,6 +153,57 @@
     }
   }
 
+  /** Neuer Name gehört schon einem anderen Regal: nachfragen und die beiden Namen tauschen. */
+  async function namenTauschen(o, d, info, vorher) {
+    const k = schluessel('regal', o.id);
+    const alt = info?.alter_name ?? JSON.parse(vorher || '{}').name;
+    const anderer = info?.anderes_name ?? d.name;
+    const ok = await bestaetigen(
+      `Den Namen „${anderer}“ hat schon ein anderes Regal.\n\nSollen die beiden Regale ihre Namen tauschen?\n` +
+      `• dieses Regal heißt dann „${anderer}“\n• das bisherige Regal „${anderer}“ heißt dann „${alt}“\n\n` +
+      'Die Geräte bleiben, wo sie sind. Gedruckte Regalschilder und Etiketten sollten danach neu gedruckt werden.',
+      'Ja, Namen tauschen', false);
+    if (!ok) {
+      if (vorher) Object.assign(o, JSON.parse(vorher));
+      status = 'ok';
+      return null;
+    }
+    try {
+      const r = await api(`${url('regal', o.id)}?tauschen=true`, { method: 'PUT', body: { ...d, name: anderer } });
+      o.name = anderer;
+      gespeichert[k] = JSON.stringify(daten('regal', o));
+      const anders = regale.find((x) => x.id === r.getauscht?.id);
+      if (anders) {
+        anders.name = r.getauscht.name;
+        gespeichert[schluessel('regal', anders.id)] = JSON.stringify(daten('regal', anders));
+      }
+      if (r.getauscht) {
+        rueckgaengigListe = [...rueckgaengigListe.slice(-49),
+          { namen: { [o.id]: alt, [r.getauscht.id]: anderer }, text: `Namen getauscht: ${alt} ↔ ${anderer}` }];
+      }
+      status = 'ok';
+      geaendert();
+      melden(`Namen getauscht: Dieses Regal heißt jetzt ${anderer}, das andere ${alt}.`);
+      return null;
+    } catch (e) {
+      melden(e.message, 'fehler');
+      if (vorher) Object.assign(o, JSON.parse(vorher));
+      status = 'fehler';
+      return null;
+    }
+  }
+
+  /** Mehrere Regale auf einmal umbenennen (Nummerieren, Rückgängig von Tausch/Nummerieren). */
+  async function namenSetzen(namen) {
+    const r = await api('/api/admin/regale/namen', { method: 'POST', body: { namen } });
+    for (const [id, name] of Object.entries(namen)) {
+      const o = regale.find((x) => x.id === Number(id));
+      if (o) { o.name = name; gespeichert[schluessel('regal', o.id)] = JSON.stringify(daten('regal', o)); }
+    }
+    geaendert();
+    return r.alt;
+  }
+
   /** Mehrere Objekte speichern, ein gemeinsamer Rückgängig-Schritt. */
   async function gruppeSpeichern(eintraege, text) {
     const schritte = [];
@@ -164,8 +218,26 @@
     const schritt = rueckgaengigListe.at(-1);
     if (!schritt) return;
     rueckgaengigListe = rueckgaengigListe.slice(0, -1);
+    if (schritt.namen) {
+      try {
+        await namenSetzen(schritt.namen);
+        auswahlListe = Object.keys(schritt.namen).map((id) => ({ art: 'regal', id: Number(id) }));
+        melden(`Rückgängig – ${schritt.text}`);
+      } catch (e) { melden(e.message, 'fehler'); rueckgaengigListe = [...rueckgaengigListe, schritt]; }
+      return;
+    }
+    if (schritt.papierkorb) {
+      try {
+        const r = await api('/api/admin/wiederherstellen', { method: 'POST', body: schritt.papierkorb });
+        geaendert();
+        await laden();
+        auswahlListe = [...r.regale.map((id) => ({ art: 'regal', id })), ...r.elemente.map((id) => ({ art: 'element', id }))];
+        melden(`Rückgängig – ${schritt.text} (wieder da)`);
+      } catch (e) { melden(e.message, 'fehler'); rueckgaengigListe = [...rueckgaengigListe, schritt]; }
+      return;
+    }
     const eintraege = [];
-    for (const s of schritt.schritte) {
+    for (const s of schritt.schritte ?? []) {
       const o = objekt(s);
       if (!o) continue;
       Object.assign(o, s.daten);
@@ -503,18 +575,62 @@
     const text = stueck
       ? `${namen} löschen?\n\nDarin liegen noch ${stueck} Geräte – sie werden mitgelöscht. Vorher wird automatisch eine Sicherung angelegt (unter „Excel & Backup“ wiederherstellbar).`
       : `${namen} wirklich löschen?`;
-    if (!(await bestaetigen(text, stueck ? `Mit ${stueck} Geräten löschen` : 'Löschen'))) return;
+    if (!(await bestaetigen(text + '\n\nFalls es ein Versehen war: „↶ Rückgängig“ (Strg + Z) holt alles wieder zurück.',
+      stueck ? `Mit ${stueck} Geräten löschen` : 'Löschen'))) return;
     let ok = 0;
+    const korb = { regale: [], elemente: [] };
     for (const g of gruppe) {
       const u = g.art === 'regal' ? `${url('regal', g.o.id)}?mit_inhalt=true` : url('element', g.o.id);
-      if (await aktion(u, { method: 'DELETE' })) ok++;
+      const r = await aktion(u, { method: 'DELETE' });
+      if (!r) continue;
+      ok++;
+      if (r.papierkorb) (g.art === 'regal' ? korb.regale : korb.elemente).push(r.papierkorb);
     }
-    const weg = new Set(gruppe.map((g) => schluessel(g.art, g.o.id)));
-    rueckgaengigListe = rueckgaengigListe.filter((s) => !s.schritte.some((x) => weg.has(schluessel(x.art, x.id))));
+    if (korb.regale.length || korb.elemente.length) {
+      rueckgaengigListe = [...rueckgaengigListe.slice(-49), { papierkorb: korb, text: `${namen} gelöscht` }];
+    }
     keineAuswahl();
     geaendert();
     await laden();
     melden(`${ok === 1 ? namen : ok + ' Teile'} gelöscht.`);
+  }
+
+  // ------------------------------------------------------------ Nummerieren ab Eingang
+
+  function vorsilbe() {
+    const zaehler = {};
+    for (const r of regale) {
+      const m = /^(.*?)(\d+)$/.exec(String(r.name).trim());
+      if (m) zaehler[m[1]] = (zaehler[m[1]] ?? 0) + 1;
+    }
+    const beste = Object.entries(zaehler).sort((a, b) => b[1] - a[1])[0];
+    return beste ? beste[0] : 'R';
+  }
+
+  async function nummerieren() {
+    if (!regale.length) return;
+    const tuer = elemente.find((e) => e.id === raum.start_tuer) ?? elemente.find((e) => e.typ === 'tuer');
+    const reihe = reihenfolgeAbEingang(raum, regale, elemente);
+    const v = vorsilbe();
+    const namen = {};
+    reihe.forEach((r, i) => { namen[r.id] = `${v}${i + 1}`; });
+    const aenderungen = reihe.filter((r) => r.name !== namen[r.id]);
+    if (!aenderungen.length) return melden('Die Regale sind schon ab dem Eingang durchnummeriert.');
+    const vorschau = reihe.slice(0, 12).map((r) => `${namen[r.id]}  ←  bisher ${r.name}`).join('\n');
+    const ok = await bestaetigen(
+      `Regale ab ${tuer ? `„${elementName(tuer)}“` : 'dem Eingang'} neu nummerieren?\n\n` +
+      `${v}1 ist das Regal direkt am Eingang. Gezählt wird zuerst an den Wänden entlang im Kreis, ` +
+      'danach die Regale in der Raummitte Reihe für Reihe. ' +
+      `(${aenderungen.length} von ${reihe.length} Regalen bekommen einen neuen Namen).\n\n${vorschau}${reihe.length > 12 ? '\n…' : ''}\n\n` +
+      'Die Geräte bleiben, wo sie sind. Gedruckte Regalschilder und Etiketten bitte danach neu drucken. ' +
+      'Mit „↶ Rückgängig“ lässt sich das zurücknehmen.',
+      'Ja, neu nummerieren', false);
+    if (!ok) return;
+    try {
+      const alt = await namenSetzen(namen);
+      rueckgaengigListe = [...rueckgaengigListe.slice(-49), { namen: alt, text: 'Regale neu nummeriert' }];
+      melden(`${aenderungen.length} Regale neu nummeriert – ${v}1 steht jetzt am Eingang.`);
+    } catch (e) { melden(e.message, 'fehler'); }
   }
 
   // ------------------------------------------------------------ Gruppen-Werkzeuge
@@ -782,6 +898,8 @@
 <div class="werkzeug">
   <div class="gruppe">
     <button class="knopf haupt" onclick={neuesRegal}>＋ Regal</button>
+    <button class="knopf" onclick={nummerieren} disabled={!regale.length}
+      title="Nummeriert alle Regale ab dem Eingang: erst an den Wänden entlang, dann die Mitte Reihe für Reihe">🔢 Ab Eingang nummerieren</button>
     <div class="menue" role="presentation" onpointerdown={(e) => e.stopPropagation()}>
       <button class="knopf haupt hell" onclick={() => (menueOffen = !menueOffen)} aria-expanded={menueOffen}>
         ＋ Tür, Fenster, Hindernis ▾
@@ -1039,7 +1157,9 @@
         <h4>Bezeichnung</h4>
         <div class="zwei">
           <label class="feld"><span>Name</span>
-            <input bind:value={r.name} maxlength="20" oninput={() => spaeterSpeichern('regal', r)} /></label>
+            <input value={r.name} maxlength="20" title="Wird beim Verlassen des Feldes oder mit Enter übernommen"
+              onkeydown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur(); if (ev.key === 'Escape') { ev.currentTarget.value = r.name; ev.currentTarget.blur(); } }}
+              onchange={(ev) => { const n = ev.currentTarget.value.trim(); if (!n) { ev.currentTarget.value = r.name; return; } if (n !== r.name) { r.name = n; speichern('regal', r, true, 'Name geändert'); } }} /></label>
           <label class="feld"><span>Wo steht es?</span>
             <input bind:value={r.beschreibung} maxlength="120" placeholder="z. B. rechts neben der Werkbank" oninput={() => spaeterSpeichern('regal', r)} /></label>
         </div>
