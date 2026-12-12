@@ -249,7 +249,7 @@
 {/if}
 
 <style>
-  .raster { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 22px; align-items: start; }
+  .raster { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 22px; align-items: start; }
   @media (max-width: 900px) { .raster { grid-template-columns: 1fr; } }
   .konzern { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; margin-bottom: 12px; }
   .konzern i { width: 14px; height: 14px; border-radius: 50%; background: var(--farbe); }

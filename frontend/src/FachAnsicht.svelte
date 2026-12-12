@@ -63,7 +63,7 @@
 </Modal>
 
 <style>
-  .raster { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 20px; align-items: start; }
+  .raster { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 20px; align-items: start; }
   @media (max-width: 900px) { .raster { grid-template-columns: 1fr; } }
   .grau { color: var(--grau); margin-top: 0; }
   .leer { font-size: 18px; }

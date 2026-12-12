@@ -630,7 +630,10 @@
   function groesse() {
     const b = box.clientWidth;
     const h = vollbild ? box.clientHeight || window.innerHeight : hoehe;
-    renderer.setSize(b, h);
+    if (!b || !h) return;
+    // false: Größe nur intern setzen – per CSS füllt die Zeichenfläche immer genau den Kasten.
+    // Sonst bleibt sie nach dem Vollbild breit und schiebt das Fenster zur Seite.
+    renderer.setSize(b, h, false);
     kamera.aspect = b / h;
     kamera.updateProjectionMatrix();
   }
@@ -780,7 +783,8 @@
 
 <style>
   .drei { position: relative; border-radius: var(--r); overflow: hidden; background: var(--hell); border: 1px solid var(--linie); }
-  .drei :global(canvas) { display: block; touch-action: none; }
+  .drei { min-width: 0; width: 100%; }
+  .drei :global(canvas) { display: block; touch-action: none; width: 100% !important; height: 100% !important; }
   .drei.vollbild { position: fixed; inset: 0; z-index: 500; border-radius: 0; border: 0; width: 100vw; height: 100vh !important; height: 100dvh !important; }
   .drei:fullscreen { width: 100vw; height: 100vh !important; border-radius: 0; }
   .vollbild .gruppe button, .vollbild .einzeln { font-size: 16px; padding: 10px 14px; }
