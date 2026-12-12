@@ -1,4 +1,4 @@
-# Lagerverwaltung – „Wo liegt was?“  (Version 1.0)
+# Lagerverwaltung – „Wo liegt was?“  (Version 1.2)
 
 Lokale App für das Gerätelager: zeigt für jeden Konzern, in welchem Regal und in welchem Fach
 (Boden, von unten gezählt) ein Gerät liegt und wie viele es sind, mit einer 3D-Ansicht, in der das Fach
@@ -30,7 +30,11 @@ Autostart wieder entfernen: `mac_entfernen.command` (die Daten bleiben erhalten)
 Ohne Autostart von Hand starten: `start_mac.command`.
 
 ## Starten unter Windows
-- **Einmalig:** `einrichten_windows.bat` doppelklicken. Dabei wird Python eingerichtet und eine
+- **Am einfachsten:** `Lagerverwaltung-Setup-1.2.0.exe` ausführen. Es installiert ohne Administratorrechte
+  nach `%LOCALAPPDATA%\Lagerverwaltung`, holt bei Bedarf Python (über winget), legt Verknüpfungen auf dem
+  Desktop und im Startmenü an und trägt sich unter „Apps“ zum Entfernen ein. Die Lagerdaten bleiben bei
+  Updates und – wenn man es so wählt – auch beim Entfernen erhalten.
+- **Ohne Setup, einmalig:** `einrichten_windows.bat` doppelklicken. Dabei wird Python eingerichtet und eine
   Verknüpfung **„Lagerverwaltung“** auf dem Desktop angelegt. Python 3.9 oder neuer muss installiert sein.
 - **Normal starten:** die Verknüpfung „Lagerverwaltung“ auf dem Desktop (oder `Lager starten.vbs`)
   doppelklicken. Es öffnet sich **kein schwarzes Fenster**. Unten rechts im Infobereich neben der Uhr
@@ -46,12 +50,21 @@ Ohne Autostart von Hand starten: `start_mac.command`.
 
 **Kunden (ohne PIN)**
 - Gerät, Konzern oder Regal in die Suchzeile tippen. Es werden nur Geräte vorgeschlagen,
-  die gerade im Lager liegen.
+  die gerade im Lager liegen. Gesucht wird auch in „Was ist das?“ (z. B. „Netzwerkkabel grau“)
+  und in hinterlegten Codes.
+- **Barcode-Scanner** (USB oder Bluetooth, arbeitet wie eine Tastatur): einfach scannen, egal wo man
+  gerade ist. Gerätecode → das Gerät öffnet sich; QR-Code vom Fachetikett → der Inhalt des Fachs.
+  Ein noch unbekannter Code kann nach Anmeldung einem Gerät zugeordnet werden.
 - Treffer anklicken: Die 3D-Ansicht zeigt Regal und Fach rot markiert.
 - „Gerät entnehmen“: Anzahl wählen, optional eintragen, wer abholt, und bestätigen.
+  **„Kommt evtl. zurück“** anhaken, wenn z. B. zwei zum Einbau mitgehen: Der Posten steht dann unter
+  **„Unterwegs“** auf der Startseite. Dort „Erledigen …“: wie viele zurückkommen, der Rest gilt als verbaut.
+- Versehentlich entnommen? In der Meldung unten auf **„↶ Rückgängig“** (bis 15 Minuten).
 
-**Verwaltung (🔒 oben rechts, mit PIN)**
-- Beim allerersten Mal wird die PIN festgelegt.
+**Verwaltung (🔒 oben rechts, mit eigener PIN)**
+- Beim allerersten Mal wird die PIN des Benutzers „Chef“ festgelegt. Unter **„Benutzer“** bekommt jede
+  Person eine eigene PIN – im Verlauf steht dann, wer was gemacht hat. **Chef** darf alles,
+  **Mitarbeiter** alles außer Lagerplan, Konzerne, Benutzer, Tablet-Zugang und Sicherungen.
 - Angemeldet ist der Kopf dunkelrot. Nach 10 Minuten ohne Eingabe wird automatisch abgemeldet.
 - **+ Gerät einlagern**: Konzern, Gerät, Anzahl und Fach wählen. Konzern und Fach bleiben
   danach gewählt, so lassen sich viele Geräte schnell hintereinander erfassen.
@@ -78,10 +91,19 @@ Ohne Autostart von Hand starten: `start_mac.command`.
 - **Weg zum Fach:** Beim Anklicken eines Treffers berechnet das Programm den Weg vom Eingang zum Fach
   um Regale und Hindernisse herum. Er wird als Person, die das Paket holt, als laufende Pfeile oder als
   Fußspuren gezeigt. Die gewählten Ansichten merkt sich der Browser.
+- **Artikel**: alle Artikel, auch ohne Bestand. Je Artikel freiwillig: „Was ist das?“, Bereich,
+  Codes (Barcode, Artikel-/Seriennummer), Mindest- und Sollbestand, ein **Piktogramm** (über 60 zur Auswahl)
+  oder ein **Foto** (am iPad direkt mit der Kamera). Ohne Bild erscheint nirgends ein Platzhalter.
+- **Nachbestellen**: Artikel unter Mindestbestand (rot) bzw. unter Sollbestand (gelb).
+- **Inventur**: Regal für Regal zählen, Abweichungen übernehmen (steht im Verlauf).
+- Beim Einlagern schlägt das Programm passende Fächer vor („liegt hier schon“, „hier liegt Scanner
+  vom selben Konzern“, „leeres Fach“).
 - **Konzerne**: Namen und Farben verwalten.
 - **Verlauf**: wer wann was entnommen, eingelagert, umgelagert oder gelöscht hat.
-- **Drucken & Etiketten**: Bestandsliste je Konzern (mit Kästchen zum Abhaken),
-  große Regalschilder (A4 quer) und Fachetiketten für gängige A4-Etikettenbögen.
+- **Drucken & Etiketten**: Bestandsliste je Konzern (mit Kästchen zum Abhaken), **Einräumliste je Regal**,
+  große Regalschilder (A4 quer) und Fachetiketten für gängige A4-Etikettenbögen – auf Wunsch mit QR-Code.
+- **Abgleich mit Business Central** (unter „Excel & Backup“): die BC-Bestandsliste hochladen → das Programm
+  zeigt abweichende Mengen und übernimmt auf Wunsch Beschreibung, Bereich, Mindest- und Sollbestand.
 - **Neu beginnen** (unter „Excel & Backup“): nur alle Geräte oder alles löschen, z. B. um die Demodaten loszuwerden.
 - **Excel & Backup**: Bestand als Excel herunterladen, viele Geräte per Excel-Vorlage
   einlagern (mit Vorschau und Prüfung), Sicherungen ansehen, herunterladen und wiederherstellen.
@@ -136,10 +158,16 @@ Ohne GitHub geht es auch per USB-Stick: den Ordner ohne `.venv` und `daten` kopi
 ## Demodaten (nur zum Testen unter Windows)
 `demo_daten_windows.bat` löscht ALLE Daten und legt Beispieldaten an.
 
+## Automatische Tests
+`pip install -r requirements-dev.txt` und dann `python -m pytest tests` – die Tests laufen mit einer eigenen,
+leeren Datenbank und fassen die echten Daten nie an. Auf GitHub laufen sie bei jedem Hochladen automatisch.
+Windows-Setup neu bauen: `installer/bauen.sh` (braucht NSIS).
+
 ## Aufbau (für Entwickler)
 - `backend/`: Python (FastAPI) mit SQLite.
   - `main.py`: Suche
-  - `verwaltung.py`: PIN, Geräte, Regale
+  - `verwaltung.py`: Benutzer/PIN, Geräte, Regale
+  - `artikel.py`: Artikel-Stammdaten, Codes, Fotos, Unterwegs, Inventur, Nachbestellen, BC-Abgleich
   - `drucken.py`: Druckseiten
   - `daten_io.py`: Excel und Backup
 - `frontend/`: Svelte 5 und Three.js. Gebaut liegt die Oberfläche in `frontend/dist`.

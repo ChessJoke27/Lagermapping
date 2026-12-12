@@ -1,15 +1,17 @@
 // Gemeinsamer Zustand der Oberfläche: Anmeldung, Meldungen, Rückfragen, Datenstand.
 
-export const admin = $state({ token: null });
+export const admin = $state({ token: null, name: '', rolle: '' });
+export const istChef = () => admin.rolle === 'chef';
 export const ui = $state({ meldung: null, frage: null });
 // Wird nach jeder Änderung hochgezählt – Ansichten laden dann ihre Daten neu.
 export const daten = $state({ version: 0 });
 
 let meldungTimer;
-export function melden(text, art = 'ok') {
+/** Kurze Meldung unten. Optional mit Knopf, z. B. { text: 'Rückgängig', aktion: () => … }. */
+export function melden(text, art = 'ok', knopf = null) {
   clearTimeout(meldungTimer);
-  ui.meldung = { text, art };
-  meldungTimer = setTimeout(() => (ui.meldung = null), art === 'fehler' ? 6000 : 3000);
+  ui.meldung = { text, art, knopf };
+  meldungTimer = setTimeout(() => (ui.meldung = null), knopf ? 12000 : art === 'fehler' ? 6000 : 3000);
 }
 
 /** Rückfrage vor gefährlichen Aktionen. Liefert true (bestätigt) oder false. */
@@ -35,7 +37,7 @@ export async function api(url, { method = 'GET', body } = {}) {
     throw new Error('Keine Verbindung zum Lager-Programm. Läuft das schwarze Fenster noch?');
   }
   if (r.status === 401 && admin.token) {
-    admin.token = null;
+    admin.token = null; admin.name = ''; admin.rolle = '';
     throw new Error('Die Anmeldung ist abgelaufen. Bitte erneut mit PIN anmelden.');
   }
   let inhalt = null;

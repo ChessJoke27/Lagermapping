@@ -14,3 +14,7 @@ frontend/node_modules/
 # Betriebssystem
 .DS_Store
 Thumbs.db
+
+# Installer-Bauordner
+installer/staging/
+installer/*.exe

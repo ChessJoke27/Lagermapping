@@ -22,8 +22,9 @@ from .daten_io import auto_backup_starten, router as daten_router
 from .drucken import router as druck_router
 from .netz import router as netz_router
 from .verwaltung import router as verwaltung_router
+from . import artikel as artikel_modul
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 HOST = "127.0.0.1"
 PORT = 8765
 FRONTEND = db.BASIS / "frontend" / "dist"
@@ -61,6 +62,7 @@ app.include_router(verwaltung_router)
 app.include_router(daten_router)
 app.include_router(druck_router)
 app.include_router(netz_router)
+artikel_modul.router_einbinden(app)
 
 
 @app.middleware("http")
@@ -136,17 +138,26 @@ BESTAND_SQL = """
            k.id AS konzern_id, k.name AS konzern_name, k.farbe AS konzern_farbe,
            f.id AS fach_id, f.ebene, f.spalte,
            r.id AS regal_id, r.name AS regal_name, r.beschreibung AS regal_beschreibung,
-           r.faecher AS regal_faecher, r.ebenen AS regal_ebenen
+           r.faecher AS regal_faecher, r.ebenen AS regal_ebenen,
+           a.id AS artikel_id, COALESCE(a.beschreibung, '') AS beschreibung, COALESCE(a.bereich, '') AS bereich,
+           COALESCE(a.codes, '') AS codes, COALESCE(a.piktogramm, '') AS piktogramm, COALESCE(a.bild, '') AS bild
     FROM geraet g
     JOIN konzern k ON k.id = g.konzern_id
+    LEFT JOIN artikel a ON a.konzern_id = g.konzern_id AND a.name = g.name
     JOIN fach f ON f.id = g.fach_id
     JOIN regal r ON r.id = f.regal_id
     WHERE g.anzahl > 0
 """
 
 
+def _natuerlich(text: str) -> list:
+    return [float(t.replace(",", ".")) if re.fullmatch(r"\d+(?:,\d+)?", t) else t.lower()
+            for t in re.split(r"(\d+(?:,\d+)?)", text)]
+
+
 def _bestand(con: sqlite3.Connection) -> List[sqlite3.Row]:
-    return con.execute(BESTAND_SQL + " ORDER BY k.name, g.name").fetchall()
+    rows = con.execute(BESTAND_SQL).fetchall()
+    return sorted(rows, key=lambda r: (r["konzern_name"].lower(), _natuerlich(r["name"]), _natuerlich(r["regal_name"]), r["ebene"]))
 
 
 def _treffer(row: sqlite3.Row) -> dict:
@@ -155,6 +166,10 @@ def _treffer(row: sqlite3.Row) -> dict:
         "name": row["name"],
         "anzahl": row["anzahl"],
         "notiz": row["notiz"],
+        "artikel": {
+            "id": row["artikel_id"], "beschreibung": row["beschreibung"], "bereich": row["bereich"],
+            "codes": row["codes"], "piktogramm": row["piktogramm"], "bild": row["bild"],
+        },
         "fach": {
             "id": row["fach_id"],
             "ebene": row["ebene"],
@@ -223,7 +238,8 @@ def regale() -> dict:
     """Raum + alle Regale mit ihren Fächern (inkl. Belegung) – für 3D-Ansicht, Lagerplan und Fachauswahl."""
     with db.verbindung() as con:
         raum = {r["schluessel"]: r["wert"] for r in con.execute("SELECT * FROM einstellung")}
-        regale = [dict(r, faecherliste=[]) for r in con.execute("SELECT * FROM regal ORDER BY name")]
+        regale = sorted([dict(r, faecherliste=[]) for r in con.execute("SELECT * FROM regal")],
+                        key=lambda r: [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", r["name"])])
         nach_id = {r["id"]: r for r in regale}
         elemente = [dict(e) for e in con.execute("SELECT * FROM element ORDER BY id")]
         for f in con.execute(
@@ -264,6 +280,7 @@ def geraetenamen() -> list:
     with db.verbindung() as con:
         rows = con.execute(
             "SELECT name FROM geraet GROUP BY name COLLATE NOCASE "
+            "UNION SELECT name FROM artikel "
             "UNION SELECT geraet FROM verlauf WHERE geraet != '' ORDER BY 1 COLLATE NOCASE"
         ).fetchall()
     gesehen, namen = set(), []
@@ -282,8 +299,10 @@ def vorschlaege(q: str = Query("", max_length=100)) -> list:
     tokens = _woerter(eingabe)
     with db.verbindung() as con:
         geraete = con.execute(
-            "SELECT g.name, SUM(g.anzahl) AS stueck, GROUP_CONCAT(DISTINCT k.name) AS konzerne "
+            "SELECT g.name, SUM(g.anzahl) AS stueck, GROUP_CONCAT(DISTINCT k.name) AS konzerne, "
+            "MAX(COALESCE(a.beschreibung, '')) AS beschreibung "
             "FROM geraet g JOIN konzern k ON k.id = g.konzern_id "
+            "LEFT JOIN artikel a ON a.konzern_id = g.konzern_id AND a.name = g.name "
             "WHERE g.anzahl > 0 GROUP BY g.name COLLATE NOCASE"
         ).fetchall()
         konz = con.execute(
@@ -291,11 +310,11 @@ def vorschlaege(q: str = Query("", max_length=100)) -> list:
             "JOIN geraet g ON g.konzern_id = k.id AND g.anzahl > 0 GROUP BY k.id"
         ).fetchall()
 
-    kandidaten = [(r["name"], "geraet", r["stueck"], r["konzerne"]) for r in geraete]
-    kandidaten += [(r["name"], "konzern", r["stueck"], "") for r in konz]
+    kandidaten = [(r["name"], "geraet", r["stueck"], r["konzerne"], r["beschreibung"]) for r in geraete]
+    kandidaten += [(r["name"], "konzern", r["stueck"], "", "") for r in konz]
 
     ergebnis = []
-    for text, typ, stueck, info in kandidaten:
+    for text, typ, stueck, info, beschreibung in kandidaten:
         n = _norm(text)
         woerter = _woerter(text)
         if n.startswith(eingabe):
@@ -304,10 +323,12 @@ def vorschlaege(q: str = Query("", max_length=100)) -> list:
             rang = 1
         elif all(t in n for t in tokens):
             rang = 2
+        elif beschreibung and all(t in _norm(beschreibung) for t in tokens):
+            rang = 3  # gefunden über „Was ist das?“, z. B. „Netzwerkkabel“ → Patchkabel …
         else:
             continue
         ergebnis.append((rang, 0 if typ == "konzern" else 1, n, {
-            "text": text, "typ": typ, "stueck": stueck, "info": info or "",
+            "text": text, "typ": typ, "stueck": stueck, "info": info or "", "beschreibung": beschreibung or "",
         }))
     ergebnis.sort(key=lambda e: e[:3])
     return [e[3] for e in ergebnis[:8]]
@@ -326,7 +347,7 @@ def suche(q: str = Query("", max_length=100)) -> dict:
         if tokens:
             ft = fach_text(row)
             heu = " ".join([row["name"], row["konzern_name"], "regal " + row["regal_name"],
-                            ft["kurz"], row["notiz"]])
+                            ft["kurz"], row["notiz"], row["beschreibung"], row["bereich"], row["codes"]])
             heu_n = _norm(heu)
             if not all(t in heu_n for t in tokens):
                 continue

@@ -16,9 +16,9 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from . import db
-from .verwaltung import angemeldet
+from .verwaltung import nur_chef
 
-router = APIRouter(prefix="/api/admin/netz", dependencies=[Depends(angemeldet)])
+router = APIRouter(prefix="/api/admin/netz", dependencies=[Depends(nur_chef)])
 
 MODI = ("lokal", "wlan")
 

@@ -5,9 +5,13 @@
   import Drucken from './Drucken.svelte';
   import Daten from './Daten.svelte';
   import Tablet from './Tablet.svelte';
-  import { api, aktion, melden, bestaetigen, geaendert, daten } from './zustand.svelte.js';
+  import Artikel from './Artikel.svelte';
+  import Nachbestellen from './Nachbestellen.svelte';
+  import Inventur from './Inventur.svelte';
+  import Benutzer from './Benutzer.svelte';
+  import { api, aktion, melden, bestaetigen, geaendert, daten, istChef } from './zustand.svelte.js';
 
-  let reiter = $state('lagerplan');
+  let reiter = $state(istChef() ? 'lagerplan' : 'artikel');
 
   // ---- Konzerne
   let konzerne = $state([]);
@@ -60,8 +64,14 @@
     if (reiter === 'konzerne') konzerneLaden();
   });
 
-  const REITER = [['lagerplan', 'Lagerplan'], ['konzerne', 'Konzerne'], ['verlauf', 'Verlauf'], ['drucken', 'Drucken & Etiketten'], ['daten', 'Excel & Backup'], ['tablet', 'Tablet / iPad'], ['pin', 'PIN ändern']];
-  const AKTION_FARBE = { Entnahme: '#15803d', Eingelagert: '#1d4ed8', Umgelagert: '#ca8a04', Gelöscht: '#dc2626' };
+  // [id, Text, nur für Chef]
+  const ALLE_REITER = [['lagerplan', 'Lagerplan', true], ['artikel', 'Artikel', false], ['nachbestellen', 'Nachbestellen', false],
+    ['inventur', 'Inventur', false], ['verlauf', 'Verlauf', false], ['drucken', 'Drucken & Etiketten', false],
+    ['konzerne', 'Konzerne', true], ['daten', 'Excel & Backup', false], ['benutzer', 'Benutzer', true],
+    ['tablet', 'Tablet / iPad', true], ['pin', 'Meine PIN', false]];
+  let REITER = $derived(ALLE_REITER.filter(([, , chef]) => !chef || istChef()));
+  const AKTION_FARBE = { Entnahme: '#15803d', 'Entnahme (Rückgabe möglich)': '#15803d', Eingelagert: '#1d4ed8', Umgelagert: '#ca8a04',
+    Gelöscht: '#dc2626', Zurückgebracht: '#0891b2', Verbaut: '#7c3aed', Inventur: '#a16207' };
 </script>
 
 <nav class="wahl reiter">
@@ -72,6 +82,14 @@
 
 {#if reiter === 'lagerplan'}
   <Lagerplan />
+{:else if reiter === 'artikel'}
+  <Artikel />
+{:else if reiter === 'nachbestellen'}
+  <Nachbestellen />
+{:else if reiter === 'inventur'}
+  <Inventur />
+{:else if reiter === 'benutzer'}
+  <Benutzer />
 {:else if reiter === 'konzerne'}
   <div class="karte">
     <table>

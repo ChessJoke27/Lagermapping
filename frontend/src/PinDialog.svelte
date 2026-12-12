@@ -33,7 +33,7 @@
     }
     try {
       const r = await api('/api/admin/anmelden', { method: 'POST', body: { pin } });
-      admin.token = r.token;
+      admin.token = r.token; admin.name = r.name; admin.rolle = r.rolle;
       onschliessen();
     } catch (e) {
       fehler = e.message;
@@ -41,14 +41,14 @@
     }
   }
 
-  let titel = $derived(pinGesetzt ? 'Verwaltung – PIN eingeben' : 'Neue PIN festlegen');
+  let titel = $derived(pinGesetzt ? 'Verwaltung – eigene PIN eingeben' : 'Neue PIN festlegen');
 </script>
 
 <Modal {titel} {onschliessen}>
   {#if !pinGesetzt}
     <p class="info">
       {wiederholung === null
-        ? 'Es gibt noch keine PIN. Bitte eine PIN mit 4–8 Ziffern ausdenken. Nur wer sie kennt, kann Geräte einlagern, umlagern, löschen und den Lagerplan ändern.'
+        ? 'Es gibt noch keine PIN. Bitte eine PIN mit 4–8 Ziffern ausdenken – sie gehört dem Benutzer „Chef“. Weitere Personen mit eigener PIN lassen sich danach unter „Benutzer“ anlegen.'
         : 'Bitte dieselbe PIN zur Kontrolle noch einmal eingeben.'}
     </p>
   {/if}

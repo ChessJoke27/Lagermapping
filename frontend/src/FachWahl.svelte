@@ -12,6 +12,15 @@
     regalId = r ? r.id : regale[0]?.id ?? null;
   });
 
+  // Wird das Fach von außen gesetzt (z. B. Platzvorschlag), das passende Regal zeigen
+  let letzterWert = wert;
+  $effect(() => {
+    if (wert === letzterWert) return;
+    letzterWert = wert;
+    const r = regale.find((r) => r.faecherliste.some((f) => f.id === wert));
+    if (r && r.id !== regalId) regalId = r.id;
+  });
+
   let regal = $derived(regale.find((r) => r.id === regalId));
   let zeilen = $derived.by(() => {
     if (!regal) return [];

@@ -7,6 +7,9 @@
   import Modal from './Modal.svelte';
   import GeraetForm from './GeraetForm.svelte';
   import Verwaltung from './Verwaltung.svelte';
+  import FachAnsicht from './FachAnsicht.svelte';
+  import CodeUnbekannt from './CodeUnbekannt.svelte';
+  import Unterwegs from './Unterwegs.svelte';
   import { admin, ui, daten, api, aktion, melden } from './zustand.svelte.js';
 
   let suchbegriff = $state('');
@@ -20,6 +23,8 @@
   let detailId = $state(null);
   let pinOffen = $state(false);
   let einlagernOffen = $state(false);
+  let fachOffen = $state(null);        // Fach-ID (nach Scan des Fachetiketts)
+  let unbekannterCode = $state(null);
 
   async function suchen(q) {
     suchbegriff = q;
@@ -46,6 +51,54 @@
 
   onMount(uebersichtLaden);
 
+  // ---- Barcode-Scanner: tippt wie eine Tastatur, nur sehr schnell, und schließt mit Enter ab
+  let scanPuffer = [];
+  let scanErst = 0, scanLetzt = 0;
+  function tasteFuerScanner(e) {
+    const jetzt = performance.now();
+    if (e.key === 'Enter') {
+      const code = scanPuffer.join('');
+      const schnell = scanPuffer.length >= 4 && (jetzt - scanErst) / scanPuffer.length < 40 && jetzt - scanLetzt < 120;
+      scanPuffer = [];
+      if (!schnell) return;
+      const ziel = document.activeElement;
+      if (ziel?.closest?.('[data-scan-ziel]')) return; // z. B. Codes-Feld: dort soll der Code hinein
+      e.preventDefault();
+      e.stopPropagation();
+      // vom Scanner in ein Eingabefeld getippte Zeichen wieder entfernen
+      if (ziel && 'value' in ziel && typeof ziel.value === 'string' && ziel.value.endsWith(code)) {
+        ziel.value = ziel.value.slice(0, -code.length);
+        ziel.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      codeGescannt(code);
+      return;
+    }
+    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (jetzt - scanLetzt > 80) { scanPuffer = []; scanErst = jetzt; }
+    scanPuffer.push(e.key);
+    scanLetzt = jetzt;
+  }
+
+  async function codeGescannt(code) {
+    let r;
+    try { r = await api(`/api/code?c=${encodeURIComponent(code)}`); } catch (e) { return melden(e.message, 'fehler'); }
+    detailId = null;
+    if (r.typ === 'fach') { fachOffen = r.fach_id; return; }
+    if (r.typ === 'unbekannt') { unbekannterCode = r.code; return; }
+    const a = r.artikel.find((x) => x.bestand > 0) ?? r.artikel[0];
+    if (!a.bestand) return melden(`${a.name} (${a.konzern.name}) ist gerade nicht im Lager.`, 'fehler');
+    const voll = await api(`/api/artikel/${a.id}`);
+    if (voll.faecher.length === 1) detailId = voll.faecher[0].geraet_id;
+    else { ansicht = 'suche'; suchen(a.name); melden(`${a.name} liegt in ${voll.faecher.length} Fächern.`); }
+  }
+
+  // QR-Code auf dem Fachetikett mit der iPad-Kamera gescannt: …/#fach=123
+  function hashPruefen() {
+    const m = /fach=(\d+)/.exec(location.hash);
+    if (m) { fachOffen = Number(m[1]); history.replaceState(null, '', location.pathname); }
+  }
+  onMount(hashPruefen);
+
   // Wurde das Programm im Hintergrund aktualisiert, die Seite neu laden lassen
   let neueVersion = $state(false);
   let ersterStand = null;
@@ -71,7 +124,7 @@
 
   async function abmelden(hinweis = 'Abgemeldet.') {
     if (admin.token) await aktion('/api/admin/abmelden', { method: 'POST' });
-    admin.token = null;
+    admin.token = null; admin.name = ''; admin.rolle = '';
     ansicht = 'suche';
     einlagernOffen = false;
     melden(hinweis);
@@ -95,14 +148,14 @@
   }
 </script>
 
-<svelte:window onpointerdown={aktivitaet} onkeydown={aktivitaet} />
+<svelte:window onpointerdown={aktivitaet} onkeydown={aktivitaet} onkeydowncapture={tasteFuerScanner} onhashchange={hashPruefen} />
 
 <header class:admin={!!admin.token}>
   <button class="marke" onclick={() => { ansicht = 'suche'; suchen(''); }} title="Zur Startseite">
     <span class="logo" aria-hidden="true">▦</span>
     <span>
       <span class="titel">Lager</span>
-      <span class="unter">{admin.token ? 'Verwaltung angemeldet' : 'Wo liegt was?'}</span>
+      <span class="unter">{admin.token ? `Angemeldet: ${admin.name}${admin.rolle === 'chef' ? ' (Chef)' : ''}` : 'Wo liegt was?'}</span>
     </span>
   </button>
 
@@ -169,6 +222,7 @@
         </section>
       {/each}
     {:else}
+      <Unterwegs />
       <h2 class="abschnitt">Nach Konzern stöbern</h2>
       {#if konzerne.filter((k) => k.stueck > 0).length === 0}
         <p class="grau">Noch keine Geräte erfasst.{admin.token ? ' Oben auf „+ Gerät einlagern“ klicken.' : ''}</p>
@@ -191,6 +245,17 @@
   {#key detailId}
     <Detail gid={detailId} onschliessen={() => (detailId = null)} />
   {/key}
+{/if}
+
+{#if fachOffen}
+  {#key fachOffen}
+    <FachAnsicht fachId={fachOffen} onschliessen={() => (fachOffen = null)} onoeffnen={(id) => { fachOffen = null; detailId = id; }} />
+  {/key}
+{/if}
+
+{#if unbekannterCode}
+  <CodeUnbekannt code={unbekannterCode} onschliessen={() => (unbekannterCode = null)}
+    onzugeordnet={() => { const c = unbekannterCode; unbekannterCode = null; codeGescannt(c); }} />
 {/if}
 
 {#if pinOffen}
@@ -217,7 +282,12 @@
 {/if}
 
 {#if ui.meldung}
-  <div class="meldung {ui.meldung.art}" role="status">{ui.meldung.text}</div>
+  <div class="meldung {ui.meldung.art}" role="status">
+    <span>{ui.meldung.text}</span>
+    {#if ui.meldung.knopf}
+      <button class="meldeknopf" onclick={() => { const k = ui.meldung.knopf; ui.meldung = null; k.aktion(); }}>{ui.meldung.knopf.text}</button>
+    {/if}
+  </div>
 {/if}
 
 <style>
@@ -284,5 +354,7 @@
     box-shadow: 0 10px 30px rgb(0 0 0 / .25); max-width: min(720px, calc(100vw - 40px)); animation: hoch .15s ease-out;
   }
   .meldung.fehler { background: #991b1b; }
+  .meldung { display: flex; align-items: center; gap: 16px; }
+  .meldeknopf { background: #fff; color: #14532d; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 800; font-size: 15px; cursor: pointer; white-space: nowrap; }
   @keyframes hoch { from { opacity: 0; transform: translate(-50%, 10px); } }
 </style>

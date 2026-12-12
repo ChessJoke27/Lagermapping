@@ -1,12 +1,17 @@
 <script>
   // Ein Suchtreffer: Gerät + genauer Lagerplatz.
+  import ArtikelBild from './ArtikelBild.svelte';
   let { treffer, farbe, onclick } = $props();
 </script>
 
 <button class="treffer" style="--farbe: {farbe}" {onclick} title="Im 3D-Lager anzeigen">
   <div class="geraet">
-    <h3>{treffer.name}</h3>
-    {#if treffer.notiz}<p class="notiz">{treffer.notiz}</p>{/if}
+    <ArtikelBild artikel={treffer.artikel} groesse={treffer.artikel?.bild ? 64 : 48} />
+    <div>
+      <h3>{treffer.name}</h3>
+      {#if treffer.artikel?.beschreibung}<p class="beschreibung">{treffer.artikel.beschreibung}</p>{/if}
+      {#if treffer.notiz}<p class="notiz">{treffer.notiz}</p>{/if}
+    </div>
   </div>
   <div class="anzahl" title="Anzahl in diesem Fach">
     <b>{treffer.anzahl}</b><span>Stück</span>
@@ -37,6 +42,8 @@
   .treffer:hover { border-color: #94a3b8; box-shadow: 0 6px 18px rgb(0 0 0 / .07); }
   .pfeil { font-size: 34px; color: var(--grau); line-height: 1; }
   h3 { margin: 0; font-size: 20px; }
+  .geraet { display: flex; gap: 14px; align-items: center; min-width: 0; }
+  .beschreibung { margin: 3px 0 0; color: #334155; font-size: 15px; }
   .notiz { margin: 4px 0 0; color: var(--grau); font-size: 14px; }
   .anzahl { display: flex; flex-direction: column; align-items: center; min-width: 64px; }
   .anzahl b { font-size: 28px; line-height: 1; }

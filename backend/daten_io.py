@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from . import db
-from .verwaltung import angemeldet, protokoll, zusammenfuehren
+from .verwaltung import nur_chef, angemeldet, protokoll, zusammenfuehren
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(angemeldet)])
 
@@ -131,7 +131,7 @@ def backup_laden(name: str) -> FileResponse:
     return FileResponse(_backup_datei(name), filename=name, media_type="application/octet-stream")
 
 
-@router.post("/backups/{name}/wiederherstellen")
+@router.post("/backups/{name}/wiederherstellen", dependencies=[Depends(nur_chef)])
 def wiederherstellen(name: str) -> dict:
     quelle_pfad = _backup_datei(name)
     sicherung = backup_erstellen("vor-wiederherstellung")
@@ -152,7 +152,7 @@ class Zusatzordner(BaseModel):
     ordner: str = ""
 
 
-@router.put("/backups/zusatzordner")
+@router.put("/backups/zusatzordner", dependencies=[Depends(nur_chef)])
 def zusatzordner(d: Zusatzordner) -> dict:
     pfad = d.ordner.strip()
     if pfad and not Path(pfad).is_dir():
@@ -328,7 +328,7 @@ def _import_pruefen(inhalt: bytes) -> List[dict]:
     return ergebnis
 
 
-@router.post("/excel/import")
+@router.post("/excel/import", dependencies=[Depends(nur_chef)])
 async def excel_import(request: Request, uebernehmen: bool = False) -> dict:
     """Ohne ?uebernehmen=true nur prüfen (Vorschau). Mit: gültige Zeilen einlagern."""
     inhalt = await request.body()

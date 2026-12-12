@@ -11,6 +11,7 @@ import re
 import secrets
 import sqlite3
 import time
+from contextvars import ContextVar
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
@@ -21,7 +22,7 @@ from . import db
 router = APIRouter()
 
 SITZUNG_DAUER = 30 * 60  # Sekunden ohne Aktivität bis zur automatischen Abmeldung
-_sitzungen: Dict[str, float] = {}
+_sitzungen: Dict[str, dict] = {}  # Token -> {ablauf, id, name, rolle}
 _fehlversuche: List[float] = []
 
 
@@ -39,6 +40,9 @@ def fach_kurz(con: sqlite3.Connection, fach_id: int) -> str:
 
 def protokoll(con: sqlite3.Connection, aktion: str, geraet: str = "", konzern: str = "",
               von: str = "", nach: str = "", anzahl: Optional[int] = None, person: str = "") -> None:
+    if not person.strip():
+        b = aktueller_benutzer.get()
+        person = b["name"] if b else ""
     con.execute(
         "INSERT INTO verlauf (aktion, geraet, konzern, von, nach, anzahl, person) VALUES (?,?,?,?,?,?,?)",
         (aktion, geraet, konzern, von, nach, anzahl, person.strip()),
@@ -62,9 +66,16 @@ def konzern_name(con: sqlite3.Connection, kid: int) -> str:
     return r[0]
 
 
+def artikel_sichern(con: sqlite3.Connection, konzern_id: int, name: str) -> int:
+    """Stammdatensatz (Artikel) zu Konzern + Gerätename anlegen, falls es ihn noch nicht gibt."""
+    con.execute("INSERT OR IGNORE INTO artikel (konzern_id, name) VALUES (?, ?)", (konzern_id, name))
+    return con.execute("SELECT id FROM artikel WHERE konzern_id=? AND name=?", (konzern_id, name)).fetchone()[0]
+
+
 def zusammenfuehren(con: sqlite3.Connection, konzern_id: int, fach_id: int, name: str,
                     anzahl: int, notiz: str = "", ausser: Optional[int] = None) -> int:
     """Gleiches Gerät vom gleichen Konzern im gleichen Fach wird zusammengezählt statt doppelt geführt."""
+    artikel_sichern(con, konzern_id, name)
     vorhanden = con.execute(
         "SELECT id FROM geraet WHERE konzern_id = ? AND fach_id = ? AND name = ? COLLATE NOCASE AND id IS NOT ?",
         (konzern_id, fach_id, name, ausser),
@@ -82,7 +93,12 @@ def zusammenfuehren(con: sqlite3.Connection, konzern_id: int, fach_id: int, name
     return cur.lastrowid
 
 
-# ================================================================ PIN
+# ================================================================ Benutzer & Anmeldung
+
+# Wer gerade angemeldet ist (für den Verlauf). Wird in der async-Abhängigkeit gesetzt und
+# steht dadurch auch in den synchronen Endpunkten zur Verfügung.
+aktueller_benutzer: ContextVar[Optional[dict]] = ContextVar("aktueller_benutzer", default=None)
+
 
 def _hash(pin: str, salz: str) -> str:
     return hashlib.pbkdf2_hmac("sha256", pin.encode(), salz.encode(), 120_000).hex()
@@ -97,14 +113,23 @@ def _setzen(con: sqlite3.Connection, schluessel: str, wert: str) -> None:
     con.execute("INSERT OR REPLACE INTO einstellung VALUES (?, ?)", (schluessel, wert))
 
 
-def angemeldet(x_token: Optional[str] = Header(None), token: Optional[str] = Query(None)) -> None:
+async def angemeldet(x_token: Optional[str] = Header(None), token: Optional[str] = Query(None)) -> dict:
     """Prüft die Anmeldung. Das Token kommt per Header oder – für Downloads/Druckseiten – per ?token=."""
     x_token = x_token or token
     jetzt = time.time()
-    if not x_token or _sitzungen.get(x_token, 0) < jetzt:
+    sitzung = _sitzungen.get(x_token or "")
+    if not sitzung or sitzung["ablauf"] < jetzt:
         _sitzungen.pop(x_token or "", None)
         raise HTTPException(401, "Bitte mit PIN anmelden.")
-    _sitzungen[x_token] = jetzt + SITZUNG_DAUER
+    sitzung["ablauf"] = jetzt + SITZUNG_DAUER
+    aktueller_benutzer.set(sitzung)
+    return sitzung
+
+
+async def nur_chef(benutzer: dict = Depends(angemeldet)) -> dict:
+    if benutzer["rolle"] != "chef":
+        raise HTTPException(403, "Das darf nur ein Benutzer mit der Rolle „Chef“.")
+    return benutzer
 
 
 class PinEingabe(BaseModel):
@@ -121,10 +146,18 @@ def _pin_pruefen(pin: str) -> None:
         raise HTTPException(400, "Die PIN muss aus 4 bis 8 Ziffern bestehen.")
 
 
+def _benutzer_zur_pin(con: sqlite3.Connection, pin: str, ausser: Optional[int] = None) -> Optional[sqlite3.Row]:
+    """Jede PIN gehört genau einer Person – daran erkennt das Programm, wer sich anmeldet."""
+    for b in con.execute("SELECT * FROM benutzer WHERE id IS NOT ?", (ausser,)):
+        if hmac.compare_digest(b["pin_hash"], _hash(pin, b["pin_salz"])):
+            return b
+    return None
+
+
 @router.get("/api/admin/status")
 def admin_status() -> dict:
     with db.verbindung() as con:
-        return {"pin_gesetzt": _einstellung(con, "pin_hash") is not None}
+        return {"pin_gesetzt": con.execute("SELECT 1 FROM benutzer LIMIT 1").fetchone() is not None}
 
 
 @router.post("/api/admin/anmelden")
@@ -134,20 +167,25 @@ def anmelden(daten: PinEingabe) -> dict:
     if len(_fehlversuche) >= 5:
         raise HTTPException(429, "Zu viele falsche Versuche. Bitte eine Minute warten.")
     with db.verbindung() as con:
-        gespeichert = _einstellung(con, "pin_hash")
-        if gespeichert is None:
-            # Erste Anmeldung: die eingegebene PIN wird zur neuen PIN.
+        if con.execute("SELECT 1 FROM benutzer LIMIT 1").fetchone() is None:
+            # Erste Anmeldung überhaupt: die eingegebene PIN gehört ab jetzt dem Benutzer „Chef“.
             _pin_pruefen(daten.pin)
             salz = secrets.token_hex(8)
-            _setzen(con, "pin_salz", salz)
-            _setzen(con, "pin_hash", _hash(daten.pin, salz))
-            protokoll(con, "PIN festgelegt")
-        elif not hmac.compare_digest(gespeichert, _hash(daten.pin, _einstellung(con, "pin_salz") or "")):
+            con.execute("INSERT INTO benutzer (name, rolle, pin_hash, pin_salz) VALUES ('Chef','chef',?,?)",
+                        (_hash(daten.pin, salz), salz))
+            protokoll(con, "PIN festgelegt", person="Chef")
+        b = _benutzer_zur_pin(con, daten.pin)
+        if not b or not b["aktiv"]:
             _fehlversuche.append(jetzt)
-            raise HTTPException(403, "Falsche PIN.")
+            raise HTTPException(403, "Falsche PIN." if not b else "Dieser Benutzer ist gesperrt.")
     token = secrets.token_urlsafe(24)
-    _sitzungen[token] = jetzt + SITZUNG_DAUER
-    return {"token": token}
+    _sitzungen[token] = {"ablauf": jetzt + SITZUNG_DAUER, "id": b["id"], "name": b["name"], "rolle": b["rolle"]}
+    return {"token": token, "name": b["name"], "rolle": b["rolle"]}
+
+
+@router.get("/api/admin/ich")
+def ich(benutzer: dict = Depends(angemeldet)) -> dict:
+    return {"id": benutzer["id"], "name": benutzer["name"], "rolle": benutzer["rolle"]}
 
 
 @router.post("/api/admin/abmelden")
@@ -156,17 +194,93 @@ def abmelden(x_token: Optional[str] = Header(None)) -> dict:
     return {"ok": True}
 
 
-@router.post("/api/admin/pin", dependencies=[Depends(angemeldet)])
-def pin_aendern(daten: PinAenderung) -> dict:
+@router.post("/api/admin/pin")
+def pin_aendern(daten: PinAenderung, benutzer: dict = Depends(angemeldet)) -> dict:
+    """Eigene PIN ändern."""
     _pin_pruefen(daten.neu)
     with db.verbindung() as con:
-        if not hmac.compare_digest(_einstellung(con, "pin_hash") or "",
-                                   _hash(daten.alt, _einstellung(con, "pin_salz") or "")):
+        b = con.execute("SELECT * FROM benutzer WHERE id=?", (benutzer["id"],)).fetchone()
+        if not b or not hmac.compare_digest(b["pin_hash"], _hash(daten.alt, b["pin_salz"])):
             raise HTTPException(403, "Die bisherige PIN stimmt nicht.")
+        if _benutzer_zur_pin(con, daten.neu, ausser=b["id"]):
+            raise HTTPException(400, "Diese PIN ist schon vergeben. Bitte eine andere wählen.")
         salz = secrets.token_hex(8)
-        _setzen(con, "pin_salz", salz)
-        _setzen(con, "pin_hash", _hash(daten.neu, salz))
+        con.execute("UPDATE benutzer SET pin_hash=?, pin_salz=? WHERE id=?", (_hash(daten.neu, salz), salz, b["id"]))
         protokoll(con, "PIN geändert")
+    return {"ok": True}
+
+
+class BenutzerDaten(BaseModel):
+    name: str = Field(..., min_length=1, max_length=40)
+    rolle: str = Field("mitarbeiter", pattern="^(chef|mitarbeiter)$")
+    pin: Optional[str] = None
+    aktiv: bool = True
+
+
+def _chefs_uebrig(con: sqlite3.Connection, ohne: int) -> int:
+    return con.execute("SELECT COUNT(*) FROM benutzer WHERE rolle='chef' AND aktiv=1 AND id<>?", (ohne,)).fetchone()[0]
+
+
+@router.get("/api/admin/benutzer", dependencies=[Depends(nur_chef)])
+def benutzer_liste() -> list:
+    with db.verbindung() as con:
+        return [{"id": b["id"], "name": b["name"], "rolle": b["rolle"], "aktiv": bool(b["aktiv"]), "angelegt": b["angelegt"]}
+                for b in con.execute("SELECT * FROM benutzer ORDER BY rolle, name")]
+
+
+@router.post("/api/admin/benutzer", dependencies=[Depends(nur_chef)])
+def benutzer_neu(d: BenutzerDaten) -> dict:
+    if not d.pin:
+        raise HTTPException(400, "Bitte eine PIN für die neue Person festlegen.")
+    _pin_pruefen(d.pin)
+    with db.verbindung() as con:
+        if con.execute("SELECT 1 FROM benutzer WHERE name=?", (d.name.strip(),)).fetchone():
+            raise HTTPException(400, f"Den Namen „{d.name.strip()}“ gibt es schon.")
+        if _benutzer_zur_pin(con, d.pin):
+            raise HTTPException(400, "Diese PIN ist schon vergeben. Bitte eine andere wählen.")
+        salz = secrets.token_hex(8)
+        cur = con.execute("INSERT INTO benutzer (name, rolle, pin_hash, pin_salz, aktiv) VALUES (?,?,?,?,?)",
+                          (d.name.strip(), d.rolle, _hash(d.pin, salz), salz, int(d.aktiv)))
+        protokoll(con, "Benutzer angelegt", nach=f"{d.name.strip()} ({d.rolle})")
+    return {"id": cur.lastrowid}
+
+
+@router.put("/api/admin/benutzer/{bid}", dependencies=[Depends(nur_chef)])
+def benutzer_aendern(bid: int, d: BenutzerDaten) -> dict:
+    with db.verbindung() as con:
+        alt = con.execute("SELECT * FROM benutzer WHERE id=?", (bid,)).fetchone()
+        if not alt:
+            raise HTTPException(404, "Benutzer nicht gefunden.")
+        if (d.rolle != "chef" or not d.aktiv) and alt["rolle"] == "chef" and _chefs_uebrig(con, bid) == 0:
+            raise HTTPException(400, "Es muss mindestens einen aktiven Chef geben.")
+        if con.execute("SELECT 1 FROM benutzer WHERE name=? AND id<>?", (d.name.strip(), bid)).fetchone():
+            raise HTTPException(400, f"Den Namen „{d.name.strip()}“ gibt es schon.")
+        con.execute("UPDATE benutzer SET name=?, rolle=?, aktiv=? WHERE id=?", (d.name.strip(), d.rolle, int(d.aktiv), bid))
+        if d.pin:
+            _pin_pruefen(d.pin)
+            if _benutzer_zur_pin(con, d.pin, ausser=bid):
+                raise HTTPException(400, "Diese PIN ist schon vergeben. Bitte eine andere wählen.")
+            salz = secrets.token_hex(8)
+            con.execute("UPDATE benutzer SET pin_hash=?, pin_salz=? WHERE id=?", (_hash(d.pin, salz), salz, bid))
+        protokoll(con, "Benutzer geändert", von=alt["name"], nach=f"{d.name.strip()} ({d.rolle}{'' if d.aktiv else ', gesperrt'})")
+    for s in _sitzungen.values():  # laufende Anmeldungen übernehmen die neue Rolle
+        if s["id"] == bid:
+            s.update(name=d.name.strip(), rolle=d.rolle, ablauf=s["ablauf"] if d.aktiv else 0)
+    return {"ok": True}
+
+
+@router.delete("/api/admin/benutzer/{bid}", dependencies=[Depends(nur_chef)])
+def benutzer_loeschen(bid: int) -> dict:
+    with db.verbindung() as con:
+        alt = con.execute("SELECT * FROM benutzer WHERE id=?", (bid,)).fetchone()
+        if not alt:
+            raise HTTPException(404, "Benutzer nicht gefunden.")
+        if alt["rolle"] == "chef" and _chefs_uebrig(con, bid) == 0:
+            raise HTTPException(400, "Der letzte Chef kann nicht gelöscht werden.")
+        con.execute("DELETE FROM benutzer WHERE id=?", (bid,))
+        protokoll(con, "Benutzer gelöscht", von=alt["name"])
+    for t in [t for t, s in _sitzungen.items() if s["id"] == bid]:
+        _sitzungen.pop(t, None)
     return {"ok": True}
 
 
@@ -175,6 +289,11 @@ def pin_aendern(daten: PinAenderung) -> dict:
 class Entnahme(BaseModel):
     anzahl: int = Field(..., ge=1, le=10000)
     person: str = Field("", max_length=80)
+    rueckgabe: bool = False  # „kommt evtl. zurück“ → unter „Unterwegs“ merken
+
+
+RUECKGAENGIG_FRIST = 15 * 60  # Sekunden
+_entnahmen: Dict[str, dict] = {}
 
 
 @router.post("/api/geraete/{gid}/entnahme")
@@ -189,9 +308,43 @@ def entnehmen(gid: int, daten: Entnahme) -> dict:
         else:
             con.execute("UPDATE geraet SET anzahl = ?, geaendert = datetime('now','localtime') WHERE id = ?",
                         (rest, gid))
-        protokoll(con, "Entnahme", g["name"], g["konzern_name"], von=fach_kurz(con, g["fach_id"]),
-                  anzahl=daten.anzahl, person=daten.person)
-    return {"rest": rest}
+        von = fach_kurz(con, g["fach_id"])
+        unterwegs_id = None
+        if daten.rueckgabe:
+            unterwegs_id = con.execute(
+                "INSERT INTO unterwegs (konzern_id, name, notiz, fach_id, fach_text, anzahl, person) VALUES (?,?,?,?,?,?,?)",
+                (g["konzern_id"], g["name"], g["notiz"], g["fach_id"], von, daten.anzahl, daten.person.strip())).lastrowid
+        protokoll(con, "Entnahme" + (" (Rückgabe möglich)" if daten.rueckgabe else ""), g["name"], g["konzern_name"],
+                  von=von, anzahl=daten.anzahl, person=daten.person)
+        verlauf_id = con.execute("SELECT last_insert_rowid()").fetchone()[0]
+    jetzt = time.time()
+    for t in [t for t, e in _entnahmen.items() if e["zeit"] < jetzt - RUECKGAENGIG_FRIST]:
+        _entnahmen.pop(t, None)
+    token = secrets.token_urlsafe(12)
+    _entnahmen[token] = {"zeit": jetzt, "konzern_id": g["konzern_id"], "fach_id": g["fach_id"], "name": g["name"],
+                         "notiz": g["notiz"], "anzahl": daten.anzahl, "unterwegs_id": unterwegs_id,
+                         "verlauf_id": verlauf_id}
+    return {"rest": rest, "rueckgaengig": token}
+
+
+class EntnahmeZurueck(BaseModel):
+    token: str
+
+
+@router.post("/api/entnahme/rueckgaengig")
+def entnahme_rueckgaengig(d: EntnahmeZurueck) -> dict:
+    """Versehentliche Entnahme zurücknehmen (bis 15 Minuten danach)."""
+    e = _entnahmen.pop(d.token, None)
+    if not e or e["zeit"] < time.time() - RUECKGAENGIG_FRIST:
+        raise HTTPException(400, "Diese Entnahme kann nicht mehr zurückgenommen werden.")
+    with db.verbindung() as con:
+        if not con.execute("SELECT 1 FROM fach WHERE id=?", (e["fach_id"],)).fetchone():
+            raise HTTPException(400, "Das Fach gibt es nicht mehr.")
+        gid = zusammenfuehren(con, e["konzern_id"], e["fach_id"], e["name"], e["anzahl"], e["notiz"])
+        if e["unterwegs_id"]:
+            con.execute("DELETE FROM unterwegs WHERE id=?", (e["unterwegs_id"],))
+        con.execute("DELETE FROM verlauf WHERE id=?", (e["verlauf_id"],))
+    return {"ok": True, "id": gid}
 
 
 # ================================================================ Geräte (PIN)
@@ -217,6 +370,7 @@ class Umlagern(BaseModel):
 
 
 admin = APIRouter(prefix="/api/admin", dependencies=[Depends(angemeldet)])
+chef = APIRouter(prefix="/api/admin", dependencies=[Depends(nur_chef)])  # Lagerplan, Konzerne, Zurücksetzen
 
 
 @admin.post("/geraete")
@@ -236,6 +390,16 @@ def geraet_aendern(gid: int, d: GeraetAendern) -> dict:
     with db.verbindung() as con:
         alt = geraet_laden(con, gid)
         kname = konzern_name(con, d.konzern_id)
+        if (alt["name"], alt["konzern_id"]) != (name, d.konzern_id):
+            # Umbenannt: Stammdaten (Beschreibung, Codes, Bild …) mitnehmen, wenn sonst niemand den
+            # alten Namen nutzt und es den neuen noch nicht gibt.
+            andere = con.execute("SELECT COUNT(*) FROM geraet WHERE konzern_id=? AND name=? COLLATE NOCASE AND id<>?",
+                                 (alt["konzern_id"], alt["name"], gid)).fetchone()[0]
+            ziel = con.execute("SELECT id FROM artikel WHERE konzern_id=? AND name=?", (d.konzern_id, name)).fetchone()
+            if not andere and not ziel:
+                con.execute("UPDATE artikel SET konzern_id=?, name=? WHERE konzern_id=? AND name=?",
+                            (d.konzern_id, name, alt["konzern_id"], alt["name"]))
+            artikel_sichern(con, d.konzern_id, name)
         con.execute(
             "UPDATE geraet SET konzern_id=?, name=?, anzahl=?, notiz=?, geaendert=datetime('now','localtime')"
             " WHERE id=?", (d.konzern_id, name, d.anzahl, d.notiz.strip(), gid))
@@ -299,7 +463,7 @@ class KonzernDaten(BaseModel):
     farbe: str = Field("#64748b", pattern=r"^#[0-9a-fA-F]{6}$")
 
 
-@admin.post("/konzerne")
+@chef.post("/konzerne")
 def konzern_neu(d: KonzernDaten) -> dict:
     with db.verbindung() as con:
         try:
@@ -310,7 +474,7 @@ def konzern_neu(d: KonzernDaten) -> dict:
     return {"id": cur.lastrowid}
 
 
-@admin.put("/konzerne/{kid}")
+@chef.put("/konzerne/{kid}")
 def konzern_aendern(kid: int, d: KonzernDaten) -> dict:
     with db.verbindung() as con:
         alt = konzern_name(con, kid)
@@ -323,7 +487,7 @@ def konzern_aendern(kid: int, d: KonzernDaten) -> dict:
     return {"ok": True}
 
 
-@admin.delete("/konzerne/{kid}")
+@chef.delete("/konzerne/{kid}")
 def konzern_loeschen(kid: int) -> dict:
     with db.verbindung() as con:
         name = konzern_name(con, kid)
@@ -363,7 +527,7 @@ def _drehung(d: int) -> int:
     return d
 
 
-@admin.post("/regale")
+@chef.post("/regale")
 def regal_neu(d: RegalDaten) -> dict:
     with db.verbindung() as con:
         try:
@@ -385,7 +549,7 @@ def _zugang(z: str) -> str:
     return z
 
 
-@admin.put("/regale/{rid}")
+@chef.put("/regale/{rid}")
 def regal_aendern(rid: int, d: RegalDaten, umlagern: bool = False, tauschen: bool = False) -> dict:
     """Regal ändern. Fallen belegte Fächer weg, wird erst nachgefragt (409, code=belegt);
     mit ?umlagern=true wandern die Geräte ins nächstgelegene verbleibende Fach.
@@ -451,7 +615,7 @@ class RegalNamen(BaseModel):
     namen: Dict[int, str]  # Regal-ID -> neuer Name
 
 
-@admin.post("/regale/namen")
+@chef.post("/regale/namen")
 def regal_namen(d: RegalNamen) -> dict:
     """Mehrere Regale auf einmal umbenennen (z. B. neu nummerieren). Namen dürfen dabei
     untereinander die Plätze tauschen; am Ende muss jeder Name eindeutig sein."""
@@ -478,7 +642,7 @@ def regal_namen(d: RegalNamen) -> dict:
     return {"ok": True, "alt": {k: alt[k] for k in neu}, "geaendert": len(geaendert)}
 
 
-@admin.delete("/regale/{rid}")
+@chef.delete("/regale/{rid}")
 def regal_loeschen(rid: int, mit_inhalt: bool = False) -> dict:
     """Regal löschen. Liegen Geräte darin, wird erst nachgefragt (409, code=belegt);
     mit ?mit_inhalt=true werden die Geräte mitgelöscht (vorher automatisches Backup)."""
@@ -531,7 +695,7 @@ def _frei(con: sqlite3.Connection, tabelle: str, id_) -> bool:
     return isinstance(id_, int) and con.execute(f"SELECT 1 FROM {tabelle} WHERE id=?", (id_,)).fetchone() is None
 
 
-@admin.post("/wiederherstellen")
+@chef.post("/wiederherstellen")
 def wiederherstellen(d: Wiederherstellen) -> dict:
     """Gelöschte Regale (mit Fächern und Geräten) und Raumelemente zurückholen – möglichst mit
     den alten IDs, damit Etiketten und Rückgängig-Schritte weiter passen."""
@@ -587,7 +751,7 @@ class Zuruecksetzen(BaseModel):
     was: str  # geraete | alles
 
 
-@admin.post("/zuruecksetzen")
+@chef.post("/zuruecksetzen")
 def zuruecksetzen(d: Zuruecksetzen) -> dict:
     """Neu beginnen (z. B. Demodaten entfernen). Vorher wird immer ein Backup angelegt."""
     if d.was not in ("geraete", "alles"):
@@ -596,7 +760,9 @@ def zuruecksetzen(d: Zuruecksetzen) -> dict:
     sicherung = backup_erstellen("vor-neuanfang")
     with db.verbindung() as con:
         con.execute("DELETE FROM geraet")
+        con.execute("DELETE FROM unterwegs")
         if d.was == "alles":
+            con.execute("DELETE FROM artikel")
             con.execute("DELETE FROM fach")
             con.execute("DELETE FROM regal")
             con.execute("DELETE FROM element")
@@ -612,7 +778,7 @@ class StartTuer(BaseModel):
     id: Optional[int] = None
 
 
-@admin.put("/start-tuer")
+@chef.put("/start-tuer")
 def start_tuer(d: StartTuer) -> dict:
     """Welche Tür ist der Startpunkt für die Wegbeschreibung?"""
     with db.verbindung() as con:
@@ -625,7 +791,7 @@ def start_tuer(d: StartTuer) -> dict:
     return {"ok": True}
 
 
-@admin.put("/raum")
+@chef.put("/raum")
 def raum_aendern(d: RaumDaten) -> dict:
     with db.verbindung() as con:
         for r in con.execute("SELECT * FROM regal"):
@@ -702,7 +868,7 @@ def _element_pruefen(con: sqlite3.Connection, d: ElementDaten) -> dict:
     return werte
 
 
-@admin.post("/elemente")
+@chef.post("/elemente")
 def element_neu(d: ElementDaten) -> dict:
     with db.verbindung() as con:
         w = _element_pruefen(con, d)
@@ -713,7 +879,7 @@ def element_neu(d: ElementDaten) -> dict:
     return {"id": cur.lastrowid}
 
 
-@admin.put("/elemente/{eid}")
+@chef.put("/elemente/{eid}")
 def element_aendern(eid: int, d: ElementDaten) -> dict:
     with db.verbindung() as con:
         if not con.execute("SELECT 1 FROM element WHERE id=?", (eid,)).fetchone():
@@ -726,7 +892,7 @@ def element_aendern(eid: int, d: ElementDaten) -> dict:
     return {"ok": True}
 
 
-@admin.delete("/elemente/{eid}")
+@chef.delete("/elemente/{eid}")
 def element_loeschen(eid: int) -> dict:
     with db.verbindung() as con:
         e = con.execute("SELECT typ, bezeichnung FROM element WHERE id=?", (eid,)).fetchone()
@@ -755,3 +921,4 @@ def verlauf(grenze: int = 300, q: str = "") -> list:
 
 
 router.include_router(admin)
+router.include_router(chef)

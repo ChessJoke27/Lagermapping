@@ -6,6 +6,8 @@
   import Lager3D from './Lager3D.svelte';
   import FachWahl from './FachWahl.svelte';
   import GeraetForm from './GeraetForm.svelte';
+  import ArtikelForm from './ArtikelForm.svelte';
+  import ArtikelBild from './ArtikelBild.svelte';
   import { wegPlanen } from './wegsuche.js';
   import { admin, api, aktion, melden, bestaetigen, geaendert } from './zustand.svelte.js';
 
@@ -14,7 +16,10 @@
   let g = $state(null);
   let lager = $state(null);
   let fehler = $state('');
-  let modus = $state('ansicht'); // ansicht | entnahme | umlagern | bearbeiten
+  let modus = $state('ansicht'); // ansicht | entnahme | umlagern | bearbeiten | artikel
+  let artikel = $state(null);     // Stammdaten + alle Fächer, in denen der Artikel liegt
+  let rueckgabe = $state(false);
+  let fotoGross = $state(false);
   let menge = $state(1);
   let person = $state('');
   let zielFach = $state(null);
@@ -26,6 +31,7 @@
     try {
       [g, lager] = await Promise.all([api(`/api/geraete/${id}`), api('/api/regale')]);
       aktuelleId = id;
+      artikel = g.artikel?.id ? await api(`/api/artikel/${g.artikel.id}`).catch(() => null) : null;
     } catch (e) {
       fehler = e.message;
     }
@@ -54,11 +60,20 @@
       `${menge} Stück entnehmen`, false);
     if (!ok) return;
     arbeitet = true;
-    const r = await aktion(`/api/geraete/${g.id}/entnahme`, { method: 'POST', body: { anzahl: menge, person } });
+    const r = await aktion(`/api/geraete/${g.id}/entnahme`, { method: 'POST', body: { anzahl: menge, person, rueckgabe } });
     arbeitet = false;
     if (!r) return;
     geaendert();
-    melden(`${menge} × ${g.name} entnommen. Noch ${r.rest} im Fach.`);
+    const name = g.name;
+    melden(`${menge} × ${name} entnommen. Noch ${r.rest} im Fach.` + (rueckgabe ? ' Steht unter „Unterwegs“ auf der Startseite.' : ''), 'ok', {
+      text: '↶ Rückgängig',
+      aktion: async () => {
+        if (await aktion('/api/entnahme/rueckgaengig', { method: 'POST', body: { token: r.rueckgaengig } })) {
+          geaendert(); melden(`Entnahme von ${name} zurückgenommen.`);
+        }
+      },
+    });
+    rueckgabe = false;
     if (r.rest === 0) onschliessen();
     else { await laden(); modus = 'ansicht'; }
   }
@@ -117,6 +132,28 @@
           {#if g.notiz}<p class="notiz">{g.notiz}</p>{/if}
         </div>
 
+        {#if g.artikel?.beschreibung || g.artikel?.bild || g.artikel?.piktogramm || g.artikel?.bereich}
+          <div class="was">
+            <ArtikelBild artikel={g.artikel} groesse={g.artikel.bild ? 96 : 64} onclick={() => (fotoGross = true)} />
+            <div>
+              {#if g.artikel.beschreibung}<p class="beschreibung">{g.artikel.beschreibung}</p>{/if}
+              {#if g.artikel.bereich}<p class="bereich">{g.artikel.bereich}</p>{/if}
+            </div>
+          </div>
+        {/if}
+
+        {#if artikel && artikel.faecher.length > 1}
+          <div class="auch">
+            <span class="label">Liegt außerdem in</span>
+            <div class="wahl">
+              {#each artikel.faecher.filter((f) => f.geraet_id !== g.id) as f (f.geraet_id)}
+                <button onclick={() => { laden(f.geraet_id); modus = 'ansicht'; }}>{f.fach} · {f.anzahl} Stück</button>
+              {/each}
+            </div>
+            <small class="grau">Insgesamt {artikel.bestand} Stück im Lager</small>
+          </div>
+        {/if}
+
         {#if modus === 'ansicht'}
           <div class="aktionen">
             <button class="knopf gruen gross" onclick={() => zuModus('entnahme')}>Gerät entnehmen</button>
@@ -124,6 +161,7 @@
               <div class="verw">
                 <button class="knopf" onclick={() => zuModus('umlagern')}>Umlagern</button>
                 <button class="knopf" onclick={() => zuModus('bearbeiten')}>Bearbeiten</button>
+                {#if g.artikel?.id}<button class="knopf" onclick={() => zuModus('artikel')}>Beschreibung, Codes, Bild</button>{/if}
                 <button class="knopf gefahr" onclick={loeschen}>Löschen</button>
               </div>
             {/if}
@@ -140,6 +178,11 @@
             <label class="feld">
               <span>Wer holt ab? (optional)</span>
               <input bind:value={person} placeholder="z. B. Herr Meier, Edeka Rostock" maxlength="80" />
+            </label>
+            <label class="haken">
+              <input type="checkbox" bind:checked={rueckgabe} />
+              <span><b>Kommt evtl. zurück</b> – z. B. zwei zum Einbau mitgenommen, eins bleibt übrig.
+                Erscheint dann unter „Unterwegs“ auf der Startseite.</span>
             </label>
             <div class="reihe">
               <button class="knopf" onclick={() => (modus = 'ansicht')}>Abbrechen</button>
@@ -171,6 +214,12 @@
               </button>
             </div>
           </div>
+        {:else if modus === 'artikel'}
+          <div class="box">
+            <h3>Beschreibung, Codes, Bild</h3>
+            <ArtikelForm artikelId={g.artikel.id} onfertig={async () => { await laden(); modus = 'ansicht'; }}
+              onabbrechen={() => (modus = 'ansicht')} />
+          </div>
         {:else if modus === 'bearbeiten'}
           <div class="box">
             <h3>Bearbeiten</h3>
@@ -193,6 +242,12 @@
   {/if}
 </Modal>
 
+{#if fotoGross && g?.artikel?.bild}
+  <Modal titel={g.name} breit onschliessen={() => (fotoGross = false)}>
+    <img class="gross" src={`/api/bilder/${g.artikel.bild}`} alt={g.name} />
+  </Modal>
+{/if}
+
 <style>
   .raster { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 22px; align-items: start; }
   @media (max-width: 900px) { .raster { grid-template-columns: 1fr; } }
@@ -214,6 +269,15 @@
   .mengenzeile { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
   .grau { color: var(--grau); }
   .fehler { color: #b91c1c; }
+  .was { display: flex; gap: 14px; align-items: center; margin-top: 12px; }
+  .beschreibung { margin: 0; font-size: 16px; font-weight: 600; }
+  .bereich { margin: 2px 0 0; color: var(--grau); font-size: 14px; }
+  .auch { margin-top: 14px; }
+  .auch .wahl { margin: 4px 0; }
+  .haken { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; font-size: 14px; cursor: pointer;
+           background: #f8fafc; border: 2px solid var(--linie); border-radius: 10px; padding: 10px 12px; }
+  .haken input { width: 22px; height: 22px; flex: none; margin-top: 1px; }
+  .gross { max-width: 100%; max-height: 75vh; display: block; margin: 0 auto; border-radius: 12px; }
   .unter3d { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
   .wegtext { margin: 0 2px; color: var(--grau); font-size: 14px; }
 </style>

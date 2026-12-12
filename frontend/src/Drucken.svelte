@@ -11,6 +11,7 @@
   let format = $state('3x8');
   let start = $state(1);
   let rahmen = $state(false);
+  let qr = $state(true);
 
   onMount(async () => {
     [konzerne, regale, formate] = await Promise.all([
@@ -52,6 +53,15 @@
   </section>
 
   <section class="karte">
+    <h3>Einräumliste je Regal</h3>
+    <p class="grau">Regal für Regal, oberstes Fach zuerst – so wie man davor steht. Mit „Was ist das?“ und Kästchen zum Abhaken.
+      Ideal zum Einräumen nach der neuen Einteilung oder zur Kontrolle.</p>
+    <button class="knopf haupt" onclick={() => oeffnen('/druck/liste', { konzerne: konzernWahl.join(',') || 'alle', nach: 'regal' })}>
+      Einräumliste öffnen & drucken
+    </button>
+  </section>
+
+  <section class="karte">
     <h3>Regalschilder</h3>
     <p class="grau">Ein großes Schild pro Regal (A4 quer) mit Regalname, Standort und Fachübersicht – zum Aufhängen oben am Regal.</p>
     <div class="wahl">
@@ -81,11 +91,12 @@
         <input type="number" min="1" bind:value={start} />
       </label>
       <label class="haken"><input type="checkbox" bind:checked={rahmen} /> Schnittlinien mitdrucken (für normales Papier)</label>
+      <label class="haken"><input type="checkbox" bind:checked={qr} /> QR-Code aufs Etikett (zum Scannen)</label>
     </div>
     <p class="tipp">Tipp: Bei einem angefangenen Bogen die Nummer des ersten freien Etiketts eintragen (gezählt von links oben, zeilenweise).
       Beim Drucken „Tatsächliche Größe / 100 %“ und „Ränder: keine“ wählen. Erst einen Probedruck auf normalem Papier machen und gegen den Bogen halten.</p>
     <button class="knopf haupt" onclick={() => oeffnen('/druck/fachetiketten', {
-      regale: regalWahl.join(',') || 'alle', format, start: String(Math.max(1, Number(start) || 1)), rahmen: String(rahmen),
+      regale: regalWahl.join(',') || 'alle', format, start: String(Math.max(1, Number(start) || 1)), rahmen: String(rahmen), qr: String(qr),
     })}>Etiketten öffnen & drucken</button>
   </section>
 </div>

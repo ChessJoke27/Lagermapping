@@ -6,6 +6,7 @@ Die Seiten öffnen sich in einem neuen Browser-Tab und werden dort mit „Drucke
 from __future__ import annotations
 
 import datetime
+import re
 from html import escape
 from typing import List, Optional
 
@@ -44,6 +45,30 @@ def _seite(titel: str, css: str, inhalt: str, hinweis: str) -> HTMLResponse:
     return HTMLResponse(KOPF.format(titel=escape(titel), css=css, hinweis=escape(hinweis)) + inhalt + "</body></html>")
 
 
+def natuerlich(text: str) -> list:
+    """R2 vor R10 – Zahlen im Namen als Zahlen sortieren."""
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", str(text))]
+
+
+def _qr_svg(inhalt: str) -> str:
+    import qrcode
+    import qrcode.image.svg
+    bild = qrcode.make(inhalt, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=0)
+    svg = bild.to_string().decode("utf-8")
+    return svg[svg.index("<svg"):]
+
+
+def fach_qr_inhalt(fach_id: int) -> str:
+    """Im WLAN-Modus ein Link (iPad-Kamera öffnet direkt das Fach), sonst ein kurzer Code für den Scanner."""
+    from .netz import eigene_adressen, modus
+    if modus() == "wlan":
+        adressen = eigene_adressen()
+        if adressen:
+            from .main import PORT
+            return f"http://{adressen[0]}:{PORT}/#fach={fach_id}"
+    return f"LAGER-F{fach_id}"
+
+
 def _ids(text: Optional[str]) -> Optional[List[int]]:
     if not text or text == "alle":
         return None
@@ -56,17 +81,20 @@ def _ids(text: Optional[str]) -> Optional[List[int]]:
 # ---------------------------------------------------------------- Bestandsliste
 
 @router.get("/liste", response_class=HTMLResponse)
-def liste(konzerne: str = Query("alle")) -> HTMLResponse:
+def liste(konzerne: str = Query("alle"), nach: str = Query("konzern")) -> HTMLResponse:
     ids = _ids(konzerne)
     with db.verbindung() as con:
         sql = ("SELECT k.id AS kid, k.name AS konzern, k.farbe, g.name, g.anzahl, g.notiz, r.name AS regal,"
-               " r.beschreibung, f.ebene, f.spalte, r.faecher"
+               " r.beschreibung, f.ebene, f.spalte, r.faecher, COALESCE(a.beschreibung, '') AS was"
                " FROM geraet g JOIN konzern k ON k.id=g.konzern_id JOIN fach f ON f.id=g.fach_id"
-               " JOIN regal r ON r.id=f.regal_id WHERE g.anzahl > 0")
-        rows = con.execute(sql + " ORDER BY k.name COLLATE NOCASE, r.name COLLATE NOCASE, f.ebene, f.spalte,"
-                                 " g.name COLLATE NOCASE").fetchall()
+               " JOIN regal r ON r.id=f.regal_id"
+               " LEFT JOIN artikel a ON a.konzern_id=g.konzern_id AND a.name=g.name WHERE g.anzahl > 0")
+        rows = con.execute(sql).fetchall()
     if ids is not None:
         rows = [r for r in rows if r["kid"] in ids]
+    if nach == "regal":
+        return _einraeumliste(rows)
+    rows.sort(key=lambda r: (r["konzern"].lower(), natuerlich(r["regal"]), r["ebene"], r["spalte"], r["name"].lower()))
     heute = datetime.datetime.now().strftime("%d.%m.%Y %H:%M")
     gruppen: dict = {}
     for r in rows:
@@ -116,13 +144,67 @@ def liste(konzerne: str = Query("alle")) -> HTMLResponse:
     return _seite("Bestandsliste", css, "".join(teile), "Jeder Konzern beginnt auf einer neuen Seite.")
 
 
+def _einraeumliste(rows) -> HTMLResponse:
+    """Liste Regal für Regal (zum Einräumen bzw. Kontrollieren), oberstes Fach zuerst wie am Regal."""
+    rows = sorted(rows, key=lambda r: (natuerlich(r["regal"]), -r["ebene"], r["spalte"], r["konzern"].lower(), r["name"].lower()))
+    heute = datetime.datetime.now().strftime("%d.%m.%Y %H:%M")
+    gruppen: dict = {}
+    for r in rows:
+        gruppen.setdefault(r["regal"], []).append(r)
+    teile = []
+    for regal, eintraege in gruppen.items():
+        zeilen, letztes = [], None
+        for e in eintraege:
+            fach = f"F{e['ebene']}" + (f"-A{e['spalte']}" if e["faecher"] > 1 else "")
+            neu = fach != letztes
+            letztes = fach
+            zeilen.append(
+                f"<tr class='{'neu' if neu else ''}'><td class='ort'>{fach if neu else ''}</td>"
+                f"<td><i style='background:{escape(e['farbe'])}'></i>{escape(e['konzern'])}</td>"
+                f"<td>{escape(e['name'])}{'<div class=notiz>' + escape(e['was']) + '</div>' if e['was'] else ''}</td>"
+                f"<td class='zahl'>{e['anzahl']}</td><td class='check'></td></tr>")
+        konz = sorted({e["konzern"] for e in eintraege})
+        teile.append(f"""
+        <section>
+          <h1>Regal {escape(regal)}</h1>
+          <p class="info">{', '.join(escape(k) for k in konz)} · {len(eintraege)} Posten · {sum(e['anzahl'] for e in eintraege)} Teile · Stand {heute}</p>
+          <table>
+            <thead><tr><th>Fach</th><th>Konzern</th><th>Gerät</th><th>Anzahl</th><th>erledigt</th></tr></thead>
+            <tbody>{''.join(zeilen)}</tbody>
+          </table>
+          <p class="fuss">Oberstes Fach zuerst – so wie man vor dem Regal steht. Fach 1 = unten.</p>
+        </section>""")
+    css = """
+      @page { size: A4; margin: 12mm; }
+      section { padding: 20px 24px; page-break-after: always; }
+      section:last-child { page-break-after: auto; }
+      h1 { margin: 0; font-size: 34px; }
+      .info { color: #475569; margin: 4px 0 12px; }
+      table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      th { text-align: left; border-bottom: 2px solid #0f172a; padding: 5px; font-size: 10px; text-transform: uppercase; }
+      td { border-bottom: 1px solid #e2e8f0; padding: 4px 5px; vertical-align: top; }
+      tr.neu td { border-top: 2px solid #0f172a; }
+      tr { page-break-inside: avoid; }
+      td i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .ort { font-weight: 900; font-size: 15px; width: 54px; }
+      .zahl { text-align: right; font-weight: 700; width: 50px; }
+      .check { width: 54px; }
+      .check::after { content: ""; display: inline-block; width: 13px; height: 13px; border: 1.5px solid #0f172a; }
+      .notiz { color: #475569; font-size: 10.5px; }
+      .fuss { color: #64748b; font-size: 11px; }
+      @media screen { section { max-width: 900px; margin: 0 auto; border-bottom: 2px dashed #cbd5e1; } }
+    """
+    return _seite("Einräumliste", css, "".join(teile) or "<section><h1>Keine Geräte</h1></section>",
+                  "Ein Regal pro Seite – zum Einräumen und Kontrollieren.")
+
+
 # ---------------------------------------------------------------- Regalschilder
 
 @router.get("/regalschilder", response_class=HTMLResponse)
 def regalschilder(regale: str = Query("alle")) -> HTMLResponse:
     ids = _ids(regale)
     with db.verbindung() as con:
-        rows = [dict(r) for r in con.execute("SELECT * FROM regal ORDER BY name COLLATE NOCASE")]
+        rows = sorted([dict(r) for r in con.execute("SELECT * FROM regal")], key=lambda r: natuerlich(r["name"]))
     if ids is not None:
         rows = [r for r in rows if r["id"] in ids]
     teile = []
@@ -160,15 +242,16 @@ def regalschilder(regale: str = Query("alle")) -> HTMLResponse:
 
 @router.get("/fachetiketten", response_class=HTMLResponse)
 def fachetiketten(regale: str = Query("alle"), format: str = Query("3x8"), start: int = Query(1, ge=1),
-                  rahmen: bool = Query(False)) -> HTMLResponse:
+                  rahmen: bool = Query(False), qr: bool = Query(True)) -> HTMLResponse:
     fmt = ETIKETTEN.get(format)
     if not fmt:
         raise HTTPException(400, "Unbekanntes Etikettenformat.")
     ids = _ids(regale)
     with db.verbindung() as con:
         rows = con.execute(
-            "SELECT r.id, r.name, r.faecher, f.ebene, f.spalte FROM fach f JOIN regal r ON r.id=f.regal_id"
-            " ORDER BY r.name COLLATE NOCASE, f.ebene DESC, f.spalte").fetchall()
+            "SELECT r.id, r.name, r.faecher, f.id AS fach_id, f.ebene, f.spalte FROM fach f JOIN regal r ON r.id=f.regal_id"
+            ).fetchall()
+    rows = sorted(rows, key=lambda r: (natuerlich(r["name"]), -r["ebene"], r["spalte"]))
     if ids is not None:
         rows = [r for r in rows if r["id"] in ids]
 
@@ -176,9 +259,9 @@ def fachetiketten(regale: str = Query("alle"), format: str = Query("3x8"), start
     etiketten = [None] * (min(start, pro_bogen) - 1)  # schon verbrauchte Etiketten überspringen
     for r in rows:
         teil = f"Fach {r['ebene']}" + (f" · Abschnitt {r['spalte']}" if r["faecher"] > 1 else "")
-        etiketten.append(
-            f"<div class='r'>{escape(r['name'])}</div><div class='t'>{teil}</div>"
-            f"<div class='c'>{escape(r['name'])}-F{r['ebene']}" + (f"-A{r['spalte']}" if r["faecher"] > 1 else "") + "</div>")
+        text = (f"<div class='txt'><div class='r'>{escape(r['name'])}</div><div class='t'>{teil}</div>"
+                f"<div class='c'>{escape(r['name'])}-F{r['ebene']}" + (f"-A{r['spalte']}" if r["faecher"] > 1 else "") + "</div></div>")
+        etiketten.append((f"<div class='qr'>{_qr_svg(fach_qr_inhalt(r['fach_id']))}</div>" if qr else "") + text)
 
     boegen = []
     for i in range(0, max(len(etiketten), 1), pro_bogen):
@@ -192,9 +275,12 @@ def fachetiketten(regale: str = Query("alle"), format: str = Query("3x8"), start
                grid-template-columns: repeat({fmt['sp']}, {b}mm); grid-auto-rows: {h}mm;
                page-break-after: always; overflow: hidden; }}
       .bogen:last-child {{ page-break-after: auto; }}
-      .e {{ display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+      .e {{ display: flex; flex-direction: row; gap: 3mm; padding: 0 3mm; align-items: center; justify-content: center; text-align: center;
            {'outline: 1px dashed #94a3b8; outline-offset: -1px;' if rahmen else ''} }}
-      .r {{ font-size: {min(h * 0.95, 40):.0f}pt; font-weight: 900; line-height: 1; }}
+      .qr {{ width: {h * 0.72:.1f}mm; height: {h * 0.72:.1f}mm; flex: none; }}
+      .qr svg {{ width: 100%; height: 100%; display: block; }}
+      .txt {{ display: flex; flex-direction: column; align-items: center; }}
+      .r {{ font-size: {min(h * (0.7 if qr else 0.95), 40):.0f}pt; font-weight: 900; line-height: 1; }}
       .t {{ font-size: {min(h * 0.38, 15):.0f}pt; font-weight: 700; margin-top: 1.5mm; }}
       .c {{ font-size: 7pt; color: #475569; margin-top: 1mm; letter-spacing: .05em; }}
       @media screen {{ body {{ background: #e2e8f0; }} .bogen {{ background: #fff; margin: 16px auto; box-shadow: 0 4px 20px rgb(0 0 0 / .15); }}
@@ -202,7 +288,8 @@ def fachetiketten(regale: str = Query("alle"), format: str = Query("3x8"), start
     """
     anzahl = len(etiketten) - (min(start, pro_bogen) - 1)
     return _seite("Fachetiketten", css, "".join(boegen),
-                  f"{anzahl} Etiketten · {fmt['name']} · Beim Drucken „Tatsächliche Größe / 100 %“ wählen, Ränder: keine.")
+                  f"{anzahl} Etiketten · {fmt['name']} · Beim Drucken „Tatsächliche Größe / 100 %“ wählen, Ränder: keine."
+                  + (" QR-Code: mit dem Barcode-Scanner (oder im WLAN-Modus mit der iPad-Kamera) scannen → das Fach öffnet sich." if qr else ""))
 
 
 @router.get("/formate")

@@ -7,13 +7,15 @@ dadurch bleiben vorhandene Daten bei Updates erhalten.
 """
 from __future__ import annotations
 
+import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
 BASIS = Path(__file__).resolve().parent.parent
-DATEN_ORDNER = BASIS / "daten"
+# LAGER_DATEN: anderer Datenordner (z. B. für die automatischen Tests)
+DATEN_ORDNER = Path(os.environ["LAGER_DATEN"]) if os.environ.get("LAGER_DATEN") else BASIS / "daten"
 DB_PFAD = DATEN_ORDNER / "lager.db"
 
 MIGRATIONEN = [
@@ -121,11 +123,63 @@ MIGRATIONEN = [
     -- vorne und links die rechte Seite. So bleiben vorhandene Türen unverändert.
     UPDATE element SET anschlag = 'rechts' WHERE wand IN ('vorne', 'links');
     """,
+    # Version 5: Artikel-Stammdaten, Geräte unterwegs (Rückgabe), Benutzer mit eigener PIN
+    """
+    -- Stammdaten je Gerät und Konzern – unabhängig davon, in wie vielen Fächern es liegt.
+    -- Verknüpft mit geraet über (konzern_id, name). Bleibt auch bei Bestand 0 erhalten
+    -- (für Nachbestellen und die Autovervollständigung).
+    CREATE TABLE artikel (
+        id             INTEGER PRIMARY KEY,
+        konzern_id     INTEGER NOT NULL REFERENCES konzern(id) ON DELETE CASCADE,
+        name           TEXT NOT NULL COLLATE NOCASE,
+        beschreibung   TEXT NOT NULL DEFAULT '',   -- „Was ist das?“ in Alltagssprache
+        bereich        TEXT NOT NULL DEFAULT '',   -- z. B. Scanner, Bondrucker
+        codes          TEXT NOT NULL DEFAULT '',   -- Barcodes, Artikel- oder Seriennummern (eine je Zeile)
+        mindestbestand INTEGER,
+        sollbestand    INTEGER,
+        piktogramm     TEXT NOT NULL DEFAULT '',
+        bild           TEXT NOT NULL DEFAULT '',   -- Dateiname in daten/bilder
+        UNIQUE (konzern_id, name)
+    );
+    INSERT OR IGNORE INTO artikel (konzern_id, name) SELECT konzern_id, name FROM geraet;
+
+    -- Mitgenommen mit möglicher Rückgabe (z. B. zwei zum Einbau, eins kommt zurück)
+    CREATE TABLE unterwegs (
+        id         INTEGER PRIMARY KEY,
+        konzern_id INTEGER NOT NULL REFERENCES konzern(id) ON DELETE CASCADE,
+        name       TEXT NOT NULL,
+        notiz      TEXT NOT NULL DEFAULT '',
+        fach_id    INTEGER REFERENCES fach(id) ON DELETE SET NULL,
+        fach_text  TEXT NOT NULL DEFAULT '',
+        anzahl     INTEGER NOT NULL CHECK (anzahl > 0),
+        person     TEXT NOT NULL DEFAULT '',
+        zeit       TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+
+    -- Jede Person hat eine eigene PIN. Rolle 'chef' darf alles, 'mitarbeiter' alles außer
+    -- Lagerplan, Konzerne, Benutzer, Tablet-Zugang und Sicherungen/Zurücksetzen.
+    CREATE TABLE benutzer (
+        id       INTEGER PRIMARY KEY,
+        name     TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        rolle    TEXT NOT NULL DEFAULT 'mitarbeiter',
+        pin_hash TEXT NOT NULL,
+        pin_salz TEXT NOT NULL,
+        aktiv    INTEGER NOT NULL DEFAULT 1,
+        angelegt TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+    -- Die bisherige gemeinsame PIN wird zum Benutzer „Chef“.
+    INSERT INTO benutzer (name, rolle, pin_hash, pin_salz)
+    SELECT 'Chef', 'chef', h.wert, s.wert FROM einstellung h, einstellung s
+    WHERE h.schluessel = 'pin_hash' AND s.schluessel = 'pin_salz';
+    DELETE FROM einstellung WHERE schluessel IN ('pin_hash', 'pin_salz');
+    """,
 ]
+
+BILDER_ORDNER = DATEN_ORDNER / "bilder"
 
 
 def verbinden() -> sqlite3.Connection:
-    DATEN_ORDNER.mkdir(exist_ok=True)
+    DATEN_ORDNER.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(DB_PFAD)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
@@ -153,7 +207,14 @@ def migrieren() -> int:
             con.executescript(sql)
             con.execute(f"PRAGMA user_version = {nummer}")
             version = nummer
+        artikel_abgleichen(con)
         return version
+
+
+def artikel_abgleichen(con: sqlite3.Connection) -> None:
+    """Zu jedem Gerät gehört ein Artikel-Stammsatz (falls Geräte direkt in die Datenbank kamen)."""
+    if con.execute("SELECT 1 FROM sqlite_master WHERE name='artikel'").fetchone():
+        con.execute("INSERT OR IGNORE INTO artikel (konzern_id, name) SELECT konzern_id, name FROM geraet")
 
 
 def faecher_anlegen(con: sqlite3.Connection, regal_id: int, ebenen: int, faecher: int) -> None:

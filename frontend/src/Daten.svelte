@@ -1,7 +1,32 @@
 <script>
   // Excel-Import/-Export und Datensicherung (Backups).
   import { onMount } from 'svelte';
-  import { admin, api, aktion, melden, bestaetigen, geaendert } from './zustand.svelte.js';
+  import { admin, api, aktion, melden, bestaetigen, geaendert, istChef } from './zustand.svelte.js';
+
+  // ---- Abgleich mit der Bestandsliste aus Business Central
+  let bcDatei = $state(null);
+  let bc = $state(null);
+  let bcArbeitet = $state(false);
+  let bcFeld;
+  async function bcSenden(pfad) {
+    const r = await fetch(pfad, { method: 'POST', headers: { 'X-Token': admin.token }, body: await bcDatei.arrayBuffer() });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.fehler || `Fehler ${r.status}`);
+    return d;
+  }
+  async function bcPruefen() {
+    bcArbeitet = true;
+    try { bc = await bcSenden('/api/admin/bc/pruefen'); } catch (e) { melden(e.message, 'fehler'); } finally { bcArbeitet = false; }
+  }
+  async function bcStammdaten() {
+    if (!(await bestaetigen('„Was ist das?“, Bereich, Mindest- und Sollbestand aus der Liste übernehmen?\n\nMengen im Lager werden dabei NICHT verändert. Fehlende Konzerne und Artikel werden angelegt.', 'Übernehmen', false))) return;
+    bcArbeitet = true;
+    try {
+      const d = await bcSenden('/api/admin/bc/stammdaten');
+      melden(`${d.neu} neue und ${d.aktualisierte ?? d.aktualisiert} aktualisierte Artikel.`); geaendert();
+      bc = await bcSenden('/api/admin/bc/pruefen');
+    } catch (e) { melden(e.message, 'fehler'); } finally { bcArbeitet = false; }
+  }
 
   // ---- Excel
   let datei = $state(null);
@@ -100,6 +125,39 @@
     <button class="knopf haupt" onclick={() => herunterladen('/api/admin/excel/export')}>Bestand als Excel herunterladen</button>
   </section>
 
+  {#if istChef()}
+  <section class="karte breit">
+    <h3>Abgleich mit der Bestandsliste (Business Central)</h3>
+    <p class="grau">Die Liste aus BC (Spalten Firma, Bereich, Produkt/Bezeichnung, Was ist das?, Lagerortbestand, Mindestbestand, Sollbestand)
+      hochladen. Das Programm zeigt, wo die Mengen abweichen und was noch gar nicht eingelagert ist. Auf Wunsch übernimmt es
+      Beschreibung, Bereich, Mindest- und Sollbestand – Mengen ändert es nie von selbst.</p>
+    <div class="zeile">
+      <input bind:this={bcFeld} type="file" accept=".xls,.xlsx" onchange={(e) => { bcDatei = e.currentTarget.files?.[0] ?? null; bc = null; }} />
+      <button class="knopf haupt" disabled={!bcDatei || bcArbeitet} onclick={bcPruefen}>Vergleichen</button>
+      {#if bc}<button class="knopf" disabled={bcArbeitet} onclick={bcStammdaten}>Beschreibungen & Mindest-/Sollbestand übernehmen</button>{/if}
+    </div>
+    {#if bc}
+      <p><b>{bc.zeilen}</b> Zeilen gelesen · <b>{bc.abweichungen.length}</b> Mengen weichen ab · <b>{bc.nicht_eingelagert.length}</b> laut Liste vorhanden, aber nicht im Programm
+        {#if bc.neue_konzerne.length} · neue Konzerne: {bc.neue_konzerne.join(', ')}{/if}</p>
+      {#if bc.abweichungen.length}
+        <details open>
+          <summary>Abweichende Mengen</summary>
+          <table class="bc"><thead><tr><th>Konzern</th><th>Artikel</th><th>Liste</th><th>Programm</th></tr></thead>
+            <tbody>{#each bc.abweichungen as z}<tr><td>{z.firma}</td><td>{z.name}</td><td class="z">{z.bestand}</td><td class="z">{z.im_programm}</td></tr>{/each}</tbody></table>
+        </details>
+      {/if}
+      {#if bc.nicht_eingelagert.length}
+        <details>
+          <summary>Laut Liste vorhanden, aber noch nicht eingelagert ({bc.nicht_eingelagert.length})</summary>
+          <table class="bc"><thead><tr><th>Konzern</th><th>Artikel</th><th>Liste</th></tr></thead>
+            <tbody>{#each bc.nicht_eingelagert as z}<tr><td>{z.firma}</td><td>{z.name}</td><td class="z">{z.bestand}</td></tr>{/each}</tbody></table>
+        </details>
+      {/if}
+    {/if}
+  </section>
+  {/if}
+
+  {#if istChef()}
   <section class="karte">
     <h3>Excel-Import</h3>
     <p class="grau">Viele Geräte auf einmal einlagern. Spalten: Konzern, Gerät, Anzahl, Regal, Fach (von unten), Abschnitt (nur bei unterteilten Fächern), Notiz. Die Regale müssen im Lagerplan schon angelegt sein.</p>
@@ -132,7 +190,9 @@
       </div>
     </section>
   {/if}
+  {/if}
 
+  {#if istChef()}
   <section class="karte breit neu">
     <h3>Neu beginnen</h3>
     <p class="grau">Zum Beispiel um die Demodaten loszuwerden, bevor das echte Lager eingerichtet wird. Vor dem Löschen wird immer automatisch gesichert.</p>
@@ -141,6 +201,7 @@
       <button class="knopf gefahr voll" onclick={() => neuBeginnen('alles')}>Alles löschen (leeres Lager)</button>
     </div>
   </section>
+  {/if}
 
   <section class="karte breit">
     <h3>Datensicherung</h3>
@@ -183,6 +244,12 @@
   .grau { color: var(--grau); margin: 0; }
   code { background: var(--hell); padding: 2px 6px; border-radius: 6px; font-size: 13px; word-break: break-all; }
   input[type='file'] { font-size: 15px; }
+  .bc { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+  .bc td, .bc th { padding: 4px 6px; border-bottom: 1px solid var(--linie); text-align: left; }
+  .bc .z { text-align: right; font-weight: 700; }
+  .zeile { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  details { width: 100%; max-height: 360px; overflow: auto; }
+  summary { cursor: pointer; font-weight: 700; }
   .tabelle { width: 100%; max-height: 420px; overflow: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th { text-align: left; font-size: 12px; text-transform: uppercase; color: var(--grau); padding: 6px 8px; border-bottom: 2px solid var(--linie); position: sticky; top: 0; background: #fff; }

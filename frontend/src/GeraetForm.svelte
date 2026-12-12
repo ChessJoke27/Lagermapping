@@ -19,7 +19,19 @@
   let neuerKonzern = $state(null);
   let speichert = $state(false);
   let zuletzt = $state([]);
+  let vorschlaege = $state([]);   // „Wo ist Platz?“
   let namensFeld;
+  let vTimer;
+
+  // Platzvorschläge, sobald Konzern (und evtl. Name) feststehen
+  $effect(() => {
+    if (!neu || !konzernId) { vorschlaege = []; return; }
+    const n = name.trim();
+    clearTimeout(vTimer);
+    vTimer = setTimeout(async () => {
+      vorschlaege = await api(`/api/platz?konzern_id=${konzernId}&name=${encodeURIComponent(n)}`).catch(() => []);
+    }, 250);
+  });
 
   const FARBEN = ['#eab308', '#1d4ed8', '#16a34a', '#dc2626', '#9333ea', '#ea580c', '#0891b2', '#db2777', '#4d7c0f', '#64748b'];
 
@@ -126,6 +138,16 @@
   {#if neu}
     <div class="feld">
       <span>Fach</span>
+      {#if vorschlaege.length}
+        <div class="vorschlaege">
+          <small>Vorschläge:</small>
+          {#each vorschlaege as v (v.fach_id)}
+            <button type="button" class:an={v.fach_id === fachId} onclick={() => (fachId = v.fach_id)} title={v.grund}>
+              <b>{v.fach}</b> <span>{v.grund}</span>
+            </button>
+          {/each}
+        </div>
+      {/if}
       <FachWahl {regale} bind:wert={fachId} />
     </div>
   {/if}
@@ -153,6 +175,11 @@
   .neuk { display: flex; gap: 8px; margin-top: 8px; }
   .neuk input { flex: 1; padding: 9px 12px; border: 2px solid var(--linie); border-radius: 10px; font-size: 16px; }
   .zeile { display: flex; gap: 16px; align-items: flex-start; }
+  .vorschlaege { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .vorschlaege small { color: var(--grau); margin-right: 4px; }
+  .vorschlaege button { border: 2px solid var(--linie); background: #fff; border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: 14px; }
+  .vorschlaege button span { color: var(--grau); font-size: 12px; }
+  .vorschlaege button.an { border-color: #dc2626; background: #fef2f2; }
   .name { flex: 1; }
   .zuletzt {
     display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 4px 0 14px;

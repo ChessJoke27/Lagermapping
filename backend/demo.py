@@ -68,6 +68,7 @@ def main() -> None:
                 (random.choice(konzern_ids), random.choice(faecher), random.choice(GERAETE),
                  random.choice([1, 1, 1, 2, 2, 3, 4, 5, 8])),
             )
+    db.migrieren()  # Artikel-Stammsätze zu den Demogeräten
     print("Demodaten angelegt:", db.DB_PFAD)
 
 

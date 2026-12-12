@@ -73,7 +73,7 @@
       onkeydown={taste}
       onfocus={() => (offen = vorschlaege.length > 0 && !!eingabe)}
       onblur={() => setTimeout(() => (offen = false), 150)}
-      placeholder="Gerät, Konzern oder Regal suchen …"
+      placeholder="Gerät suchen – oder Barcode scannen …"
       autocomplete="off"
       spellcheck="false"
       aria-label="Suche"
