@@ -14,9 +14,9 @@
   <div class="ort">
     <div class="platz">
       <span class="regal">{treffer.regal.name}</span>
-      <span class="teil">Ebene <b>{treffer.fach.ebene}</b> von unten</span>
+      <span class="teil">Fach <b>{treffer.fach.ebene}</b> von unten</span>
       {#if treffer.regal.faecher > 1}
-        <span class="teil">Fach <b>{treffer.fach.spalte}</b> von links</span>
+        <span class="teil">Abschnitt <b>{treffer.fach.spalte}</b> von links</span>
       {/if}
     </div>
     {#if treffer.regal.beschreibung}

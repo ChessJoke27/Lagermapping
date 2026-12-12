@@ -1,7 +1,7 @@
 # Lagerverwaltung – „Wo liegt was?“  (Version 1.0)
 
-Lokale App für das Gerätelager: zeigt für jeden Konzern, in welchem Regal, auf welcher Ebene
-und in welchem Fach ein Gerät liegt und wie viele es sind, mit einer 3D-Ansicht, in der das Fach
+Lokale App für das Gerätelager: zeigt für jeden Konzern, in welchem Regal und in welchem Fach
+(Boden, von unten gezählt) ein Gerät liegt und wie viele es sind, mit einer 3D-Ansicht, in der das Fach
 rot markiert ist.
 Die App läuft nur auf diesem Rechner (127.0.0.1:8765). Von außen, auch aus dem Firmennetz,
 ist sie nicht erreichbar, und sie baut selbst keine Verbindungen nach außen auf.
@@ -56,15 +56,15 @@ Ohne Autostart von Hand starten: `start_mac.command`.
 - **+ Gerät einlagern**: Konzern, Gerät, Anzahl und Fach wählen. Konzern und Fach bleiben
   danach gewählt, so lassen sich viele Geräte schnell hintereinander erfassen.
 - Im Treffer: **Umlagern** (auch einen Teil), **Bearbeiten**, **Löschen**.
-- **Lagerplan**: Raumgröße eintragen, Regale anlegen, im Grundriss verschieben, Maße, Ebenen,
+- **Lagerplan**: Raumgröße eintragen, Regale anlegen, im Grundriss verschieben, Maße, Fächer,
   Fächer und Vorderseite festlegen. Die 3D-Vorschau aktualisiert sich sofort.
   - **Mehrere auswählen:** Umschalt + Klick oder auf freier Fläche einen Rahmen ziehen. Die ganze Gruppe
     lässt sich verschieben, kopieren (z. B. eine ganze Regalreihe mit 1 m Gang darunter), drehen,
     ausrichten, lückenlos aneinanderreihen und löschen. Unter „Für alle Regale setzen“ lassen sich Maße,
-    Ebenen, Fächer, Zugang und Vorderseite für alle ausgewählten Regale auf einmal ändern.
+    Fächer, Abschnitte, Zugang und Vorderseite für alle ausgewählten Regale auf einmal ändern.
   - **Zugang „von beiden Seiten“** für Durchgangsregale: Der Weg führt dann zur näheren Seite.
   - **Regale mit Inhalt:** Beim Löschen kommt eine Rückfrage, die Geräte werden mitgelöscht, vorher wird
-    automatisch gesichert. Beim Verkleinern (weniger Ebenen oder Fächer) werden die Geräte auf Nachfrage
+    automatisch gesichert. Beim Verkleinern (weniger Fächer oder Abschnitte) werden die Geräte auf Nachfrage
     ins nächstgelegene Fach umgelagert.
   - **Türen:** Eine Tür lässt sich als ★ Startpunkt für die Wegbeschreibung festlegen.
 - **3D-Ansicht:** Bei den Wänden gibt es drei Modi. „Automatisch“ blendet die Wand aus, durch die man
@@ -79,6 +79,11 @@ Ohne Autostart von Hand starten: `start_mac.command`.
 - **Neu beginnen** (unter „Excel & Backup“): nur alle Geräte oder alles löschen, z. B. um die Demodaten loszuwerden.
 - **Excel & Backup**: Bestand als Excel herunterladen, viele Geräte per Excel-Vorlage
   einlagern (mit Vorschau und Prüfung), Sicherungen ansehen, herunterladen und wiederherstellen.
+
+## Begriffe
+- **Fach** = ein Boden des Regals, von unten gezählt (Fach 1 = unten).
+- **Abschnitt** = Unterteilung eines Fachs nebeneinander, von links gezählt (von vorne gesehen).
+  Nur nötig, wenn ein Boden in mehrere Bereiche geteilt ist.
 
 ## Empfohlener Ablauf beim ersten Einrichten
 1. PIN festlegen.

@@ -42,7 +42,7 @@
     if (!zielFach || !lager) return '';
     for (const r of lager.regale) {
       const f = r.faecherliste.find((f) => f.id === zielFach);
-      if (f) return `${r.name} · Ebene ${f.ebene}${r.faecher > 1 ? ` · Fach ${f.spalte}` : ''}`;
+      if (f) return `${r.name} · Fach ${f.ebene}${r.faecher > 1 ? ` · Abschnitt ${f.spalte}` : ''}`;
     }
     return '';
   });
@@ -109,8 +109,8 @@
           <span class="label">Hier liegt es</span>
           <div class="ortschild">
             <span class="regal">Regal {g.regal.name}</span>
-            <span>Ebene <b>{g.fach.ebene}</b> von unten</span>
-            {#if g.regal.faecher > 1}<span>Fach <b>{g.fach.spalte}</b> von links</span>{/if}
+            <span>Fach <b>{g.fach.ebene}</b> von unten</span>
+            {#if g.regal.faecher > 1}<span>Abschnitt <b>{g.fach.spalte}</b> von links</span>{/if}
           </div>
           {#if g.regal.beschreibung}<p class="beschr">Regal steht: {g.regal.beschreibung}</p>{/if}
           <p class="menge"><b>{g.anzahl}</b> Stück in diesem Fach</p>

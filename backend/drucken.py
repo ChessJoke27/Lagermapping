@@ -86,10 +86,10 @@ def liste(konzerne: str = Query("alle")) -> HTMLResponse:
           <h1><i style="background:{escape(farbe)}"></i>{escape(konzern)}</h1>
           <p class="info">{len(eintraege)} Lagerplätze · {stueck} Geräte · Stand {heute}</p>
           <table>
-            <thead><tr><th>Regal</th><th>Ebene</th><th>Fach</th><th>Gerät</th><th>Anzahl</th><th>geprüft</th></tr></thead>
+            <thead><tr><th>Regal</th><th>Fach</th><th>Abschnitt</th><th>Gerät</th><th>Anzahl</th><th>geprüft</th></tr></thead>
             <tbody>{zeilen}</tbody>
           </table>
-          <p class="fuss">Ebene = von unten gezählt · Fach = von links, von vorne gesehen</p>
+          <p class="fuss">Fach = von unten gezählt · Abschnitt = von links, von vorne gesehen</p>
         </section>""")
     if not teile:
         teile.append("<section><h1>Keine Geräte gefunden</h1></section>")
@@ -128,14 +128,15 @@ def regalschilder(regale: str = Query("alle")) -> HTMLResponse:
     teile = []
     for r in rows:
         raster = "".join(
-            "<div class='zeile'><b>E{e}</b>{faecher}</div>".format(
-                e=e, faecher="".join(f"<span>F{s}</span>" for s in range(1, r["faecher"] + 1)))
+            "<div class='zeile'><b>F{e}</b>{faecher}</div>".format(
+                e=e, faecher="".join(f"<span>{'A' + str(s) if r['faecher'] > 1 else 'Fach ' + str(e)}</span>"
+                                     for s in range(1, r["faecher"] + 1)))
             for e in range(r["ebenen"], 0, -1))
         teile.append(f"""
         <section>
           <div class="name">{escape(r['name'])}</div>
           <div class="beschr">{escape(r['beschreibung'])}</div>
-          <div class="plan">{raster}<div class="boden">Ebene = von unten · Fach = von links</div></div>
+          <div class="plan">{raster}<div class="boden">Fach = von unten · Abschnitt = von links</div></div>
         </section>""")
     css = """
       @page { size: A4 landscape; margin: 10mm; }
@@ -174,10 +175,10 @@ def fachetiketten(regale: str = Query("alle"), format: str = Query("3x8"), start
     pro_bogen = fmt["sp"] * fmt["ze"]
     etiketten = [None] * (min(start, pro_bogen) - 1)  # schon verbrauchte Etiketten überspringen
     for r in rows:
-        teil = f"Ebene {r['ebene']}" + (f" · Fach {r['spalte']}" if r["faecher"] > 1 else "")
+        teil = f"Fach {r['ebene']}" + (f" · Abschnitt {r['spalte']}" if r["faecher"] > 1 else "")
         etiketten.append(
             f"<div class='r'>{escape(r['name'])}</div><div class='t'>{teil}</div>"
-            f"<div class='c'>{escape(r['name'])}-E{r['ebene']}-F{r['spalte']}</div>")
+            f"<div class='c'>{escape(r['name'])}-F{r['ebene']}" + (f"-A{r['spalte']}" if r["faecher"] > 1 else "") + "</div>")
 
     boegen = []
     for i in range(0, max(len(etiketten), 1), pro_bogen):

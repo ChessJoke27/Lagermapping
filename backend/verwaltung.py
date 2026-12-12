@@ -29,12 +29,12 @@ _fehlversuche: List[float] = []
 
 def fach_kurz(con: sqlite3.Connection, fach_id: int) -> str:
     r = con.execute(
-        "SELECT r.name, f.ebene, f.spalte FROM fach f JOIN regal r ON r.id = f.regal_id WHERE f.id = ?",
+        "SELECT r.name, f.ebene, f.spalte, r.faecher FROM fach f JOIN regal r ON r.id = f.regal_id WHERE f.id = ?",
         (fach_id,),
     ).fetchone()
     if not r:
         raise HTTPException(404, "Fach nicht gefunden.")
-    return f"{r[0]}-E{r[1]}-F{r[2]}"
+    return f"{r[0]}-F{r[1]}" + (f"-A{r[2]}" if r[3] > 1 else "")
 
 
 def protokoll(con: sqlite3.Connection, aktion: str, geraet: str = "", konzern: str = "",
@@ -398,7 +398,7 @@ def regal_aendern(rid: int, d: RegalDaten, umlagern: bool = False) -> dict:
             " FROM fach f JOIN geraet g ON g.fach_id = f.id"
             " WHERE f.regal_id=? AND (f.ebene > ? OR f.spalte > ?)", (rid, d.ebenen, d.faecher)).fetchall()
         if belegt and not umlagern:
-            faecher = sorted({f"E{r['ebene']}-F{r['spalte']}" for r in belegt})
+            faecher = sorted({f"F{r['ebene']}" + (f"-A{r['spalte']}" if alt["faecher"] > 1 else "") for r in belegt})
             raise HTTPException(409, {
                 "code": "belegt", "stueck": sum(r["anzahl"] for r in belegt), "plaetze": len(belegt),
                 "fehler": f"In den Fächern, die wegfallen würden ({', '.join(faecher[:6])}{' …' if len(faecher) > 6 else ''}), "
@@ -419,12 +419,12 @@ def regal_aendern(rid: int, d: RegalDaten, umlagern: bool = False) -> dict:
             con.execute("DELETE FROM geraet WHERE id=?", (g["id"],))
             zusammenfuehren(con, g["konzern_id"], ziel, g["name"], g["anzahl"], g["notiz"])
             protokoll(con, "Umgelagert", g["name"], konzern_name(con, g["konzern_id"]),
-                      von=f"{alt['name']}-E{g['ebene']}-F{g['spalte']}", nach=f"{d.name.strip()}-E{e}-F{s_}",
+                      von=f"{alt['name']}-F{g['ebene']}-A{g['spalte']}", nach=f"{d.name.strip()}-F{e}-A{s_}",
                       anzahl=g["anzahl"], person="Regal verkleinert")
         con.execute("DELETE FROM fach WHERE regal_id=? AND (ebene > ? OR spalte > ?)", (rid, d.ebenen, d.faecher))
         if (alt["ebenen"], alt["faecher"], alt["name"]) != (d.ebenen, d.faecher, d.name.strip()):
-            protokoll(con, "Regal geändert", von=f"{alt['name']}: {alt['ebenen']} Ebenen × {alt['faecher']} Fächer",
-                      nach=f"{d.name.strip()}: {d.ebenen} Ebenen × {d.faecher} Fächer")
+            protokoll(con, "Regal geändert", von=f"{alt['name']}: {alt['ebenen']} Fächer × {alt['faecher']} Abschnitte",
+                      nach=f"{d.name.strip()}: {d.ebenen} Fächer × {d.faecher} Abschnitte")
     return {"ok": True, "umgelagert": len(belegt)}
 
 
@@ -448,7 +448,7 @@ def regal_loeschen(rid: int, mit_inhalt: bool = False) -> dict:
         backup_erstellen("vor-loeschen")
     with db.verbindung() as con:
         for g in inhalt:
-            protokoll(con, "Gelöscht", g["name"], g["konzern"], von=f"{r[0]}-E{g['ebene']}-F{g['spalte']}",
+            protokoll(con, "Gelöscht", g["name"], g["konzern"], von=f"{r[0]}-F{g['ebene']}-A{g['spalte']}",
                       anzahl=g["anzahl"], person="mit Regal gelöscht")
         con.execute("DELETE FROM geraet WHERE fach_id IN (SELECT id FROM fach WHERE regal_id=?)", (rid,))
         con.execute("DELETE FROM regal WHERE id=?", (rid,))

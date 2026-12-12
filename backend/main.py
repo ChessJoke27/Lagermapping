@@ -123,10 +123,11 @@ def _woerter(text: str) -> List[str]:
 
 
 def fach_text(row: sqlite3.Row) -> Dict[str, str]:
-    kurz = f"{row['regal_name']}-E{row['ebene']}-F{row['spalte']}"
-    teile = [f"Regal {row['regal_name']}", f"Ebene {row['ebene']}"]
+    # Bezeichnungen: „Fach“ = Boden von unten gezählt, „Abschnitt“ = Unterteilung nebeneinander (von links)
+    kurz = f"{row['regal_name']}-F{row['ebene']}" + (f"-A{row['spalte']}" if row["regal_faecher"] > 1 else "")
+    teile = [f"Regal {row['regal_name']}", f"Fach {row['ebene']}"]
     if row["regal_faecher"] > 1:
-        teile.append(f"Fach {row['spalte']}")
+        teile.append(f"Abschnitt {row['spalte']}")
     return {"kurz": kurz, "lang": " · ".join(teile)}
 
 

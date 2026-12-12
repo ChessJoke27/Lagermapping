@@ -37,7 +37,7 @@
 <div class="karten">
   <section class="karte">
     <h3>Bestandsliste je Konzern</h3>
-    <p class="grau">Alles, was ein Konzern im Lager hat, sortiert nach Regal und Ebene. Jeder Konzern auf eigener Seite, mit Kästchen zum Abhaken bei der Inventur.</p>
+    <p class="grau">Alles, was ein Konzern im Lager hat, sortiert nach Regal und Fach. Jeder Konzern auf eigener Seite, mit Kästchen zum Abhaken bei der Inventur.</p>
     <div class="wahl">
       <button class:an={konzernWahl.length === 0} onclick={() => (konzernWahl = [])}>Alle</button>
       {#each konzerne as k (k.id)}
@@ -67,7 +67,7 @@
 
   <section class="karte breit">
     <h3>Fachetiketten</h3>
-    <p class="grau">Ein Aufkleber pro Fach, z. B. „R3 · Ebene 2 · Fach 1“. Regalauswahl wie oben bei den Regalschildern
+    <p class="grau">Ein Aufkleber pro Fach, z. B. „R3 · Fach 2“ (bei unterteilten Fächern mit Abschnitt). Regalauswahl wie oben bei den Regalschildern
       ({anzahlEtiketten} Etiketten).</p>
     <label class="feld">
       <span>Etikettenbogen</span>

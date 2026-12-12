@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api/admin", dependencies=[Depends(angemeldet)])
 
 BACKUP_ORDNER = db.DATEN_ORDNER / "backups"
 BEHALTEN = 30
-SPALTEN = ["Konzern", "Gerät", "Anzahl", "Regal", "Ebene", "Fach", "Notiz"]
+SPALTEN = ["Konzern", "Gerät", "Anzahl", "Regal", "Fach", "Abschnitt", "Notiz"]  # Fach = von unten, Abschnitt = von links
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -183,7 +183,7 @@ def _mappe_bestand():
             ws.append([r["konzern"], r["name"], r["anzahl"], r["regal"], r["ebene"], r["spalte"], r["notiz"]])
 
         ws2 = wb.create_sheet("Regale")
-        ws2.append(["Regal", "Beschreibung", "Ebenen", "Fächer je Ebene", "Breite (cm)", "Tiefe (cm)",
+        ws2.append(["Regal", "Beschreibung", "Fächer (übereinander)", "Abschnitte je Fach", "Breite (cm)", "Tiefe (cm)",
                     "Höhe (cm)", "x (cm)", "y (cm)", "Drehung"])
         for r in con.execute("SELECT * FROM regal ORDER BY name COLLATE NOCASE"):
             ws2.append([r["name"], r["beschreibung"], r["ebenen"], r["faecher"], r["breite"], r["tiefe"],
@@ -236,8 +236,8 @@ def excel_vorlage() -> Response:
         ["Gerät", "Gerätebezeichnung, z. B. Bondrucker Epson TM-T88VI"],
         ["Anzahl", "Ganze Zahl ab 1"],
         ["Regal", "Regalname genau wie im Lagerplan, z. B. R1 (das Regal muss schon existieren)"],
-        ["Ebene", "Ebene von unten gezählt (1 = unterster Boden)"],
-        ["Fach", "Fach von links gezählt (leer lassen = 1)"],
+        ["Fach", "Fach von unten gezählt (1 = unterster Boden)"],
+        ["Abschnitt", "nur bei unterteilten Fächern: von links gezählt (leer lassen = 1)"],
         ["Notiz", "optional"],
         [],
         ["Beispiel:", "Edeka | Bondrucker Epson TM-T88VI | 2 | R1 | 3 | 1 | Filiale Rostock"],
@@ -273,12 +273,15 @@ def _import_pruefen(inhalt: bytes) -> List[dict]:
     if not zeilen:
         raise HTTPException(400, "Die Tabelle ist leer.")
     kopf = [str(z or "").strip().lower().replace("ä", "ae") for z in zeilen[0]]
+    # Ältere Tabellen hatten „Ebene“ (von unten) und „Fach“ (von links) – die werden weiter verstanden.
+    alt = "ebene" in kopf
+    zuordnung = {"Konzern": "konzern", "Gerät": "geraet", "Anzahl": "anzahl", "Regal": "regal", "Notiz": "notiz",
+                 "Fach": "ebene" if alt else "fach", "Abschnitt": "fach" if alt else "abschnitt"}
     index = {}
-    for name in SPALTEN:
-        schluessel = name.lower().replace("ä", "ae")
+    for name, schluessel in zuordnung.items():
         if schluessel in kopf:
             index[name] = kopf.index(schluessel)
-    fehlend = [n for n in ("Konzern", "Gerät", "Anzahl", "Regal", "Ebene") if n not in index]
+    fehlend = [n for n in ("Konzern", "Gerät", "Anzahl", "Regal", "Fach") if n not in index]
     if fehlend:
         raise HTTPException(400, "In der ersten Zeile fehlen die Spalten: " + ", ".join(fehlend)
                             + ". Am besten die Vorlage verwenden.")
@@ -300,8 +303,8 @@ def _import_pruefen(inhalt: bytes) -> List[dict]:
         geraet = " ".join(str(werte["Gerät"] or "").split())
         anzahl = _zahl(werte["Anzahl"])
         regal_name = str(werte["Regal"] or "").strip()
-        ebene = _zahl(werte["Ebene"])
-        fach = _zahl(werte["Fach"]) or 1
+        ebene = _zahl(werte["Fach"])
+        fach = _zahl(werte["Abschnitt"]) or 1
         if not konzern:
             fehler.append("Konzern fehlt")
         if not geraet:
@@ -313,9 +316,9 @@ def _import_pruefen(inhalt: bytes) -> List[dict]:
             fehler.append(f"Regal „{regal_name}“ gibt es nicht" if regal_name else "Regal fehlt")
         else:
             if ebene is None or not (1 <= ebene <= regal["ebenen"]):
-                fehler.append(f"Ebene muss 1–{regal['ebenen']} sein")
+                fehler.append(f"Fach muss 1–{regal['ebenen']} sein")
             if fach < 1 or fach > regal["faecher"]:
-                fehler.append(f"Fach muss 1–{regal['faecher']} sein")
+                fehler.append(f"Abschnitt muss 1–{regal['faecher']} sein")
         ergebnis.append({
             "zeile": nr, "konzern": konzern, "geraet": geraet, "anzahl": anzahl,
             "regal": regal["name"] if regal else regal_name, "regal_id": regal["id"] if regal else None,

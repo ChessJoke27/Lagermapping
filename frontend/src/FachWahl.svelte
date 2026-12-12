@@ -36,11 +36,11 @@
     {#if regal.beschreibung}<p class="beschr">{regal.beschreibung}</p>{/if}
     <div class="regal" style="--spalten: {regal.faecher}">
       {#each zeilen as z (z.ebene)}
-        <span class="ebene">E{z.ebene}</span>
+        <span class="ebene">F{z.ebene}</span>
         {#each z.faecher as f (f.id)}
           <button type="button" class="fach" class:an={f.id === wert} class:aktuell={f.id === aktuell}
             disabled={f.id === aktuell} onclick={() => (wert = f.id)}>
-            <span class="nr">Ebene {f.ebene}{regal.faecher > 1 ? ` · Fach ${f.spalte}` : ''}</span>
+            <span class="nr">Fach {f.ebene}{regal.faecher > 1 ? ` · Abschnitt ${f.spalte}` : ''}</span>
             <span class="bel">
               {#if f.id === aktuell}liegt hier
               {:else if f.eintraege}{f.stueck} Geräte drin
@@ -50,7 +50,7 @@
         {/each}
       {/each}
       <span></span>
-      <span class="boden" style="grid-column: span {regal.faecher}">Boden · links → rechts von vorne gesehen</span>
+      <span class="boden" style="grid-column: span {regal.faecher}">Boden · Fächer von unten gezählt · Abschnitte von links (von vorne gesehen)</span>
     </div>
   {/if}
 {/if}

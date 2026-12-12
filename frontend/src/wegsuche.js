@@ -163,6 +163,24 @@ function glaetten(g, punkte) {
   return aus;
 }
 
+/** Schneidet die Strecke a→b ein Rechteck { x, y, w, h }? (Liang-Barsky) */
+function streckeSchneidet(a, b, r) {
+  let t0 = 0, t1 = 1;
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const pruefe = (p, q) => {
+    if (p === 0) return q >= 0;
+    const t = q / p;
+    if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+    return true;
+  };
+  return pruefe(-dx, a[0] - r.x) && pruefe(dx, r.x + r.w - a[0]) && pruefe(-dy, a[1] - r.y) && pruefe(dy, r.y + r.h - a[1]) && t0 < t1;
+}
+
+function rechteckVon(o) {
+  const { w, h } = masse(o);
+  return { x: Number(o.x), y: Number(o.y), w, h };
+}
+
 const laenge = (p) => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
 
 /**
@@ -184,6 +202,9 @@ export function wegPlanen({ raum, regale, elemente, ziel }) {
   const seiten = [1];
   if (regal.zugang === 'beidseitig') seiten.push(-1);
 
+  // alles, was zwischen Standpunkt und Fach nicht im Weg sein darf (außer dem Zielregal selbst)
+  const hindernisse = [...regale.filter((r) => r.id !== regal.id), ...(elemente ?? []).filter((e) => !istWand(e))].map(rechteckVon);
+
   let bester = null;
   for (const abstand of [30, 22, 14]) {
     const g = rasterBauen(raum, regale, elemente, abstand);
@@ -194,6 +215,14 @@ export function wegPlanen({ raum, regale, elemente, ziel }) {
       const stand = [fach[0] + ax.n[0] * vor * seite, fach[1] + ax.n[1] * vor * seite];
       const z = freieZelle(g, zelleVon(g, stand));
       if (!z) continue;
+      // Der Standpunkt muss wirklich direkt vor dem Fach liegen: nah genug zum Greifen und
+      // ohne Werkbank, Regal oder Hindernis dazwischen. Sonst ist diese Seite zugestellt.
+      const standPunkt = mitteVon(z);
+      const flaeche = [fach[0] + ax.n[0] * (tiefe / 2) * seite, fach[1] + ax.n[1] * (tiefe / 2) * seite];
+      const reichweite = abstand + 15 + 45; // Standabstand + Armlänge
+      if (Math.hypot(standPunkt[0] - flaeche[0], standPunkt[1] - flaeche[1]) > reichweite) continue;
+      const imWeg = hindernisse.some((h) => streckeSchneidet(standPunkt, flaeche, h));
+      if (imWeg) continue;
       const zellen = aStern(g, s, z);
       if (!zellen) continue;
       let punkte = glaetten(g, zellen.map(mitteVon));

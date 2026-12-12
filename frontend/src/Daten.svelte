@@ -102,7 +102,7 @@
 
   <section class="karte">
     <h3>Excel-Import</h3>
-    <p class="grau">Viele Geräte auf einmal einlagern. Spalten: Konzern, Gerät, Anzahl, Regal, Ebene, Fach, Notiz. Die Regale müssen im Lagerplan schon angelegt sein.</p>
+    <p class="grau">Viele Geräte auf einmal einlagern. Spalten: Konzern, Gerät, Anzahl, Regal, Fach (von unten), Abschnitt (nur bei unterteilten Fächern), Notiz. Die Regale müssen im Lagerplan schon angelegt sein.</p>
     <button class="knopf klein" onclick={() => herunterladen('/api/admin/excel/vorlage')}>Leere Vorlage herunterladen</button>
     <input bind:this={dateiFeld} type="file" accept=".xlsx" onchange={(e) => { datei = e.currentTarget.files[0] ?? null; vorschau = null; if (datei) hochladen(false); }} />
   </section>
@@ -117,7 +117,7 @@
             {#each vorschau.zeilen as z (z.zeile)}
               <tr class:fehler={z.fehler}>
                 <td>{z.zeile}</td><td>{z.konzern}</td><td>{z.geraet}</td><td>{z.anzahl ?? ''}</td>
-                <td>{z.regal}-E{z.ebene ?? '?'}-F{z.fach}</td>
+                <td>{z.regal}-F{z.ebene ?? '?'}{z.fach > 1 ? `-A${z.fach}` : ''}</td>
                 <td>{z.fehler || '✓ ok'}</td>
               </tr>
             {/each}

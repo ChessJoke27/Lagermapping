@@ -94,7 +94,7 @@
     if (art === 'regal') {
       if (!d.name) return 'Bitte einen Namen eingeben.';
       if (!(d.breite >= 20 && d.tiefe >= 10 && d.hoehe >= 20)) return 'Breite mind. 20 cm, Tiefe mind. 10 cm, Höhe mind. 20 cm.';
-      if (!(d.ebenen >= 1 && d.ebenen <= 20 && d.faecher >= 1 && d.faecher <= 20)) return 'Ebenen und Fächer: 1 bis 20.';
+      if (!(d.ebenen >= 1 && d.ebenen <= 20 && d.faecher >= 1 && d.faecher <= 20)) return 'Fächer und Abschnitte: 1 bis 20.';
     } else if (!(d.breite >= 10 && d.tiefe >= 5 && d.hoehe >= 5)) {
       return 'Bitte sinnvolle Maße eingeben.';
     }
@@ -1003,10 +1003,10 @@
             {/each}
           </div>
           <div class="zwei abstand">
-            <label class="feld"><span>Ebenen</span>
+            <label class="feld"><span>Fächer (übereinander)</span>
               <input type="number" min="1" max="20" value={gemeinsam('ebenen')} placeholder="gemischt"
                 onchange={(ev) => fuerAlleSetzen('ebenen', ev.currentTarget.value)} /></label>
-            <label class="feld"><span>Fächer je Ebene</span>
+            <label class="feld"><span>Abschnitte je Fach</span>
               <input type="number" min="1" max="20" value={gemeinsam('faecher')} placeholder="gemischt"
                 onchange={(ev) => fuerAlleSetzen('faecher', ev.currentTarget.value)} /></label>
           </div>
@@ -1060,31 +1060,31 @@
         <h4>Aufteilung</h4>
         <div class="aufteilung">
           <div class="zaehlwerk">
-            <span>Ebenen</span>
+            <span>Fächer (übereinander)</span>
             <div class="mini">
-              <button onclick={() => zahl(r, 'ebenen', -1)} disabled={r.ebenen <= 1} aria-label="Weniger Ebenen">−</button>
+              <button onclick={() => zahl(r, 'ebenen', -1)} disabled={r.ebenen <= 1} aria-label="Weniger Fächer">−</button>
               <b>{r.ebenen}</b>
-              <button onclick={() => zahl(r, 'ebenen', 1)} disabled={r.ebenen >= 20} aria-label="Mehr Ebenen">+</button>
+              <button onclick={() => zahl(r, 'ebenen', 1)} disabled={r.ebenen >= 20} aria-label="Mehr Fächer">+</button>
             </div>
-            <span>Fächer je Ebene</span>
+            <span>Abschnitte je Fach</span>
             <div class="mini">
-              <button onclick={() => zahl(r, 'faecher', -1)} disabled={r.faecher <= 1} aria-label="Weniger Fächer">−</button>
+              <button onclick={() => zahl(r, 'faecher', -1)} disabled={r.faecher <= 1} aria-label="Weniger Abschnitte">−</button>
               <b>{r.faecher}</b>
-              <button onclick={() => zahl(r, 'faecher', 1)} disabled={r.faecher >= 20} aria-label="Mehr Fächer">+</button>
+              <button onclick={() => zahl(r, 'faecher', 1)} disabled={r.faecher >= 20} aria-label="Mehr Abschnitte">+</button>
             </div>
           </div>
           <div class="vorder" title="Vorderansicht: grün = Geräte drin">
             {#each vorderansicht as zeile}
               <div class="vzeile">
                 {#each zeile as f}
-                  <span class:voll={f.stueck > 0} title="Ebene {f.e} · Fach {f.s}: {f.stueck ? f.stueck + ' Geräte' : 'leer'}">{f.stueck || ''}</span>
+                  <span class:voll={f.stueck > 0} title="Fach {f.e}{r.faecher > 1 ? ' · Abschnitt ' + f.s : ''}: {f.stueck ? f.stueck + ' Geräte' : 'leer'}">{f.stueck || ''}</span>
                 {/each}
               </div>
             {/each}
             <div class="vboden">Vorderansicht</div>
           </div>
         </div>
-        <p class="klein">Werden belegte Fächer entfernt, fragt das Programm nach und lagert die Geräte ins nächstgelegene Fach um.</p>
+        <p class="klein">Fächer = Böden übereinander (von unten gezählt). Abschnitte = Unterteilung eines Fachs nebeneinander. Werden belegte Fächer entfernt, fragt das Programm nach und lagert die Geräte ins nächstgelegene Fach um.</p>
       </section>
 
       <section>
