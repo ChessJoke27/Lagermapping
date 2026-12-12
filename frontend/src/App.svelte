@@ -153,7 +153,7 @@
 <header>
   <button class="marke" onclick={() => { ansicht = 'suche'; suchen(''); }} title="Zur Startseite">
     <span class="logo" aria-hidden="true">
-      <svg viewBox="0 0 24 24"><path d="M3 9.5 12 4l9 5.5V20H3z"/><path d="M7 20v-6h10v6M7 17h10"/></svg>
+      <svg viewBox="0 0 64 64"><path d="M14 27.5 32 17l18 10.5V48H14z"/><path d="M21 48V34h22v14M21 41h22"/><path class="akz" d="M26 37.5h12"/></svg>
     </span>
     <span class="titel">Lager</span>
     {#if admin.token}
@@ -309,7 +309,9 @@
   }
   .marke { display: flex; align-items: center; gap: 12px; background: none; border: 0; color: inherit; cursor: pointer; text-align: left; padding: 0; }
   .logo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r); background: var(--dunkel); }
-  .logo svg { width: 18px; height: 18px; fill: none; stroke: var(--auf-dunkel); stroke-width: 1.6; stroke-linejoin: round; }
+  .logo { background: #18181b; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08); }
+  .logo svg { width: 26px; height: 26px; fill: none; stroke: #f4f4f5; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+  .logo .akz { stroke: #c9a46b; }
   .titel { font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
   .angemeldet {
     display: inline-flex; align-items: center; gap: 7px; margin-left: 6px; padding: 3px 10px; font-size: 12.5px; font-weight: 550;
