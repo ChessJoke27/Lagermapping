@@ -105,6 +105,23 @@
   }
 
   // ---- Neu beginnen
+  async function paketEinspielen(e) {
+    const datei = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!datei) return;
+    if (!(await bestaetigen(`Das aktuelle Lager durch „${datei.name}“ ERSETZEN?\n\nLagerplan, Bestand, Artikel, Benutzer und Verlauf ` +
+      'werden komplett durch den Inhalt der Datei ersetzt. Der jetzige Stand wird vorher automatisch gesichert. ' +
+      'Danach muss man sich mit einer PIN aus dem Paket neu anmelden.', 'Ja, ersetzen'))) return;
+    try {
+      const r = await fetch('/api/admin/paket', { method: 'POST', headers: { 'X-Token': admin.token }, body: await datei.arrayBuffer() });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.fehler || `Fehler ${r.status}`);
+      melden(`Eingespielt: ${d.regale} Regale, ${d.teile} Teile. Bitte neu anmelden.`);
+      admin.token = null; admin.name = ''; admin.rolle = '';
+      geaendert();
+    } catch (err) { melden(err.message, 'fehler'); }
+  }
+
   async function neuBeginnen(was) {
     const text = was === 'geraete'
       ? 'Alle Geräte aus dem Lager löschen?\n\nRegale, Lagerplan, Türen und Konzerne bleiben erhalten. Vorher wird automatisch eine Sicherung angelegt.'
@@ -190,6 +207,22 @@
       </div>
     </section>
   {/if}
+  {/if}
+
+  {#if istChef()}
+  <section class="karte breit">
+    <h3>Lager umziehen (anderer Rechner)</h3>
+    <p class="grau">Das komplette Lager – Lagerplan, Bestand, Artikel mit Codes und Fotos, Benutzer und Verlauf – als eine Datei
+      (<code>.lagerpaket</code>). Auf dem neuen Rechner nach der Installation auf der Startseite oder hier einspielen.
+      Die PINs kommen mit: Dort meldet man sich mit denselben PINs an wie hier.</p>
+    <div class="zeile">
+      <button class="knopf haupt" onclick={() => herunterladen('/api/admin/paket')}>Lagerpaket herunterladen</button>
+      <label class="knopf">
+        Lagerpaket einspielen …
+        <input type="file" accept=".lagerpaket,.zip" hidden onchange={paketEinspielen} />
+      </label>
+    </div>
+  </section>
   {/if}
 
   {#if istChef()}

@@ -10,7 +10,7 @@
   import FachAnsicht from './FachAnsicht.svelte';
   import CodeUnbekannt from './CodeUnbekannt.svelte';
   import Unterwegs from './Unterwegs.svelte';
-  import { admin, ui, daten, api, aktion, melden, themaSetzen } from './zustand.svelte.js';
+  import { admin, ui, daten, api, aktion, melden, themaSetzen, geaendert } from './zustand.svelte.js';
 
   let suchbegriff = $state('');
   let ergebnis = $state(null);
@@ -39,6 +39,19 @@
     } finally {
       laedt = false;
     }
+  }
+
+  async function erstesPaket(e) {
+    const datei = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!datei) return;
+    try {
+      const r = await fetch('/api/einrichtung/paket', { method: 'POST', body: await datei.arrayBuffer() });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.fehler || `Fehler ${r.status}`);
+      melden(`Lager übernommen: ${d.regale} Regale, ${d.teile} Teile${d.fotos ? `, ${d.fotos} Fotos` : ''}.`);
+      geaendert();
+    } catch (err) { melden(err.message, 'fehler'); }
   }
 
   async function uebersichtLaden() {
@@ -233,6 +246,19 @@
       {/each}
     {:else}
       <Unterwegs />
+      {#if status?.neu}
+        <section class="neuanfang">
+          <h2>Willkommen – das Lager ist noch leer</h2>
+          <p>Lager von einem anderen Rechner übernehmen? Dort unter <b>Verwaltung → Excel &amp; Backup → „Lagerpaket herunterladen“</b>
+            eine Datei erzeugen und sie hier einspielen. Lagerplan, Bestand, Artikel, Benutzer und Fotos kommen dann mit –
+            angemeldet wird sich danach mit den PINs aus dem Paket.</p>
+          <label class="knopf haupt">
+            Lagerpaket einspielen …
+            <input type="file" accept=".lagerpaket,.zip" hidden onchange={erstesPaket} />
+          </label>
+          <p class="grau klein">Oder neu anfangen: oben rechts auf „Verwaltung“, eine PIN festlegen und den Lagerplan anlegen.</p>
+        </section>
+      {/if}
       <h2 class="abschnitt">Nach Konzern stöbern</h2>
       {#if konzerne.filter((k) => k.stueck > 0).length === 0}
         <p class="grau">Noch keine Geräte erfasst.{admin.token ? ' Oben auf „+ Gerät einlagern“ klicken.' : ''}</p>
@@ -356,6 +382,11 @@
   .punkt { width: 9px; height: 9px; border-radius: 50%; background: var(--farbe); }
   .liste { display: flex; flex-direction: column; gap: 8px; }
   .grau { color: var(--grau); }
+  .klein { font-size: 13px; }
+  .neuanfang { margin-top: 28px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 22px 24px; }
+  .neuanfang h2 { margin: 0 0 8px; font-size: 18px; }
+  .neuanfang p { margin: 0 0 14px; color: var(--text); max-width: 760px; }
+  .neuanfang .grau { color: var(--grau); margin: 12px 0 0; }
   .update {
     display: flex; gap: 14px; align-items: center; justify-content: center; flex-wrap: wrap;
     padding: 10px 16px; background: var(--gelb-hell); border-bottom: 1px solid var(--gelb-linie); font-weight: 600;

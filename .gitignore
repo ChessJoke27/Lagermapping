@@ -18,3 +18,5 @@ Thumbs.db
 # Installer-Bauordner
 installer/staging/
 installer/*.exe
+installer/startdaten/
+*.lagerpaket

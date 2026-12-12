@@ -15,7 +15,11 @@ Unicode true
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
 
 Name "${NAME}"
-OutFile "Lagerverwaltung-Setup-${VERSION}.exe"
+!ifdef STARTDATEN
+  OutFile "Lagerverwaltung-Setup-${VERSION}-mit-Lagerdaten.exe"
+!else
+  OutFile "Lagerverwaltung-Setup-${VERSION}.exe"
+!endif
 InstallDir "$LOCALAPPDATA\${NAME}"
 InstallDirRegKey HKCU "Software\${NAME}" "Ordner"
 RequestExecutionLevel user
@@ -146,6 +150,20 @@ Section "Lagerverwaltung (Programm)" SecProgramm
   WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" "$0"
 SectionEnd
 
+!ifdef STARTDATEN
+Section "Lagerdaten übernehmen (Stand ${STARTDATEN_STAND})" SecDaten
+  ; Nur bei einer Neuinstallation – vorhandene Lagerdaten werden NIE überschrieben.
+  ${IfNot} ${FileExists} "$INSTDIR\daten\lager.db"
+    SetOutPath "$INSTDIR\daten"
+    File "startdaten\lager.db"
+    SetOutPath "$INSTDIR"
+    DetailPrint "Lagerdaten übernommen."
+  ${Else}
+    DetailPrint "Es gibt schon Lagerdaten – sie bleiben unverändert."
+  ${EndIf}
+SectionEnd
+!endif
+
 Section "Beim Anmelden an Windows automatisch starten" SecAutostart
   CreateShortCut "$SMSTARTUP\Lagerverwaltung.lnk" "wscript.exe" '"$INSTDIR\Lager starten.vbs"' "$INSTDIR\lager.ico"
 SectionEnd
@@ -159,6 +177,9 @@ SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecProgramm} "Das Programm selbst (nötig)."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecAutostart} "Startet die Lagerverwaltung unsichtbar im Hintergrund, sobald man sich an Windows anmeldet."
+!ifdef STARTDATEN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecDaten} "Lagerplan, Bestand, Artikel, Benutzer (mit ihren PINs) und Verlauf vom Stand ${STARTDATEN_STAND}. Nur bei Neuinstallation – vorhandene Daten bleiben unangetastet."
+!endif
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDemo} "Legt ein Beispiellager an – nur wenn noch keine Daten vorhanden sind."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 

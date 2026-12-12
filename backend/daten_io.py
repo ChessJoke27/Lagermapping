@@ -148,6 +148,108 @@ def wiederherstellen(name: str) -> dict:
     return {"ok": True, "sicherung": sicherung.name}
 
 
+# ================================================================ Lagerpaket (Umzug auf einen anderen Rechner)
+
+PAKET_ENDUNG = ".lagerpaket"
+
+
+@router.get("/paket", dependencies=[Depends(nur_chef)])
+def paket_exportieren() -> Response:
+    """Komplettes Lager (Lagerplan, Bestand, Artikel, Benutzer, Verlauf, Fotos) als eine Datei."""
+    import tempfile
+    import zipfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        kopie_pfad = Path(tmp) / "lager.db"
+        quelle = db.verbinden()
+        try:
+            kopie = sqlite3.connect(kopie_pfad)
+            with kopie:
+                quelle.backup(kopie)
+            kopie.close()
+        finally:
+            quelle.close()
+        puffer = io.BytesIO()
+        with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(kopie_pfad, "lager.db")
+            if db.BILDER_ORDNER.is_dir():
+                for bild in db.BILDER_ORDNER.glob("*.jpg"):
+                    z.write(bild, f"bilder/{bild.name}")
+            z.writestr("info.txt", f"Lagerverwaltung – Lagerpaket vom {datetime.datetime.now():%d.%m.%Y %H:%M}\n"
+                                   "Einspielen: Verwaltung → Excel & Backup → Lagerpaket einspielen.\n")
+    name = f"Lager_{datetime.date.today():%Y-%m-%d}{PAKET_ENDUNG}"
+    return Response(puffer.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+def paket_einspielen_aus(inhalt: bytes) -> dict:
+    """Lagerpaket prüfen und das aktuelle Lager damit ersetzen (vorher wird gesichert)."""
+    import tempfile
+    import zipfile
+
+    try:
+        z = zipfile.ZipFile(io.BytesIO(inhalt))
+        roh = z.read("lager.db")
+    except (zipfile.BadZipFile, KeyError):
+        raise HTTPException(400, "Das ist kein gültiges Lagerpaket.")
+    if not roh.startswith(b"SQLite format 3\x00"):
+        raise HTTPException(400, "Im Lagerpaket fehlt die Lagerdatenbank.")
+    with tempfile.TemporaryDirectory() as tmp:
+        neu_pfad = Path(tmp) / "lager.db"
+        neu_pfad.write_bytes(roh)
+        neu = sqlite3.connect(neu_pfad)
+        try:
+            tabellen = {r[0] for r in neu.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not {"regal", "fach", "geraet", "konzern"} <= tabellen:
+                raise HTTPException(400, "Das Lagerpaket ist unvollständig.")
+            regale = neu.execute("SELECT COUNT(*) FROM regal").fetchone()[0]
+            geraete = neu.execute("SELECT COALESCE(SUM(anzahl),0) FROM geraet").fetchone()[0]
+            sicherung = backup_erstellen("vor-lagerpaket")
+            ziel = db.verbinden()
+            try:
+                neu.backup(ziel)
+            finally:
+                ziel.close()
+        finally:
+            neu.close()
+    # Fotos: bisherige zur Sicherheit aufheben, dann die aus dem Paket übernehmen
+    bilder = [n for n in z.namelist() if re.fullmatch(r"bilder/[a-z0-9_\-]+\.jpg", n)]
+    if db.BILDER_ORDNER.is_dir() and any(db.BILDER_ORDNER.iterdir()):
+        alt = BACKUP_ORDNER / f"bilder_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}"
+        shutil.copytree(db.BILDER_ORDNER, alt)
+        shutil.rmtree(db.BILDER_ORDNER)
+    if bilder:
+        db.BILDER_ORDNER.mkdir(parents=True, exist_ok=True)
+        for n in bilder:
+            (db.BILDER_ORDNER / Path(n).name).write_bytes(z.read(n))
+    db.migrieren()
+    from . import verwaltung
+    verwaltung._sitzungen.clear()  # Benutzer kommen aus dem Paket → alle neu anmelden
+    with db.verbindung() as con:
+        protokoll(con, "Lagerpaket eingespielt", nach=f"{regale} Regale, {geraete} Teile, {len(bilder)} Fotos",
+                  von=f"vorheriger Stand: {sicherung.name}", person="Einrichtung")
+    return {"ok": True, "regale": regale, "teile": geraete, "fotos": len(bilder), "sicherung": sicherung.name}
+
+
+@router.post("/paket", dependencies=[Depends(nur_chef)])
+async def paket_einspielen(request: Request) -> dict:
+    return paket_einspielen_aus(await request.body())
+
+
+einrichtung = APIRouter()
+
+
+@einrichtung.post("/api/einrichtung/paket")
+async def erstes_paket(request: Request) -> dict:
+    """Frisch installiertes, leeres Lager: Lagerpaket ohne PIN einspielen (danach gelten die PINs aus dem Paket)."""
+    with db.verbindung() as con:
+        leer = (con.execute("SELECT COUNT(*) FROM benutzer").fetchone()[0] == 0
+                and con.execute("SELECT COUNT(*) FROM regal").fetchone()[0] == 0)
+    if not leer:
+        raise HTTPException(403, "Das geht nur bei einem frisch eingerichteten, leeren Lager. Sonst bitte unter Verwaltung einspielen.")
+    return paket_einspielen_aus(await request.body())
+
+
 class Zusatzordner(BaseModel):
     ordner: str = ""
 

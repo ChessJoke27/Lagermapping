@@ -156,6 +156,16 @@ annehmen darf. Das bitte mit „Zulassen“ bestätigen.
 Ohne GitHub geht es auch per USB-Stick: den Ordner ohne `.venv` und `daten` kopieren und
 `mac_einrichten.command` erneut ausführen. Die Daten in `~/Lagerverwaltung/daten` bleiben dabei erhalten.
 
+## Lager auf einen anderen Rechner bringen
+- **Lagerpaket:** Verwaltung → Excel & Backup → „Lagerpaket herunterladen“ erzeugt eine Datei `Lager_….lagerpaket`
+  mit allem (Lagerplan, Bestand, Artikel mit Codes und Fotos, Benutzer mit PINs, Verlauf). Auf dem neuen Rechner nach
+  der Installation auf der Startseite „Lagerpaket einspielen …“ wählen (geht ohne PIN, solange das Lager noch leer ist)
+  oder später unter Excel & Backup.
+- **Setup mit Lagerdaten:** `STARTDATEN=daten/lager.db sh installer/bauen.sh` baut
+  `Lagerverwaltung-Setup-…-mit-Lagerdaten.exe`. Das Setup übernimmt die Daten nur bei einer Neuinstallation und
+  überschreibt nie vorhandene Daten. Diese Datei enthält Lagerdaten – nur von Hand weitergeben, nicht auf GitHub.
+- Die PINs kommen jeweils mit: Auf dem neuen Rechner meldet man sich mit denselben PINs an.
+
 ## Datensicherung
 - Automatisch einmal täglich nach `daten/backups/`. Die letzten 30 Sicherungen bleiben erhalten.
 - Optional zusätzlich auf einen USB-Stick oder ein Netzlaufwerk (Einstellung unter „Excel & Backup“).

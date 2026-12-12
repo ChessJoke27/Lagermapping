@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import db
-from .daten_io import auto_backup_starten, router as daten_router
+from .daten_io import auto_backup_starten, einrichtung as einrichtung_router, router as daten_router
 from .drucken import router as druck_router
 from .netz import router as netz_router
 from .verwaltung import router as verwaltung_router
@@ -60,6 +60,7 @@ async def _lebenszyklus(app):
 app = FastAPI(title="Lagerverwaltung", version=VERSION, docs_url=None, redoc_url=None, lifespan=_lebenszyklus)
 app.include_router(verwaltung_router)
 app.include_router(daten_router)
+app.include_router(einrichtung_router)
 app.include_router(druck_router)
 app.include_router(netz_router)
 artikel_modul.router_einbinden(app)
@@ -195,9 +196,11 @@ def status() -> dict:
             "SELECT (SELECT COUNT(*) FROM geraet WHERE anzahl > 0),"
             "       (SELECT COALESCE(SUM(anzahl),0) FROM geraet),"
             "       (SELECT COUNT(*) FROM regal),"
-            "       (SELECT COUNT(*) FROM konzern)"
+            "       (SELECT COUNT(*) FROM konzern),"
+            "       (SELECT COUNT(*) FROM benutzer)"
         ).fetchone()
-    return {"version": VERSION, "stand": STAND, "eintraege": z[0], "stueck": z[1], "regale": z[2], "konzerne": z[3]}
+    return {"version": VERSION, "stand": STAND, "eintraege": z[0], "stueck": z[1], "regale": z[2], "konzerne": z[3],
+            "neu": z[2] == 0 and z[4] == 0}  # frisch installiert → Lagerpaket ohne PIN einspielbar
 
 
 @app.post("/api/intern/beenden", include_in_schema=False)
