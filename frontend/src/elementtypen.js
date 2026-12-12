@@ -35,3 +35,18 @@ export function wandPunkt(wand, u, v, breite, tiefe) {
 export function wandLaenge(wand, raum) {
   return wand === 'vorne' || wand === 'hinten' ? Number(raum.breite) : Number(raum.tiefe);
 }
+
+/**
+ * Türen: Liegt das Scharnier am Wandanfang (u = pos) oder am Wandende (u = pos + breite)?
+ * „anschlag“ ist vom Raum aus auf die Wand geschaut angegeben (links/rechts).
+ * Wandanfang = links (vorne/hinten) bzw. hinten (links/rechts) im Grundriss.
+ */
+export function scharnierAmAnfang(e) {
+  const links = (e.anschlag ?? 'links') === 'links';
+  return e.wand === 'hinten' || e.wand === 'rechts' ? links : !links;
+}
+
+/** +1 = Tür schwenkt in den Raum, −1 = nach draußen. */
+export function schwenkRichtung(e) {
+  return e.oeffnet === 'aussen' ? -1 : 1;
+}

@@ -113,6 +113,14 @@ MIGRATIONEN = [
     """
     ALTER TABLE regal ADD COLUMN zugang TEXT NOT NULL DEFAULT 'vorne';
     """,
+    # Version 4: Türen – Anschlag (Scharnier links/rechts, vom Raum aus gesehen) und Öffnungsrichtung
+    """
+    ALTER TABLE element ADD COLUMN anschlag TEXT NOT NULL DEFAULT 'links';
+    ALTER TABLE element ADD COLUMN oeffnet TEXT NOT NULL DEFAULT 'innen';
+    -- Bisher saß das Scharnier immer am Wandanfang; vom Raum aus ist das bei den Wänden
+    -- vorne und links die rechte Seite. So bleiben vorhandene Türen unverändert.
+    UPDATE element SET anschlag = 'rechts' WHERE wand IN ('vorne', 'links');
+    """,
 ]
 
 

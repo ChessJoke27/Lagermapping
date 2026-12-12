@@ -546,6 +546,8 @@ class ElementDaten(BaseModel):
     tiefe: float = Field(50, ge=5, le=5000)
     hoehe: float = Field(100, ge=5, le=1000)
     drehung: int = 0
+    anschlag: str = "links"  # Türen: Scharnier links/rechts – vom Raum aus auf die Wand geschaut
+    oeffnet: str = "innen"   # Türen: öffnet nach innen (in den Raum) oder außen
 
 
 def _element_pruefen(con: sqlite3.Connection, d: ElementDaten) -> dict:
@@ -557,6 +559,8 @@ def _element_pruefen(con: sqlite3.Connection, d: ElementDaten) -> dict:
     werte = d.model_dump()
     werte["bezeichnung"] = d.bezeichnung.strip()
     werte["drehung"] = _drehung(d.drehung)
+    if d.anschlag not in ("links", "rechts") or d.oeffnet not in ("innen", "aussen"):
+        raise HTTPException(400, "Türanschlag muss links/rechts sein, Öffnungsrichtung innen/außen.")
     if d.typ in WAND_TYPEN:
         if d.wand not in WAENDE:
             raise HTTPException(400, "Bitte eine Wand wählen.")
@@ -576,8 +580,8 @@ def element_neu(d: ElementDaten) -> dict:
     with db.verbindung() as con:
         w = _element_pruefen(con, d)
         cur = con.execute(
-            "INSERT INTO element (typ, bezeichnung, wand, pos, x, y, breite, tiefe, hoehe, drehung)"
-            " VALUES (:typ, :bezeichnung, :wand, :pos, :x, :y, :breite, :tiefe, :hoehe, :drehung)", w)
+            "INSERT INTO element (typ, bezeichnung, wand, pos, x, y, breite, tiefe, hoehe, drehung, anschlag, oeffnet)"
+            " VALUES (:typ, :bezeichnung, :wand, :pos, :x, :y, :breite, :tiefe, :hoehe, :drehung, :anschlag, :oeffnet)", w)
         protokoll(con, "Element angelegt", nach=w["bezeichnung"] or ELEMENT_TYPEN[d.typ])
     return {"id": cur.lastrowid}
 
@@ -590,7 +594,8 @@ def element_aendern(eid: int, d: ElementDaten) -> dict:
         w = _element_pruefen(con, d)
         con.execute(
             "UPDATE element SET typ=:typ, bezeichnung=:bezeichnung, wand=:wand, pos=:pos, x=:x, y=:y,"
-            " breite=:breite, tiefe=:tiefe, hoehe=:hoehe, drehung=:drehung WHERE id=:id", {**w, "id": eid})
+            " breite=:breite, tiefe=:tiefe, hoehe=:hoehe, drehung=:drehung, anschlag=:anschlag, oeffnet=:oeffnet"
+            " WHERE id=:id", {**w, "id": eid})
     return {"ok": True}
 
 

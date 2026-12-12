@@ -7,7 +7,7 @@
   import { onMount, onDestroy } from 'svelte';
   import * as THREE from 'three';
   import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-  import { TYPEN, istWand, elementName, wandPunkt, wandLaenge } from './elementtypen.js';
+  import { TYPEN, istWand, elementName, wandPunkt, wandLaenge, scharnierAmAnfang, schwenkRichtung } from './elementtypen.js';
 
   let {
     raum,              // { breite, tiefe } in cm
@@ -264,6 +264,31 @@
         const sturz = new THREE.Mesh(new THREE.BoxGeometry(quer ? 0.12 : b + 0.06, 0.06, quer ? b + 0.06 : 0.12), mat);
         sturz.position.set(sx, th, sz);
         scene.add(sturz);
+        // Türblatt – geöffnet (ca. 80°), am Scharnier, nach innen oder außen geschwenkt
+        const uS = scharnierAmAnfang(e) ? a : a + b;
+        const uF = scharnierAmAnfang(e) ? a + b : a;
+        const richtung = schwenkRichtung(e);
+        const winkel = (80 * Math.PI) / 180;
+        const [hx, hz] = p(uS, 0);
+        const [ex, ez] = p(uS + (uF - uS) * Math.cos(winkel), richtung * b * Math.sin(winkel));
+        const blattLaenge = Math.hypot(ex - hx, ez - hz);
+        const blatt = new THREE.Mesh(new THREE.BoxGeometry(blattLaenge, th * 0.97, 0.035),
+          new THREE.MeshStandardMaterial({ color: 0x5eead4, transparent: true, opacity: .55 }));
+        blatt.position.set((hx + ex) / 2, th * 0.97 / 2, (hz + ez) / 2);
+        blatt.rotation.y = -Math.atan2(ez - hz, ex - hx);
+        scene.add(blatt);
+        const blattKante = new THREE.LineSegments(new THREE.EdgesGeometry(blatt.geometry), new THREE.LineBasicMaterial({ color: farbe }));
+        blattKante.position.copy(blatt.position);
+        blattKante.rotation.copy(blatt.rotation);
+        scene.add(blattKante);
+        // Schwenkbogen auf dem Boden
+        const bogenPunkte = [];
+        for (let i = 0; i <= 24; i++) {
+          const w = (Math.PI / 2) * (i / 24);
+          const [bx, bz] = p(uS + (uF - uS) * Math.cos(w), richtung * b * Math.sin(w));
+          bogenPunkte.push(new THREE.Vector3(bx, 0.006, bz));
+        }
+        scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(bogenPunkte), new THREE.LineBasicMaterial({ color: farbe })));
         const [fx, fz] = p(a + b / 2, Math.min(b, 1) / 2);
         const flaeche = new THREE.Mesh(new THREE.PlaneGeometry(quer ? Math.min(b, 1) : b, quer ? b : Math.min(b, 1)),
           new THREE.MeshStandardMaterial({ color: 0x99f6e4, transparent: true, opacity: .55 }));

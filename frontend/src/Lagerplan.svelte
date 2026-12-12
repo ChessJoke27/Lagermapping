@@ -6,7 +6,7 @@
   import { onMount } from 'svelte';
   import Lager3D from './Lager3D.svelte';
   import { api, aktion, melden, bestaetigen, geaendert, ui } from './zustand.svelte.js';
-  import { TYPEN, WAND_TYPEN, FREI_TYPEN, istWand, elementName, wandPunkt, wandLaenge } from './elementtypen.js';
+  import { TYPEN, WAND_TYPEN, FREI_TYPEN, istWand, elementName, wandPunkt, wandLaenge, scharnierAmAnfang, schwenkRichtung } from './elementtypen.js';
 
   const RASTER = 10;   // cm – Raster beim Verschieben
   const MAGNET = 15;   // cm – so nah rastet etwas an Wand oder Nachbarkante ein
@@ -82,7 +82,8 @@
       return { name: String(o.name ?? '').trim(), beschreibung: o.beschreibung ?? '', ...gemeinsam,
         ebenen: Number(o.ebenen), faecher: Number(o.faecher), zugang: o.zugang ?? 'vorne' };
     }
-    return { typ: o.typ, bezeichnung: String(o.bezeichnung ?? '').trim(), wand: o.wand ?? '', pos: Number(o.pos), ...gemeinsam };
+    return { typ: o.typ, bezeichnung: String(o.bezeichnung ?? '').trim(), wand: o.wand ?? '', pos: Number(o.pos), ...gemeinsam,
+      anschlag: o.anschlag ?? 'links', oeffnet: o.oeffnet ?? 'innen' };
   }
 
   function anzeigeName(art, o) {
@@ -204,7 +205,7 @@
   }
 
   function tuerBereich(e) {
-    const b = Number(e.breite), tiefe = Math.min(b, 100);
+    const b = Number(e.breite), tiefe = schwenkRichtung(e) > 0 ? Math.min(b, 100) : 60;
     const [x1, y1] = wandPunkt(e.wand, Number(e.pos), 0, raum.breite, raum.tiefe);
     const [x2, y2] = wandPunkt(e.wand, Number(e.pos) + b, tiefe, raum.breite, raum.tiefe);
     return { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) };
@@ -438,7 +439,7 @@
   function neuesElement(typ) {
     menueOffen = false;
     const t = TYPEN[typ];
-    const basis = { typ, bezeichnung: t.name, breite: t.breite, tiefe: t.tiefe, hoehe: t.hoehe, drehung: 0, x: 0, y: 0, wand: '', pos: 0 };
+    const basis = { typ, bezeichnung: t.name, breite: t.breite, tiefe: t.tiefe, hoehe: t.hoehe, drehung: 0, x: 0, y: 0, wand: '', pos: 0, anschlag: 'links', oeffnet: 'innen' };
     if (t.wand) elementAnlegen({ ...basis, ...freieWandstelle(t.breite) });
     else elementAnlegen({ ...basis, ...freierPlatz(t.breite, t.tiefe) });
   }
@@ -724,15 +725,20 @@
   function wandForm(e) {
     const p = (u, v) => wandPunkt(e.wand, u, v, raum.breite, raum.tiefe);
     const a = Number(e.pos), b = Number(e.breite);
-    const form = { start: p(a, 0), ende: p(a + b, 0), text: p(a + b / 2, -30) };
+    const form = { start: p(a, 0), ende: p(a + b, 0), text: p(a + b / 2, e.typ === 'tuer' && schwenkRichtung(e) < 0 ? -30 - b * 0.6 : -30) };
     if (e.typ === 'tuer') {
+      // Scharnier am Wandanfang oder -ende, Türblatt schwenkt nach innen (+v) oder außen (−v)
+      const uS = scharnierAmAnfang(e) ? a : a + b;
+      const uF = scharnierAmAnfang(e) ? a + b : a;
+      const s = schwenkRichtung(e);
       const bogen = [];
       for (let i = 0; i <= 16; i++) {
         const w = (Math.PI / 2) * (i / 16);
-        bogen.push(p(a + b * Math.cos(w), b * Math.sin(w)).join(','));
+        bogen.push(p(uS + (uF - uS) * Math.cos(w), s * b * Math.sin(w)).join(','));
       }
-      form.blatt = [p(a, 0), p(a, b)];
+      form.blatt = [p(uS, 0), p(uS, s * b)];
       form.bogen = bogen.join(' ');
+      form.scharnier = p(uS, 0);
     } else {
       form.innen = [p(a, 5), p(a + b, 5)];
       form.aussen = [p(a, -5), p(a + b, -5)];
@@ -894,6 +900,7 @@
             {#if e.typ === 'tuer'}
               <line x1={f.blatt[0][0]} y1={f.blatt[0][1]} x2={f.blatt[1][0]} y2={f.blatt[1][1]} class="blatt" />
               <polyline points={f.bogen} class="bogen" />
+              <circle cx={f.scharnier[0]} cy={f.scharnier[1]} r="6" class="scharnier" />
             {:else}
               <line x1={f.innen[0][0]} y1={f.innen[0][1]} x2={f.innen[1][0]} y2={f.innen[1][1]} class="glas" />
               <line x1={f.aussen[0][0]} y1={f.aussen[0][1]} x2={f.aussen[1][0]} y2={f.aussen[1][1]} class="glas" />
@@ -1137,6 +1144,22 @@
 
       {#if e.typ === 'tuer'}
         <section>
+          <h4>So geht die Tür auf</h4>
+          <div class="feld"><span>Scharnier – vom Raum aus auf die Tür geschaut</span>
+            <div class="wahl">
+              <button class:an={(e.anschlag ?? 'links') === 'links'} onclick={() => { e.anschlag = 'links'; speichern('element', e, true, 'Türanschlag'); }}>⟲ links</button>
+              <button class:an={e.anschlag === 'rechts'} onclick={() => { e.anschlag = 'rechts'; speichern('element', e, true, 'Türanschlag'); }}>rechts ⟳</button>
+            </div>
+          </div>
+          <div class="feld abstand"><span>Öffnet nach</span>
+            <div class="wahl">
+              <button class:an={(e.oeffnet ?? 'innen') === 'innen'} onclick={() => { e.oeffnet = 'innen'; speichern('element', e, true, 'Türrichtung'); }}>innen (in den Raum)</button>
+              <button class:an={e.oeffnet === 'aussen'} onclick={() => { e.oeffnet = 'aussen'; speichern('element', e, true, 'Türrichtung'); }}>außen</button>
+            </div>
+          </div>
+          <p class="klein">Der Punkt im Plan zeigt das Scharnier, der gestrichelte Bogen den Schwenkbereich.</p>
+        </section>
+        <section>
           <h4>Wegbeschreibung</h4>
           {#if e.id === startTuerId}
             <p class="start">★ Wege zu den Fächern beginnen an dieser Tür.</p>
@@ -1324,6 +1347,7 @@
 
   .wandteil .luecke { stroke: #fcfcfd; stroke-width: 12; }
   .wandteil .blatt { stroke: var(--f); stroke-width: 4; stroke-linecap: round; }
+  .wandteil .scharnier { fill: var(--f); }
   .wandteil .bogen { fill: none; stroke: var(--f); stroke-width: 2; stroke-dasharray: 6 5; }
   .wandteil .glas { stroke: var(--f); stroke-width: 2; }
   .wandteil .glas.mitte { stroke-width: 1; opacity: .6; }
