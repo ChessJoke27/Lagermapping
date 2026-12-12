@@ -120,6 +120,10 @@ Section "Lagerverwaltung (Programm)" SecProgramm
     Abort
   ${EndIf}
 
+  DetailPrint "Programmfenster wird eingerichtet …"
+  nsExec::ExecToLog '"$INSTDIR\.venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q -r "$INSTDIR\requirements-fenster.txt"'
+  Pop $0  ; Fehler hier sind nicht schlimm – dann öffnet sich die App im Browser
+
   ; Verknüpfungen
   CreateShortCut "$DESKTOP\Lagerverwaltung.lnk" "wscript.exe" '"$INSTDIR\Lager starten.vbs"' "$INSTDIR\lager.ico" 0 SW_SHOWNORMAL "" "Lagerverwaltung starten"
   CreateDirectory "$SMPROGRAMS\Lagerverwaltung"

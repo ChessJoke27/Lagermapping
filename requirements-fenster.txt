@@ -1,0 +1,3 @@
+# Eigenes Programmfenster „mITs Lager“ (Windows: Edge-WebView2, Mac: WebKit).
+# Wird getrennt installiert: Klappt das nicht, öffnet sich die App ersatzweise im Browser.
+pywebview>=5

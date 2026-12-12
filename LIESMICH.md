@@ -41,7 +41,11 @@ Ohne Autostart von Hand starten: `start_mac.command`.
   erscheint ein gelbes Lager-Symbol, ggf. unter dem kleinen Pfeil ^ versteckt.
   - Doppelklick auf das Symbol: Lager im Browser öffnen
   - Rechtsklick: Lager öffnen · Programmordner öffnen · **Mit Windows starten** (an/aus) · **Beenden**
-- „Lager öffnen“ zeigt die App als **eigenes Fenster ohne Adresszeile** (Titel „mITs Lager“, über Chrome oder Edge).
+- „Lager öffnen“ zeigt die App als **eigenständiges Programm „mITs Lager“** – eigenes Fenster mit eigenem Symbol
+  in der Taskleiste, ohne Browser (Technik: pywebview mit dem in Windows eingebauten Edge-WebView2; auf dem Mac
+  WebKit, dort liegt nach `mac_einrichten.command` das Programm „mITs Lager“ unter ~/Programme).
+  Druckseiten öffnen sich zum Drucken im Browser; Excel-Dateien landen im Ordner „Downloads“.
+  Klappt das Programmfenster ausnahmsweise nicht, öffnet sich ersatzweise ein App-Fenster in Chrome/Edge.
   Im normalen Browser lautet die Adresse `http://mits-lager.localhost:8765` – Adressen auf `.localhost` zeigen
   automatisch auf diesen Rechner, die App bleibt also weiterhin nur lokal erreichbar.
 - Meldungen, die früher im Fenster standen, landen in `daten/server.log`.

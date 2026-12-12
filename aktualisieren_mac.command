@@ -35,6 +35,7 @@ fi
 
 echo "Aktualisiere Python-Pakete ..."
 .venv/bin/python -m pip install -q -r requirements.txt || { echo "FEHLER bei pip."; read -r; exit 1; }
+.venv/bin/python -m pip install -q -r requirements-fenster.txt 2>/dev/null
 chmod +x *.command 2>/dev/null
 
 # Server neu starten (Autostart-Dienst) – sonst beim nächsten Start

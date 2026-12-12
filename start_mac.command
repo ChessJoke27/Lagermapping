@@ -18,4 +18,8 @@ if [ ! -x ".venv/bin/python" ]; then
 fi
 .venv/bin/python -m pip install -q -r requirements.txt >/dev/null 2>&1
 
+.venv/bin/python -m pip install -q -r requirements-fenster.txt >/dev/null 2>&1
+if .venv/bin/python -c "import webview" 2>/dev/null; then
+    exec .venv/bin/python -m backend.fenster   # eigenes Fenster, startet den Server mit
+fi
 .venv/bin/python -m backend.main

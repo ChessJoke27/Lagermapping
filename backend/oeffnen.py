@@ -43,7 +43,34 @@ def _app_browser() -> Optional[str]:
     return shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("microsoft-edge")
 
 
+def fenster_verfuegbar() -> bool:
+    import importlib.util
+    return importlib.util.find_spec("webview") is not None
+
+
+def programm_fenster(vollbild: bool = False) -> bool:
+    """Eigenes Programmfenster „mITs Lager“ in einem eigenen Prozess starten (siehe fenster.py)."""
+    if not fenster_verfuegbar():
+        return False
+    python = Path(sys.executable)
+    if sys.platform == "win32" and python.name.lower() == "python.exe":
+        ohne_konsole = python.with_name("pythonw.exe")  # kein schwarzes Fenster
+        if ohne_konsole.exists():
+            python = ohne_konsole
+    befehl = [str(python), "-m", "backend.fenster"] + (["--vollbild"] if vollbild else [])
+    try:
+        flags = 0x00000008 if sys.platform == "win32" else 0  # DETACHED_PROCESS
+        subprocess.Popen(befehl, cwd=str(Path(__file__).resolve().parent.parent), creationflags=flags,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+        return True
+    except OSError:
+        return False
+
+
 def lager_oeffnen(port: int = 8765, app_fenster: bool = True) -> None:
+    """Bevorzugt das eigene Programmfenster, sonst ein App-Fenster im Browser, sonst den Browser."""
+    if app_fenster and programm_fenster():
+        return
     url = adresse(port)
     browser = _app_browser() if app_fenster else None
     if browser:
