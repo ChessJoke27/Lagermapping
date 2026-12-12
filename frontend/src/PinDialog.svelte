@@ -70,15 +70,15 @@
   .info { margin: 0 0 14px; color: var(--grau); }
   .pin {
     width: 100%; font-size: 34px; letter-spacing: .4em; text-align: center; padding: 12px;
-    border: 3px solid var(--linie); border-radius: 12px;
+    border: 1px solid var(--linie); border-radius: var(--r);
   }
   .pin:focus { outline: 0; border-color: var(--dunkel); }
-  .fehler { color: #b91c1c; margin: 10px 0 0; font-weight: 600; }
+  .fehler { color: var(--rot-text); margin: 10px 0 0; font-weight: 600; }
   .block { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
   .block button {
-    height: 64px; font-size: 26px; font-weight: 700; border-radius: 12px; border: 2px solid var(--linie);
-    background: #fff; cursor: pointer;
+    height: 64px; font-size: 26px; font-weight: 600; border-radius: var(--r); border: 1px solid var(--linie);
+    background: var(--flaeche); cursor: pointer;
   }
   .block button:hover { background: var(--hell); }
-  .block .ok { background: var(--dunkel); color: #fff; border-color: var(--dunkel); }
+  .block .ok { background: var(--dunkel); color: var(--auf-dunkel); border-color: var(--dunkel); }
 </style>

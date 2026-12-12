@@ -1,65 +1,144 @@
+/* ---------- Farben & Formen (hell / dunkel) ----------
+   Alle Bausteine nutzen nur diese Variablen. Der Dunkelmodus setzt data-thema="dunkel" am <html>. */
 :root {
-  --dunkel: #1e293b;
-  --akzent: #facc15;
-  --text: #0f172a;
-  --grau: #64748b;
-  --linie: #e2e8f0;
-  --hell: #f1f5f9;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --bg: #f6f6f7;
+  --flaeche: #ffffff;
+  --hell: #f1f1f3;          /* leicht abgesetzte Fläche */
+  --linie: #e4e4e7;
+  --linie-stark: #c9c9cf;
+  --text: #18181b;
+  --grau: #6b6b74;
+  --dunkel: #18181b;        /* Hauptfarbe für Knöpfe und Auswahl */
+  --dunkel-hover: #000000;
+  --auf-dunkel: #ffffff;
+  --akzent: #b08d57;        /* gedecktes Messing – sparsam eingesetzt */
+  --rot: #dc2626;
+  --rot-text: #b91c1c;
+  --rot-hell: #fef2f2;
+  --rot-linie: #f3c4c4;
+  --gruen: #15803d;
+  --gruen-hover: #166534;
+  --gruen-hell: #f0fdf4;
+  --gruen-linie: #bfe5cc;
+  --gelb-hell: #fdf8ec;
+  --gelb-linie: #ecd9a8;
+  --gelb-text: #8a6116;
+  --blau: #2563eb;
+  --blau-hell: #eff4ff;
+  --schatten: 0 1px 2px rgb(0 0 0 / .04), 0 4px 16px rgb(0 0 0 / .05);
+  --schatten-gross: 0 20px 50px rgb(0 0 0 / .18);
+  --r: 6px;
+  --r-klein: 4px;
+  --schrift: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+}
+:root[data-thema="dunkel"] {
+  --bg: #0e0e10;
+  --flaeche: #17171a;
+  --hell: #202024;
+  --linie: #2b2b30;
+  --linie-stark: #3d3d44;
+  --text: #ececee;
+  --grau: #9a9aa3;
+  --dunkel: #ececee;
+  --dunkel-hover: #ffffff;
+  --auf-dunkel: #111113;
+  --akzent: #c9a46b;
+  --rot: #ef4444;
+  --rot-text: #f87171;
+  --rot-hell: #2a1416;
+  --rot-linie: #5c2326;
+  --gruen: #16a34a;
+  --gruen-hover: #15803d;
+  --gruen-hell: #0f2418;
+  --gruen-linie: #1f5133;
+  --gelb-hell: #262012;
+  --gelb-linie: #4f4120;
+  --gelb-text: #e0b866;
+  --blau: #60a5fa;
+  --blau-hell: #14213a;
+  --schatten: 0 1px 2px rgb(0 0 0 / .3), 0 4px 16px rgb(0 0 0 / .25);
+  --schatten-gross: 0 20px 50px rgb(0 0 0 / .6);
+  color-scheme: dark;
+}
+
+:root {
+  font-family: var(--schrift);
+  font-size: 15px;
+  line-height: 1.45;
   color: var(--text);
-  background: #f8fafc;
+  background: var(--bg);
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: "tnum" 1, "cv11" 1;
 }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; }
-button, input { font: inherit; color: inherit; }
+body { margin: 0; min-height: 100vh; background: var(--bg); transition: background .15s; }
+button, input, select, textarea { font: inherit; color: inherit; }
+h1, h2, h3, h4 { letter-spacing: -.01em; font-weight: 650; }
+::selection { background: color-mix(in srgb, var(--akzent) 35%, transparent); }
+:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
 
-/* ---------- gemeinsame Bausteine ---------- */
+/* ---------- Knöpfe ---------- */
 .knopf {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  padding: 12px 20px; border-radius: 10px; border: 2px solid var(--linie); background: #fff;
-  font-size: 16px; font-weight: 650; cursor: pointer; white-space: nowrap;
-  transition: background .1s, border-color .1s, transform .05s;
+  padding: 9px 16px; border-radius: var(--r); border: 1px solid var(--linie); background: var(--flaeche);
+  font-size: 14.5px; font-weight: 550; cursor: pointer; white-space: nowrap; color: var(--text);
+  transition: background .12s, border-color .12s, color .12s;
 }
-.knopf:hover:not(:disabled) { border-color: var(--grau); }
-.knopf:active:not(:disabled) { transform: translateY(1px); }
-.knopf:disabled { opacity: .45; cursor: not-allowed; }
-.knopf.haupt { background: var(--dunkel); border-color: var(--dunkel); color: #fff; }
-.knopf.haupt:hover:not(:disabled) { background: #000; border-color: #000; }
-.knopf.gefahr { background: #fff; border-color: #fecaca; color: #b91c1c; }
-.knopf.gefahr:hover:not(:disabled) { background: #fef2f2; border-color: #dc2626; }
-.knopf.gefahr.voll { background: #dc2626; border-color: #dc2626; color: #fff; }
-.knopf.gefahr.voll:hover:not(:disabled) { background: #b91c1c; }
-.knopf.gruen { background: #15803d; border-color: #15803d; color: #fff; }
-.knopf.gruen:hover:not(:disabled) { background: #166534; }
-.knopf.klein { padding: 8px 14px; font-size: 14px; }
-.knopf.gross { padding: 16px 26px; font-size: 19px; }
+.knopf:hover:not(:disabled) { border-color: var(--linie-stark); background: var(--hell); }
+.knopf:disabled { opacity: .4; cursor: not-allowed; }
+.knopf.haupt { background: var(--dunkel); border-color: var(--dunkel); color: var(--auf-dunkel); }
+.knopf.haupt:hover:not(:disabled) { background: var(--dunkel-hover); border-color: var(--dunkel-hover); }
+.knopf.gefahr { background: transparent; border-color: var(--rot-linie); color: var(--rot-text); }
+.knopf.gefahr:hover:not(:disabled) { background: var(--rot-hell); border-color: var(--rot); }
+.knopf.gefahr.voll { background: var(--rot); border-color: var(--rot); color: #fff; }
+.knopf.gefahr.voll:hover:not(:disabled) { filter: brightness(.92); }
+.knopf.gruen { background: var(--gruen); border-color: var(--gruen); color: #fff; }
+.knopf.gruen:hover:not(:disabled) { background: var(--gruen-hover); border-color: var(--gruen-hover); }
+.knopf.klein { padding: 6px 11px; font-size: 13px; }
+.knopf.gross { padding: 13px 22px; font-size: 16px; }
 
-/* Auswahlknöpfe (eins von mehreren) */
-.wahl { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Auswahlknöpfe (eins von mehreren) – als Segmente, klar als Knöpfe erkennbar */
+.wahl { display: flex; flex-wrap: wrap; gap: 6px; }
 .wahl button {
-  padding: 10px 16px; border-radius: 10px; border: 2px solid var(--linie); background: #fff;
-  font-size: 16px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+  padding: 7px 13px; border-radius: var(--r); border: 1px solid var(--linie); background: var(--flaeche);
+  font-size: 14px; font-weight: 550; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; color: var(--text);
+  transition: background .12s, border-color .12s;
 }
-.wahl button:hover { border-color: var(--grau); }
-.wahl button.an { border-color: var(--dunkel); background: var(--dunkel); color: #fff; }
+.wahl button:hover { border-color: var(--linie-stark); background: var(--hell); }
+.wahl button.an { border-color: var(--dunkel); background: var(--dunkel); color: var(--auf-dunkel); }
 
-.feld { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
-.feld > span { font-size: 14px; font-weight: 650; color: var(--grau); }
-.feld input, .feld select, .feld textarea {
-  padding: 11px 13px; border: 2px solid var(--linie); border-radius: 10px; font-size: 17px; background: #fff;
+/* ---------- Eingaben ---------- */
+.feld { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.feld > span { font-size: 12.5px; font-weight: 600; color: var(--grau); letter-spacing: .01em; }
+.feld input, .feld select, .feld textarea, input.txt, .txt {
+  padding: 9px 11px; border: 1px solid var(--linie); border-radius: var(--r); font-size: 15px;
+  background: var(--flaeche); color: var(--text); transition: border-color .12s, box-shadow .12s;
 }
-.feld input:focus, .feld textarea:focus { outline: 0; border-color: var(--dunkel); }
+input, select, textarea { background: var(--flaeche); color: var(--text); }
+.feld input:focus, .feld textarea:focus, .feld select:focus, .txt:focus, textarea:focus, input:focus {
+  outline: 0; border-color: var(--linie-stark); box-shadow: 0 0 0 3px color-mix(in srgb, var(--akzent) 22%, transparent);
+}
+input::placeholder, textarea::placeholder { color: color-mix(in srgb, var(--grau) 75%, transparent); }
+input[type="checkbox"] { accent-color: var(--dunkel); }
 
-.zaehler { display: inline-flex; align-items: center; border: 2px solid var(--linie); border-radius: 12px; overflow: hidden; }
-.zaehler button { width: 52px; height: 52px; border: 0; background: var(--hell); font-size: 26px; cursor: pointer; font-weight: 700; }
+.zaehler { display: inline-flex; align-items: center; border: 1px solid var(--linie); border-radius: var(--r); overflow: hidden; background: var(--flaeche); }
+.zaehler button { width: 44px; height: 44px; border: 0; background: var(--hell); font-size: 20px; cursor: pointer; font-weight: 500; color: var(--text); }
 .zaehler button:hover:not(:disabled) { background: var(--linie); }
 .zaehler button:disabled { opacity: .35; cursor: not-allowed; }
-.zaehler input { width: 80px; height: 52px; border: 0; text-align: center; font-size: 24px; font-weight: 700; -moz-appearance: textfield; }
+.zaehler input { width: 72px; height: 44px; border: 0; text-align: center; font-size: 19px; font-weight: 600; -moz-appearance: textfield; box-shadow: none !important; }
 .zaehler input::-webkit-inner-spin-button { -webkit-appearance: none; }
 
-.ortschild {
-  display: inline-flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+/* ---------- Ortsangabe ---------- */
+.ortschild { display: inline-flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.ortschild .regal {
+  font-size: 18px; font-weight: 650; background: var(--dunkel); color: var(--auf-dunkel);
+  border-radius: var(--r-klein); padding: 2px 9px; letter-spacing: .01em;
 }
-.ortschild .regal { font-size: 22px; font-weight: 800; background: var(--dunkel); color: #fff; border-radius: 8px; padding: 2px 10px; }
-.ortschild b { font-size: 20px; }
+.ortschild b { font-size: 18px; font-weight: 650; }
+
+/* Tabellen einheitlich */
+table { border-collapse: collapse; }
+th { font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

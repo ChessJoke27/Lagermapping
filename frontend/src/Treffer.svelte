@@ -35,27 +35,29 @@
   .treffer {
     width: 100%; text-align: left; cursor: pointer; font: inherit; color: inherit;
     transition: border-color .1s, box-shadow .1s;
-    display: grid; grid-template-columns: 1fr auto minmax(300px, auto) 20px; gap: 22px; align-items: center;
-    background: #fff; border: 2px solid var(--linie); border-left: 8px solid var(--farbe);
-    border-radius: 14px; padding: 16px 20px;
+    display: grid; grid-template-columns: 1fr auto minmax(280px, auto) 16px; gap: 20px; align-items: center; position: relative;
+    background: var(--flaeche); border: 1px solid var(--linie);
+    border-radius: var(--r); padding: 13px 18px 13px 20px;
   }
-  .treffer:hover { border-color: #94a3b8; box-shadow: 0 6px 18px rgb(0 0 0 / .07); }
-  .pfeil { font-size: 34px; color: var(--grau); line-height: 1; }
-  h3 { margin: 0; font-size: 20px; }
+  .treffer::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 2px 2px 0; background: var(--farbe); }
+  .treffer:hover { border-color: var(--linie-stark); box-shadow: var(--schatten); }
+  .pfeil { font-size: 22px; color: var(--linie-stark); line-height: 1; }
+  .treffer:hover .pfeil { color: var(--grau); }
+  h3 { margin: 0; font-size: 15.5px; font-weight: 600; }
   .geraet { display: flex; gap: 14px; align-items: center; min-width: 0; }
-  .beschreibung { margin: 3px 0 0; color: #334155; font-size: 15px; }
-  .notiz { margin: 4px 0 0; color: var(--grau); font-size: 14px; }
-  .anzahl { display: flex; flex-direction: column; align-items: center; min-width: 64px; }
-  .anzahl b { font-size: 28px; line-height: 1; }
-  .anzahl span { font-size: 12px; color: var(--grau); }
-  .ort { background: var(--hell); border-radius: 10px; padding: 10px 16px; }
-  .platz { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .beschreibung { margin: 2px 0 0; color: var(--grau); font-size: 13.5px; }
+  .notiz { margin: 3px 0 0; color: var(--grau); font-size: 13px; }
+  .anzahl { display: flex; flex-direction: column; align-items: center; min-width: 56px; }
+  .anzahl b { font-size: 21px; line-height: 1.1; font-weight: 600; }
+  .anzahl span { font-size: 11px; color: var(--grau); text-transform: uppercase; letter-spacing: .05em; }
+  .ort { background: var(--hell); border: 1px solid var(--linie); border-radius: var(--r); padding: 8px 12px; }
+  .platz { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   .regal {
-    font-size: 22px; font-weight: 800; background: var(--dunkel); color: #fff;
-    border-radius: 8px; padding: 2px 10px;
+    font-size: 15px; font-weight: 650; background: var(--dunkel); color: var(--auf-dunkel);
+    border-radius: var(--r-klein); padding: 1px 8px;
   }
-  .teil { font-size: 16px; }
-  .teil b { font-size: 20px; }
-  .wo { margin: 6px 0 0; color: var(--grau); font-size: 14px; }
+  .teil { font-size: 13.5px; color: var(--grau); }
+  .teil b { font-size: 16px; color: var(--text); font-weight: 600; }
+  .wo { margin: 4px 0 0; color: var(--grau); font-size: 12.5px; }
   @media (max-width: 800px) { .treffer { grid-template-columns: 1fr auto; } .ort { grid-column: 1 / -1; } .pfeil { display: none; } }
 </style>

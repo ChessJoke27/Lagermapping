@@ -94,16 +94,16 @@
 </div>
 
 <style>
-  .karte { background: #fff; border: 2px solid var(--linie); border-radius: 14px; padding: 16px 18px; }
+  .karte { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 16px 18px; }
   .grau { color: var(--grau); } .klein { font-size: 13px; margin: 0; }
-  .wahl button.fertig { border-color: #16a34a; color: #15803d; }
-  .fach { border-top: 2px solid var(--linie); padding: 10px 0; }
+  .wahl button.fertig { border-color: var(--gruen); color: var(--gruen); }
+  .fach { border-top: 1px solid var(--linie); padding: 10px 0; }
   h4 { margin: 0 0 6px; }
-  .zeile { display: flex; align-items: center; gap: 14px; padding: 6px 8px; border-radius: 8px; }
-  .zeile.anders { background: #fef3c7; }
+  .zeile { display: flex; align-items: center; gap: 14px; padding: 6px 8px; border-radius: var(--r); }
+  .zeile.anders { background: var(--gelb-hell); }
   .name { flex: 1; display: flex; flex-direction: column; }
   .name small { color: var(--grau); }
   .soll { color: var(--grau); font-size: 14px; white-space: nowrap; }
   .knoepfe { display: flex; gap: 12px; justify-content: flex-end; align-items: center; margin-top: 12px; }
-  .hinweis { color: #a16207; font-weight: 700; }
+  .hinweis { color: var(--gelb-text); font-weight: 600; }
 </style>

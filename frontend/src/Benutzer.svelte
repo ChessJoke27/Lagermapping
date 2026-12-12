@@ -88,16 +88,16 @@
 </div>
 
 <style>
-  .karte { background: #fff; border: 2px solid var(--linie); border-radius: 14px; padding: 16px 18px; }
+  .karte { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 16px 18px; }
   .grau { color: var(--grau); }
   table { width: 100%; border-collapse: collapse; font-size: 15px; }
-  th { text-align: left; font-size: 12px; text-transform: uppercase; color: var(--grau); padding: 8px; border-bottom: 2px solid var(--linie); }
+  th { text-align: left; font-size: 12px; text-transform: uppercase; color: var(--grau); padding: 8px; border-bottom: 1px solid var(--linie); }
   td { padding: 8px; border-bottom: 1px solid var(--linie); vertical-align: middle; }
   tr.gesperrt td { opacity: .6; }
-  .txt { padding: 8px 10px; border: 2px solid var(--linie); border-radius: 10px; font-size: 15px; width: 180px; }
-  .pin { padding: 7px 10px; border: 2px solid var(--linie); border-radius: 10px; width: 110px; }
+  .txt { padding: 8px 10px; border: 1px solid var(--linie); border-radius: var(--r); font-size: 15px; width: 180px; }
+  .pin { padding: 7px 10px; border: 1px solid var(--linie); border-radius: var(--r); width: 110px; }
   .rechts { text-align: right; white-space: nowrap; }
-  .neu { margin-top: 18px; border-top: 2px solid var(--linie); padding-top: 8px; }
+  .neu { margin-top: 18px; border-top: 1px solid var(--linie); padding-top: 8px; }
   .zeile { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
   .zeile .feld { margin: 0; }
 </style>

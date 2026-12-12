@@ -114,7 +114,7 @@
           {piktogramm ? `Piktogramm: ${PIKTO[piktogramm]?.name ?? piktogramm}` : 'Piktogramm wählen'}
         </button>
         {#if piktogramm}<button type="button" class="knopf klein" onclick={() => (piktogramm = '')}>Piktogramm entfernen</button>{/if}
-        <button type="button" class="knopf" onclick={() => dateiFeld.click()}>📷 {a.bild ? 'Anderes Foto' : 'Foto hinzufügen'}</button>
+        <button type="button" class="knopf" onclick={() => dateiFeld.click()}>{a.bild ? 'Anderes Foto' : 'Foto hinzufügen'}</button>
         {#if a.bild}<button type="button" class="knopf klein gefahr" onclick={fotoEntfernen}>Foto entfernen</button>{/if}
         <input bind:this={dateiFeld} type="file" accept="image/*" hidden onchange={fotoGewaehlt} />
       </div>
@@ -160,18 +160,18 @@
   .zeile { display: flex; gap: 12px; flex-wrap: wrap; }
   .zeile .feld { flex: 1; min-width: 160px; }
   .zeile .klein { flex: 0 0 140px; min-width: 120px; }
-  textarea { padding: 9px 12px; border: 2px solid var(--linie); border-radius: 10px; font: inherit; font-size: 15px; resize: vertical; }
+  textarea { padding: 9px 12px; border: 1px solid var(--linie); border-radius: var(--r); font: inherit; font-size: 15px; resize: vertical; }
   .bildzeile { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .piktos { border: 2px solid var(--linie); border-radius: 12px; padding: 12px; max-height: 420px; overflow: auto; background: #fff; }
-  .suche { width: 100%; padding: 9px 12px; border: 2px solid var(--linie); border-radius: 10px; font-size: 15px; }
+  .piktos { border: 1px solid var(--linie); border-radius: var(--r); padding: 12px; max-height: 420px; overflow: auto; background: var(--flaeche); }
+  .suche { width: 100%; padding: 9px 12px; border: 1px solid var(--linie); border-radius: var(--r); font-size: 15px; }
   h4 { margin: 12px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--grau); }
   .raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
   .pikto {
     display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; cursor: pointer;
-    border: 2px solid var(--linie); border-radius: 10px; background: #f8fafc; color: #334155; font-size: 11.5px; overflow-wrap: anywhere; text-align: center; line-height: 1.2;
+    border: 1px solid var(--linie); border-radius: var(--r); background: var(--hell); color: var(--text); font-size: 11.5px; overflow-wrap: anywhere; text-align: center; line-height: 1.2;
   }
   .pikto:hover { border-color: var(--grau); }
-  .pikto.an { border-color: #2563eb; background: #eff6ff; }
+  .pikto.an { border-color: var(--blau); background: var(--blau-hell); }
   .pikto svg { width: 38px; height: 38px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
   .knoepfe { display: flex; gap: 10px; justify-content: flex-end; margin-top: 12px; }
 </style>

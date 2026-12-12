@@ -251,33 +251,33 @@
 <style>
   .raster { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 22px; align-items: start; }
   @media (max-width: 900px) { .raster { grid-template-columns: 1fr; } }
-  .konzern { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; margin-bottom: 12px; }
+  .konzern { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; margin-bottom: 12px; }
   .konzern i { width: 14px; height: 14px; border-radius: 50%; background: var(--farbe); }
-  .wo { background: var(--hell); border-radius: 14px; padding: 16px 18px; border-left: 8px solid #dc2626; }
-  .label { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--grau); font-weight: 700; margin-bottom: 8px; }
+  .wo { background: var(--hell); border-radius: var(--r); padding: 16px 18px; border-left: 3px solid #dc2626; }
+  .label { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--grau); font-weight: 600; margin-bottom: 8px; }
   .beschr { margin: 10px 0 0; color: var(--grau); }
   .menge { margin: 10px 0 0; font-size: 17px; }
   .menge b { font-size: 22px; }
-  .notiz { margin: 8px 0 0; font-size: 14px; background: #fff; padding: 6px 10px; border-radius: 8px; }
+  .notiz { margin: 8px 0 0; font-size: 14px; background: var(--flaeche); padding: 6px 10px; border-radius: var(--r); }
   .aktionen { margin-top: 18px; display: flex; flex-direction: column; gap: 12px; }
   .verw { display: flex; gap: 8px; flex-wrap: wrap; }
-  .box { margin-top: 18px; border: 2px solid var(--linie); border-radius: 14px; padding: 16px 18px; }
+  .box { margin-top: 18px; border: 1px solid var(--linie); border-radius: var(--r); padding: 16px 18px; }
   .box h3 { margin: 0 0 12px; font-size: 18px; }
   .alle { margin-left: 10px; vertical-align: middle; }
   .box .feld { margin-top: 16px; }
   .reihe { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; }
   .mengenzeile { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
   .grau { color: var(--grau); }
-  .fehler { color: #b91c1c; }
+  .fehler { color: var(--rot-text); }
   .was { display: flex; gap: 14px; align-items: center; margin-top: 12px; }
   .beschreibung { margin: 0; font-size: 16px; font-weight: 600; }
   .bereich { margin: 2px 0 0; color: var(--grau); font-size: 14px; }
   .auch { margin-top: 14px; }
   .auch .wahl { margin: 4px 0; }
   .haken { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; font-size: 14px; cursor: pointer;
-           background: #f8fafc; border: 2px solid var(--linie); border-radius: 10px; padding: 10px 12px; }
+           background: var(--hell); border: 1px solid var(--linie); border-radius: var(--r); padding: 10px 12px; }
   .haken input { width: 22px; height: 22px; flex: none; margin-top: 1px; }
-  .gross { max-width: 100%; max-height: 75vh; display: block; margin: 0 auto; border-radius: 12px; }
+  .gross { max-width: 100%; max-height: 75vh; display: block; margin: 0 auto; border-radius: var(--r); }
   .unter3d { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
   .wegtext { margin: 0 2px; color: var(--grau); font-size: 14px; }
 </style>

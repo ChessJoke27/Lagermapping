@@ -21,10 +21,10 @@
 {/if}
 
 <style>
-  .bild { width: var(--g); height: var(--g); flex: none; display: inline-grid; place-items: center; border-radius: 10px; overflow: hidden; }
-  .foto { background: #f1f5f9; border: 1px solid var(--linie); padding: 0; cursor: default; }
+  .bild { width: var(--g); height: var(--g); flex: none; display: inline-grid; place-items: center; border-radius: var(--r); overflow: hidden; }
+  .foto { background: var(--hell); border: 1px solid var(--linie); padding: 0; cursor: default; }
   .knopflos { cursor: zoom-in; }
   .foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .pikto { background: #f1f5f9; color: #334155; }
+  .pikto { background: var(--hell); color: var(--text); }
   .pikto svg { width: 78%; height: 78%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 </style>

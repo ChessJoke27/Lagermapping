@@ -10,7 +10,7 @@
   import FachAnsicht from './FachAnsicht.svelte';
   import CodeUnbekannt from './CodeUnbekannt.svelte';
   import Unterwegs from './Unterwegs.svelte';
-  import { admin, ui, daten, api, aktion, melden } from './zustand.svelte.js';
+  import { admin, ui, daten, api, aktion, melden, themaSetzen } from './zustand.svelte.js';
 
   let suchbegriff = $state('');
   let ergebnis = $state(null);
@@ -150,13 +150,15 @@
 
 <svelte:window onpointerdown={aktivitaet} onkeydown={aktivitaet} onkeydowncapture={tasteFuerScanner} onhashchange={hashPruefen} />
 
-<header class:admin={!!admin.token}>
+<header>
   <button class="marke" onclick={() => { ansicht = 'suche'; suchen(''); }} title="Zur Startseite">
-    <span class="logo" aria-hidden="true">▦</span>
-    <span>
-      <span class="titel">Lager</span>
-      <span class="unter">{admin.token ? `Angemeldet: ${admin.name}${admin.rolle === 'chef' ? ' (Chef)' : ''}` : 'Wo liegt was?'}</span>
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M3 9.5 12 4l9 5.5V20H3z"/><path d="M7 20v-6h10v6M7 17h10"/></svg>
     </span>
+    <span class="titel">Lager</span>
+    {#if admin.token}
+      <span class="angemeldet"><i></i>{admin.name}{admin.rolle === 'chef' ? ' · Chef' : ''}</span>
+    {/if}
   </button>
 
   <div class="rechts">
@@ -167,7 +169,7 @@
       </div>
     {/if}
     {#if admin.token}
-      <button class="knopf kopfknopf gelb" onclick={() => (einlagernOffen = true)}>+ Gerät einlagern</button>
+      <button class="knopf kopfknopf primaer" onclick={() => (einlagernOffen = true)}>+ Gerät einlagern</button>
       {#if ansicht === 'suche'}
         <button class="knopf kopfknopf" onclick={() => (ansicht = 'verwaltung')}>Lagerplan & Verwaltung</button>
       {:else}
@@ -175,8 +177,16 @@
       {/if}
       <button class="knopf kopfknopf" onclick={() => abmelden()}>Abmelden</button>
     {:else}
-      <button class="knopf kopfknopf leise" onclick={() => (pinOffen = true)}>🔒 Verwaltung</button>
+      <button class="knopf kopfknopf" onclick={() => (pinOffen = true)}>Verwaltung</button>
     {/if}
+    <button class="thema" onclick={() => themaSetzen(ui.dunkel ? 'hell' : 'dunkel')}
+      title={ui.dunkel ? 'Heller Modus' : 'Dunkler Modus'} aria-label="Hell/Dunkel umschalten">
+      {#if ui.dunkel}
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+      {:else}
+        <svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>
+      {/if}
+    </button>
   </div>
 </header>
 
@@ -293,68 +303,76 @@
 <style>
   header {
     display: flex; align-items: center; justify-content: space-between; gap: 16px;
-    padding: 14px 32px; background: var(--dunkel); color: #fff; position: sticky; top: 0; z-index: 20;
+    padding: 0 32px; height: 60px; background: color-mix(in srgb, var(--flaeche) 88%, transparent);
+    backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--linie);
+    position: sticky; top: 0; z-index: 20;
   }
-  header.admin { background: #3b1d1d; }
-  .marke { display: flex; align-items: center; gap: 14px; background: none; border: 0; color: inherit; cursor: pointer; text-align: left; padding: 0; }
-  .logo {
-    display: grid; place-items: center; width: 46px; height: 46px; border-radius: 10px;
-    background: var(--akzent); font-size: 28px; color: var(--dunkel);
+  .marke { display: flex; align-items: center; gap: 12px; background: none; border: 0; color: inherit; cursor: pointer; text-align: left; padding: 0; }
+  .logo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r); background: var(--dunkel); }
+  .logo svg { width: 18px; height: 18px; fill: none; stroke: var(--auf-dunkel); stroke-width: 1.6; stroke-linejoin: round; }
+  .titel { font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+  .angemeldet {
+    display: inline-flex; align-items: center; gap: 7px; margin-left: 6px; padding: 3px 10px; font-size: 12.5px; font-weight: 550;
+    border: 1px solid var(--linie); border-radius: 999px; color: var(--grau);
   }
-  .titel { display: block; font-size: 24px; font-weight: 800; letter-spacing: .02em; }
-  .unter { display: block; opacity: .7; font-size: 14px; }
-  .rechts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
-  @media (max-width: 900px) { header { padding: 12px 16px; } main { padding: 20px 16px; } .zahlen { display: none; } }
-  .zahlen { display: flex; gap: 22px; font-size: 15px; opacity: .85; margin-right: 10px; }
-  .zahlen b { font-size: 20px; }
-  .kopfknopf { background: rgb(255 255 255 / .1); border-color: rgb(255 255 255 / .2); color: #fff; padding: 10px 16px; font-size: 15px; }
-  .kopfknopf:hover:not(:disabled) { background: rgb(255 255 255 / .2); border-color: rgb(255 255 255 / .5); }
-  .kopfknopf.leise { opacity: .75; }
-  .kopfknopf.gelb { background: var(--akzent); border-color: var(--akzent); color: var(--dunkel); }
-  .kopfknopf.gelb:hover:not(:disabled) { background: #fde047; }
+  .angemeldet i { width: 7px; height: 7px; border-radius: 50%; background: var(--akzent); }
+  .rechts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  @media (max-width: 900px) { header { padding: 0 16px; } main { padding: 20px 16px; } .zahlen { display: none; } }
+  .zahlen { display: flex; gap: 18px; font-size: 13px; color: var(--grau); margin-right: 10px; }
+  .zahlen b { color: var(--text); font-weight: 600; }
+  .kopfknopf { padding: 7px 13px; font-size: 13.5px; }
+  .kopfknopf.primaer { background: var(--dunkel); border-color: var(--dunkel); color: var(--auf-dunkel); }
+  .kopfknopf.primaer:hover:not(:disabled) { background: var(--dunkel-hover); border-color: var(--dunkel-hover); }
+  .thema {
+    width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--linie); border-radius: var(--r);
+    background: var(--flaeche); cursor: pointer; color: var(--text);
+  }
+  .thema:hover { background: var(--hell); border-color: var(--linie-stark); }
+  .thema svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
   main { max-width: 1100px; margin: 0 auto; padding: 32px; }
   main.breit { max-width: 1400px; }
 
-  .abschnitt { font-size: 15px; text-transform: uppercase; letter-spacing: .08em; color: var(--grau); margin: 36px 0 14px; }
-  .konzerne { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+  .abschnitt { font-size: 12px; text-transform: uppercase; letter-spacing: .09em; color: var(--grau); margin: 36px 0 12px; font-weight: 600; }
+  .konzerne { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
   .konzern {
-    text-align: left; padding: 20px 22px; border-radius: 14px; cursor: pointer;
-    background: #fff; border: 2px solid var(--linie); border-left: 10px solid var(--farbe);
-    display: flex; flex-direction: column; gap: 6px; transition: transform .1s, box-shadow .1s;
+    position: relative; text-align: left; padding: 16px 18px 16px 22px; border-radius: var(--r); cursor: pointer; color: var(--text);
+    background: var(--flaeche); border: 1px solid var(--linie);
+    display: flex; flex-direction: column; gap: 4px; transition: border-color .12s, box-shadow .12s;
   }
-  .konzern:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgb(0 0 0 / .08); }
-  .konzern .name { font-size: 22px; font-weight: 700; }
-  .konzern .info { color: var(--grau); font-size: 14px; }
+  .konzern::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 2px 2px 0; background: var(--farbe); }
+  .konzern:hover { border-color: var(--linie-stark); box-shadow: var(--schatten); }
+  .konzern .name { font-size: 17px; font-weight: 600; }
+  .konzern .info { color: var(--grau); font-size: 13px; }
 
   .ergebniskopf { display: flex; align-items: center; justify-content: space-between; margin: 24px 0 8px; gap: 16px; }
-  .ergebniskopf p { margin: 0; color: var(--grau); font-size: 16px; }
-  .ergebniskopf .leer { color: var(--text); font-size: 18px; }
+  .ergebniskopf p { margin: 0; color: var(--grau); font-size: 14px; }
+  .ergebniskopf .leer { color: var(--text); font-size: 16px; }
 
-  .gruppe { margin-top: 26px; }
-  .gruppe h2 { display: flex; align-items: center; gap: 10px; font-size: 22px; margin: 0 0 12px; }
-  .punkt { width: 16px; height: 16px; border-radius: 50%; background: var(--farbe); }
-  .liste { display: flex; flex-direction: column; gap: 10px; }
+  .gruppe { margin-top: 24px; }
+  .gruppe h2 { display: flex; align-items: center; gap: 9px; font-size: 15px; margin: 0 0 10px; font-weight: 600; }
+  .punkt { width: 9px; height: 9px; border-radius: 50%; background: var(--farbe); }
+  .liste { display: flex; flex-direction: column; gap: 8px; }
   .grau { color: var(--grau); }
   .update {
     display: flex; gap: 14px; align-items: center; justify-content: center; flex-wrap: wrap;
-    padding: 10px 16px; background: #fef3c7; border-bottom: 2px solid #f59e0b; font-weight: 600;
+    padding: 10px 16px; background: var(--gelb-hell); border-bottom: 1px solid var(--gelb-linie); font-weight: 600;
   }
   .fehler {
-    margin-top: 18px; padding: 14px 18px; border-radius: 12px; display: flex; flex-direction: column; gap: 4px;
-    background: #fef2f2; border: 2px solid #fecaca; color: #991b1b; font-size: 16px;
+    margin-top: 18px; padding: 14px 18px; border-radius: var(--r); display: flex; flex-direction: column; gap: 4px;
+    background: var(--rot-hell); border: 1px solid var(--rot-linie); color: var(--rot-text); font-size: 16px;
   }
-  .fehler small { color: #b91c1c; opacity: .8; }
+  .fehler small { color: var(--rot-text); opacity: .8; }
 
-  .frage { white-space: pre-line; font-size: 18px; line-height: 1.45; margin: 4px 0 8px; }
+  .frage { white-space: pre-line; font-size: 15px; line-height: 1.55; margin: 2px 0 6px; }
 
   .meldung {
     position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 100;
-    background: #14532d; color: #fff; padding: 14px 22px; border-radius: 12px; font-size: 17px; font-weight: 600;
-    box-shadow: 0 10px 30px rgb(0 0 0 / .25); max-width: min(720px, calc(100vw - 40px)); animation: hoch .15s ease-out;
+    background: var(--dunkel); color: var(--auf-dunkel); padding: 11px 16px; border-radius: var(--r); font-size: 14.5px; font-weight: 500;
+    box-shadow: var(--schatten-gross); max-width: min(720px, calc(100vw - 40px)); animation: hoch .15s ease-out;
   }
-  .meldung.fehler { background: #991b1b; }
+  .meldung.fehler { background: var(--rot); color: #fff; }
   .meldung { display: flex; align-items: center; gap: 16px; }
-  .meldeknopf { background: #fff; color: #14532d; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 800; font-size: 15px; cursor: pointer; white-space: nowrap; }
+  .meldeknopf { background: transparent; color: inherit; border: 1px solid currentColor; border-radius: var(--r); padding: 5px 11px; font-weight: 550; font-size: 13.5px; opacity: .9; cursor: pointer; white-space: nowrap; }
   @keyframes hoch { from { opacity: 0; transform: translate(-50%, 10px); } }
 </style>

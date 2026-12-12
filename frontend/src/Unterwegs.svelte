@@ -68,11 +68,11 @@
 {/if}
 
 <style>
-  .unterwegs { margin-top: 28px; background: #fffbeb; border: 2px solid #fde68a; border-radius: 14px; padding: 14px 18px; }
+  .unterwegs { margin-top: 28px; background: var(--gelb-hell); border: 1px solid var(--gelb-linie); border-radius: var(--r); padding: 14px 18px; }
   h2 { margin: 0 0 10px; font-size: 19px; }
   h2 small { font-weight: 400; color: var(--grau); font-size: 14px; }
   .liste { display: flex; flex-direction: column; gap: 8px; }
-  .zeile { display: flex; align-items: center; gap: 12px; background: #fff; border: 2px solid var(--linie); border-left: 7px solid var(--farbe); border-radius: 10px; padding: 8px 12px; }
+  .zeile { display: flex; align-items: center; gap: 12px; background: var(--flaeche); border: 1px solid var(--linie); border-left: 3px solid var(--farbe); border-radius: var(--r); padding: 8px 12px; }
   .text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   .text small { color: var(--grau); }
   .gross button { min-width: 64px; font-size: 18px; }

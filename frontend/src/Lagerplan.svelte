@@ -899,7 +899,7 @@
   <div class="gruppe">
     <button class="knopf haupt" onclick={neuesRegal}>＋ Regal</button>
     <button class="knopf" onclick={nummerieren} disabled={!regale.length}
-      title="Nummeriert alle Regale ab dem Eingang: erst an den Wänden entlang, dann die Mitte Reihe für Reihe">🔢 Ab Eingang nummerieren</button>
+      title="Nummeriert alle Regale ab dem Eingang: erst an den Wänden entlang, dann die Mitte Reihe für Reihe">Ab Eingang nummerieren</button>
     <div class="menue" role="presentation" onpointerdown={(e) => e.stopPropagation()}>
       <button class="knopf haupt hell" onclick={() => (menueOffen = !menueOffen)} aria-expanded={menueOffen}>
         ＋ Tür, Fenster, Hindernis ▾
@@ -1399,30 +1399,30 @@
 <style>
   .werkzeug {
     display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
-    background: #fff; border: 2px solid var(--linie); border-radius: 14px; padding: 10px 12px; margin-bottom: 14px;
+    background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 10px 12px; margin-bottom: 14px;
     position: relative; z-index: 5;
   }
   .gruppe { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .werkzeug .knopf { padding: 10px 16px; font-size: 15px; }
-  .knopf.hell { background: #0f766e; border-color: #0f766e; }
-  .knopf.hell:hover:not(:disabled) { background: #115e59; border-color: #115e59; }
-  .knopf.aktiv { background: #dbeafe; border-color: #2563eb; color: #1d4ed8; }
+  .knopf.hell { background: var(--flaeche); border-color: var(--linie); color: var(--text); }
+  .knopf.hell:hover:not(:disabled) { background: var(--hell); border-color: var(--linie-stark); }
+  .knopf.aktiv { background: var(--blau-hell); border-color: var(--blau); color: var(--blau); }
   .trenner { width: 2px; height: 30px; background: var(--linie); margin: 0 4px; }
   .status { font-size: 14px; color: var(--grau); min-width: 130px; }
-  .status.ok { color: #15803d; font-weight: 600; }
-  .status.speichert { color: #b45309; }
-  .status.fehler { color: #b91c1c; font-weight: 600; }
+  .status.ok { color: var(--gruen); font-weight: 600; }
+  .status.speichert { color: var(--gelb-text); }
+  .status.fehler { color: var(--rot-text); font-weight: 600; }
 
   .menue { position: relative; }
   .aufklapp {
     position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; min-width: 250px;
-    background: #fff; border: 2px solid var(--linie); border-radius: 12px; padding: 8px;
+    background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 8px;
     box-shadow: 0 14px 34px rgb(0 0 0 / .15); display: flex; flex-direction: column; gap: 2px;
   }
-  .aufklapp p { margin: 6px 8px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--grau); font-weight: 700; }
+  .aufklapp p { margin: 6px 8px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--grau); font-weight: 600; }
   .aufklapp button {
     display: flex; align-items: center; gap: 10px; text-align: left; border: 0; background: none;
-    padding: 9px 10px; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer;
+    padding: 9px 10px; border-radius: var(--r); font-size: 15px; font-weight: 600; cursor: pointer;
   }
   .aufklapp button:hover { background: var(--hell); }
   .aufklapp i, .liste i, .arten i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: none; }
@@ -1430,42 +1430,42 @@
   .editor { display: grid; grid-template-columns: 1fr 390px; gap: 16px; align-items: start; }
   @media (max-width: 1100px) { .editor { grid-template-columns: 1fr; } }
 
-  .plan { background: #fff; border: 2px solid var(--linie); border-radius: 14px; padding: 8px; }
+  .plan { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 8px; }
   svg { width: 100%; height: auto; max-height: 72vh; display: block; touch-action: none; user-select: none; }
   .plan.zieht svg, .plan.zieht g { cursor: grabbing; }
-  .boden { fill: #fcfcfd; cursor: crosshair; }
-  .raster { stroke: #e2e8f0; stroke-width: 1.5; pointer-events: none; }
-  .raster.fein { stroke: #f1f5f9; stroke-width: 1; }
-  .wand { fill: none; stroke: #334155; stroke-width: 8; pointer-events: none; }
-  .lineal { font-size: 17px; fill: #94a3b8; text-anchor: middle; font-weight: 600; pointer-events: none; }
+  .boden { fill: var(--hell); cursor: crosshair; }
+  .raster { stroke: var(--linie); stroke-width: 1.5; pointer-events: none; }
+  .raster.fein { stroke: var(--hell); stroke-width: 1; }
+  .wand { fill: none; stroke: var(--text); stroke-width: 8; pointer-events: none; }
+  .lineal { font-size: 17px; fill: var(--linie-stark); text-anchor: middle; font-weight: 600; pointer-events: none; }
   .lineal.rechtsb { text-anchor: end; }
-  .strich { stroke: #cbd5e1; stroke-width: 2; }
+  .strich { stroke: var(--linie-stark); stroke-width: 2; }
   .tuerfrei { fill: #99f6e4; opacity: .35; pointer-events: none; }
-  .tuerfrei.warn { fill: #fecaca; opacity: .7; }
-  .auswahlrahmen { fill: rgb(37 99 235 / .08); stroke: #2563eb; stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
-  .gruppenrahmen { fill: none; stroke: #2563eb; stroke-width: 2; stroke-dasharray: 10 6; pointer-events: none; opacity: .7; }
+  .tuerfrei.warn { fill: var(--rot-linie); opacity: .7; }
+  .auswahlrahmen { fill: color-mix(in srgb, var(--blau) 8%, transparent); stroke: var(--blau); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
+  .gruppenrahmen { fill: none; stroke: var(--blau); stroke-width: 2; stroke-dasharray: 10 6; pointer-events: none; opacity: .7; }
 
   .regal, .hindernis, .wandteil { cursor: grab; }
-  .regal .koerper { fill: #f1f5f9; stroke: #94a3b8; stroke-width: 2; transition: fill .1s; }
-  .regal.belegt .koerper { fill: #e0e7ff; stroke: #818cf8; }
-  .regal:hover .koerper { fill: #e2e8f0; }
-  .regal.belegt:hover .koerper { fill: #c7d2fe; }
-  .regal.an .koerper { fill: #dbeafe; stroke: #2563eb; stroke-width: 4; }
+  .regal .koerper { fill: var(--hell); stroke: var(--linie-stark); stroke-width: 2; transition: fill .1s; }
+  .regal.belegt .koerper { fill: color-mix(in srgb, var(--blau) 13%, var(--flaeche)); stroke: color-mix(in srgb, var(--blau) 50%, var(--linie-stark)); }
+  .regal:hover .koerper { fill: var(--linie); }
+  .regal.belegt:hover .koerper { fill: color-mix(in srgb, var(--blau) 22%, var(--flaeche)); }
+  .regal.an .koerper { fill: var(--blau-hell); stroke: var(--blau); stroke-width: 4; }
   .kollision .koerper { stroke: #dc2626 !important; stroke-width: 4 !important; stroke-dasharray: 8 5; }
-  .trenn { stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
-  .front { stroke: #1e293b; stroke-width: 6; stroke-linecap: round; }
-  .regal.an .front { stroke: #2563eb; }
-  .pfeil { fill: #1e293b; opacity: .55; }
-  .regal.an .pfeil { fill: #2563eb; opacity: 1; }
-  .name { text-anchor: middle; dominant-baseline: central; font-weight: 800; fill: #0f172a; pointer-events: none; }
-  .info { text-anchor: middle; dominant-baseline: central; font-size: 12px; fill: #475569; pointer-events: none; }
+  .trenn { stroke: var(--linie-stark); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
+  .front { stroke: var(--dunkel); stroke-width: 6; stroke-linecap: round; }
+  .regal.an .front { stroke: var(--blau); }
+  .pfeil { fill: var(--dunkel); opacity: .55; }
+  .regal.an .pfeil { fill: var(--blau); opacity: 1; }
+  .name { text-anchor: middle; dominant-baseline: central; font-weight: 650; fill: var(--text); pointer-events: none; }
+  .info { text-anchor: middle; dominant-baseline: central; font-size: 12px; fill: var(--grau); pointer-events: none; }
 
   .hindernis .koerper { stroke: var(--f); stroke-width: 2.5; }
   .hindernis:hover .koerper { stroke-width: 4; }
-  .hindernis.an .koerper { stroke: #2563eb; stroke-width: 4; }
-  .elementname { text-anchor: middle; dominant-baseline: central; font-weight: 700; fill: var(--f); pointer-events: none; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+  .hindernis.an .koerper { stroke: var(--blau); stroke-width: 4; }
+  .elementname { text-anchor: middle; dominant-baseline: central; font-weight: 600; fill: var(--f); pointer-events: none; paint-order: stroke; stroke: var(--hell); stroke-width: 4px; }
 
-  .wandteil .luecke { stroke: #fcfcfd; stroke-width: 12; }
+  .wandteil .luecke { stroke: var(--hell); stroke-width: 12; }
   .wandteil .blatt { stroke: var(--f); stroke-width: 4; stroke-linecap: round; }
   .wandteil .scharnier { fill: var(--f); }
   .wandteil .bogen { fill: none; stroke: var(--f); stroke-width: 2; stroke-dasharray: 6 5; }
@@ -1475,24 +1475,24 @@
   .wandteil:hover .griff { stroke: rgb(37 99 235 / .1); }
   .wandteil.an .griff { stroke: rgb(37 99 235 / .22); }
   .wandteil.kollision .griff { stroke: rgb(220 38 38 / .2); }
-  .wandtext { fill: var(--f); font-size: 16px; font-weight: 800; text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+  .wandtext { fill: var(--f); font-size: 16px; font-weight: 650; text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: var(--hell); stroke-width: 4px; }
 
-  .mass line { stroke: #2563eb; stroke-width: 1.5; }
-  .mass text { fill: #2563eb; font-size: 14px; font-weight: 700; text-anchor: middle; }
+  .mass line { stroke: var(--blau); stroke-width: 1.5; }
+  .mass text { fill: var(--blau); font-size: 14px; font-weight: 600; text-anchor: middle; }
   .fuehrung { stroke: #db2777; stroke-width: 2; stroke-dasharray: 8 6; pointer-events: none; }
 
   .legende { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--grau); padding: 6px 8px 2px; align-items: center; }
   .legende span { display: inline-flex; align-items: center; gap: 6px; }
   .legende i { display: inline-block; width: 18px; height: 12px; border-radius: 3px; }
   .legende .tipp { margin-left: auto; }
-  .l-front { background: #1e293b; height: 5px !important; }
-  .l-belegt { background: #e0e7ff; border: 2px solid #818cf8; }
-  .l-leer { background: #f1f5f9; border: 2px solid #94a3b8; }
-  .l-hind { background: repeating-linear-gradient(45deg, #fce7f3, #fce7f3 3px, #f9a8d4 3px, #f9a8d4 5px); border: 2px solid #be185d; }
+  .l-front { background: var(--dunkel); height: 5px !important; }
+  .l-belegt { background: #e0e7ff; border: 1px solid #818cf8; }
+  .l-leer { background: var(--hell); border: 1px solid var(--linie-stark); }
+  .l-hind { background: repeating-linear-gradient(45deg, #fce7f3, #fce7f3 3px, #f9a8d4 3px, #f9a8d4 5px); border: 1px solid #be185d; }
   .l-tuer { background: #0f766e; height: 5px !important; }
   .l-fenster { background: #0284c7; height: 5px !important; }
 
-  aside { background: #fff; border: 2px solid var(--linie); border-radius: 14px; padding: 16px 18px; }
+  aside { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 16px 18px; }
   aside h3 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 8px; }
   .punkt { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
   .kopf { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 10px; }
@@ -1509,37 +1509,37 @@
   .einheit em { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--grau); font-size: 13px; pointer-events: none; }
   .klein { font-size: 13px; color: var(--grau); margin: 8px 0 0; }
   .abstand { margin-top: 12px; }
-  .warnung { background: #fef2f2; color: #991b1b; border: 2px solid #fecaca; border-radius: 10px; padding: 8px 12px; margin: 8px 0 0; font-size: 14px; font-weight: 600; }
-  .start { margin: 0 0 8px; color: #0f766e; font-weight: 700; font-size: 14px; }
+  .warnung { background: var(--rot-hell); color: var(--rot-text); border: 1px solid var(--rot-linie); border-radius: var(--r); padding: 8px 12px; margin: 8px 0 0; font-size: 14px; font-weight: 600; }
+  .start { margin: 0 0 8px; color: var(--gruen); font-weight: 600; font-size: 14px; }
   .knopfreihe { display: flex; gap: 6px; flex-wrap: wrap; }
   aside .wahl button { padding: 7px 11px; font-size: 14px; }
 
   .aufteilung { display: flex; gap: 14px; align-items: flex-start; }
   .zaehlwerk { display: grid; grid-template-columns: auto auto; gap: 8px 10px; align-items: center; font-size: 14px; }
-  .mini { display: inline-flex; align-items: center; border: 2px solid var(--linie); border-radius: 10px; overflow: hidden; }
-  .mini button { width: 36px; height: 36px; border: 0; background: var(--hell); font-size: 20px; font-weight: 700; cursor: pointer; }
+  .mini { display: inline-flex; align-items: center; border: 1px solid var(--linie); border-radius: var(--r); overflow: hidden; }
+  .mini button { width: 36px; height: 36px; border: 0; background: var(--hell); font-size: 20px; font-weight: 600; cursor: pointer; }
   .mini button:hover:not(:disabled) { background: var(--linie); }
   .mini button:disabled { opacity: .35; cursor: not-allowed; }
   .mini b { min-width: 36px; text-align: center; font-size: 17px; }
-  .vorder { flex: 1; display: flex; flex-direction: column; gap: 3px; background: var(--hell); padding: 6px; border-radius: 8px; max-height: 190px; overflow: auto; }
+  .vorder { flex: 1; display: flex; flex-direction: column; gap: 3px; background: var(--hell); padding: 6px; border-radius: var(--r); max-height: 190px; overflow: auto; }
   .vzeile { display: flex; gap: 3px; }
-  .vzeile span { flex: 1; height: 20px; min-width: 14px; border: 1.5px solid #94a3b8; border-radius: 3px; background: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; color: #166534; }
-  .vzeile span.voll { background: #bbf7d0; border-color: #16a34a; }
-  .vboden { border-top: 3px solid #64748b; font-size: 10px; color: var(--grau); text-align: center; padding-top: 2px; }
+  .vzeile span { flex: 1; height: 20px; min-width: 14px; border: 1.5px solid var(--linie-stark); border-radius: 3px; background: var(--flaeche); font-size: 10px; font-weight: 600; display: grid; place-items: center; color: #166534; }
+  .vzeile span.voll { background: var(--gruen-linie); border-color: var(--gruen); }
+  .vboden { border-top: 3px solid var(--grau); font-size: 10px; color: var(--grau); text-align: center; padding-top: 2px; }
 
   .kompass { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: auto auto auto; gap: 6px; max-width: 300px; margin: 0 auto; }
   .kompass button {
-    border: 2px solid var(--linie); background: #fff; border-radius: 10px; padding: 6px 4px; cursor: pointer;
+    border: 1px solid var(--linie); background: var(--flaeche); border-radius: var(--r); padding: 6px 4px; cursor: pointer;
     font-size: 13px; font-weight: 600; display: flex; flex-direction: column; align-items: center; line-height: 1.1;
   }
   .kompass button b { font-size: 20px; }
   .kompass button:hover { border-color: var(--grau); }
-  .kompass button.an { background: var(--dunkel); border-color: var(--dunkel); color: #fff; }
+  .kompass button.an { background: var(--dunkel); border-color: var(--dunkel); color: var(--auf-dunkel); }
   .r-hinten { grid-column: 2; grid-row: 1; }
   .r-links { grid-column: 1; grid-row: 2; }
   .r-rechts { grid-column: 3; grid-row: 2; }
   .r-vorne { grid-column: 2; grid-row: 3; }
-  .kompass .mitte { grid-column: 2; grid-row: 2; display: grid; place-items: center; font-weight: 800; background: var(--hell); border-radius: 10px; font-size: 15px; }
+  .kompass .mitte { grid-column: 2; grid-row: 2; display: grid; place-items: center; font-weight: 650; background: var(--hell); border-radius: var(--r); font-size: 15px; }
 
   .schieber { width: 100%; margin-top: 10px; }
   .liste button { flex-direction: column; align-items: flex-start; gap: 0; padding: 6px 12px; font-size: 15px; }

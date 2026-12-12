@@ -67,13 +67,13 @@
   @media (max-width: 900px) { .raster { grid-template-columns: 1fr; } }
   .grau { color: var(--grau); margin-top: 0; }
   .leer { font-size: 18px; }
-  .fehler { color: #b91c1c; }
+  .fehler { color: var(--rot-text); }
   .liste { display: flex; flex-direction: column; gap: 8px; }
   .zeile {
     display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer; font: inherit; color: inherit;
-    background: #fff; border: 2px solid var(--linie); border-left: 7px solid var(--farbe); border-radius: 12px; padding: 10px 12px;
+    background: var(--flaeche); border: 1px solid var(--linie); border-left: 3px solid var(--farbe); border-radius: var(--r); padding: 10px 12px;
   }
-  .zeile:hover { border-color: #94a3b8; }
+  .zeile:hover { border-color: var(--linie-stark); }
   .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .text small { color: var(--grau); }
   .anz { white-space: nowrap; color: var(--grau); }

@@ -39,22 +39,22 @@
 
 <style>
   .hintergrund {
-    position: fixed; inset: 0; z-index: 50; background: rgb(15 23 42 / .55);
+    position: fixed; inset: 0; z-index: 50; background: rgb(0 0 0 / .5);
     display: grid; place-items: center; padding: 24px; animation: ein .12s ease-out;
   }
   .fenster {
-    background: #fff; border-radius: 18px; width: min(560px, 100%); max-height: calc(100vh - 48px);
-    display: flex; flex-direction: column; box-shadow: 0 24px 60px rgb(0 0 0 / .25);
+    background: var(--flaeche); border-radius: var(--r); width: min(560px, 100%); max-height: calc(100vh - 48px);
+    display: flex; flex-direction: column; box-shadow: var(--schatten-gross); border: 1px solid var(--linie);
   }
   .fenster.breit { width: min(1400px, 100%); }
-  .kopf { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px 8px; gap: 12px; }
-  h2 { margin: 0; font-size: 22px; }
+  .kopf { display: flex; align-items: center; justify-content: space-between; padding: 16px 22px 12px; gap: 12px; border-bottom: 1px solid var(--linie); }
+  h2 { margin: 0; font-size: 17px; font-weight: 600; }
   .zu {
-    border: 0; background: var(--hell); width: 40px; height: 40px; border-radius: 50%;
-    font-size: 18px; cursor: pointer; flex: none;
+    border: 1px solid var(--linie); background: var(--flaeche); width: 32px; height: 32px; border-radius: var(--r);
+    font-size: 14px; cursor: pointer; flex: none; color: var(--grau);
   }
   .zu:hover { background: var(--linie); }
-  .inhalt { padding: 8px 22px 20px; overflow: auto; }
+  .inhalt { padding: 16px 22px 20px; overflow: auto; }
   .fuss {
     display: flex; justify-content: flex-end; gap: 10px; padding: 14px 22px;
     border-top: 1px solid var(--linie);

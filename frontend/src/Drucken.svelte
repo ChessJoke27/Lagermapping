@@ -104,7 +104,7 @@
 <style>
   .karten { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   @media (max-width: 900px) { .karten { grid-template-columns: 1fr; } }
-  .karte { background: #fff; border: 2px solid var(--linie); border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+  .karte { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
   .karte.breit { grid-column: 1 / -1; }
   h3 { margin: 0; }
   .grau { color: var(--grau); margin: 0; }
@@ -114,5 +114,5 @@
   .klein { max-width: 220px; }
   .haken { display: flex; gap: 8px; align-items: center; font-size: 15px; padding-bottom: 12px; cursor: pointer; }
   .haken input { width: 20px; height: 20px; }
-  .tipp { margin: 0; font-size: 14px; background: var(--hell); padding: 10px 14px; border-radius: 10px; }
+  .tipp { margin: 0; font-size: 14px; background: var(--hell); padding: 10px 14px; border-radius: var(--r); }
 </style>

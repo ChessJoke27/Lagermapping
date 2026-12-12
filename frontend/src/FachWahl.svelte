@@ -65,22 +65,22 @@
 {/if}
 
 <style>
-  .hinweis { color: #b91c1c; }
+  .hinweis { color: var(--rot-text); }
   .regale { margin-bottom: 10px; }
   .beschr { margin: 0 0 8px; color: var(--grau); font-size: 14px; }
   .regal {
     display: grid; grid-template-columns: 36px repeat(var(--spalten), 1fr); gap: 6px;
-    background: var(--hell); padding: 10px; border-radius: 12px;
+    background: var(--hell); padding: 10px; border-radius: var(--r);
   }
-  .ebene { align-self: center; font-weight: 700; color: var(--grau); font-size: 13px; }
+  .ebene { align-self: center; font-weight: 600; color: var(--grau); font-size: 13px; }
   .fach {
-    min-height: 56px; border: 2px solid var(--linie); background: #fff; border-radius: 8px; cursor: pointer;
+    min-height: 56px; border: 1px solid var(--linie); background: var(--flaeche); border-radius: var(--r); cursor: pointer;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px;
   }
   .fach:hover:not(:disabled) { border-color: var(--grau); }
-  .fach.an { border-color: #dc2626; background: #fef2f2; box-shadow: 0 0 0 2px #dc2626 inset; }
-  .fach.aktuell { background: repeating-linear-gradient(45deg, #f1f5f9, #f1f5f9 6px, #e2e8f0 6px, #e2e8f0 12px); cursor: not-allowed; }
-  .nr { font-weight: 700; font-size: 14px; }
+  .fach.an { border-color: #dc2626; background: var(--rot-hell); box-shadow: 0 0 0 2px #dc2626 inset; }
+  .fach.aktuell { background: repeating-linear-gradient(45deg, var(--hell), var(--hell) 6px, var(--linie) 6px, var(--linie) 12px); cursor: not-allowed; }
+  .nr { font-weight: 600; font-size: 14px; }
   .bel { font-size: 12px; color: var(--grau); }
-  .boden { font-size: 11px; color: var(--grau); text-align: center; border-top: 4px solid #94a3b8; padding-top: 4px; }
+  .boden { font-size: 11px; color: var(--grau); text-align: center; border-top: 4px solid var(--linie-stark); padding-top: 4px; }
 </style>

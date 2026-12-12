@@ -31,7 +31,7 @@
   <p class="grau">Mindest- und Sollbestand kommen aus der BC-Liste oder werden je Artikel unter „Artikel“ eingetragen. Artikel ohne diese Angaben erscheinen hier nie.</p>
 
   {#if !sichtbar.length}
-    <p class="ok">Nichts nachzubestellen. 👍</p>
+    <p class="ok">Nichts nachzubestellen.</p>
   {/if}
   {#each gruppen as g (g.konzern.id)}
     <h3><i style="background:{g.konzern.farbe}"></i>{g.konzern.name}</h3>
@@ -55,7 +55,7 @@
 </div>
 
 <style>
-  .karte { background: #fff; border: 2px solid var(--linie); border-radius: 14px; padding: 16px 18px; }
+  .karte { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 16px 18px; }
   .kopf { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
   .kopf p { margin: 0; margin-right: auto; display: flex; gap: 8px; align-items: center; }
   .haken { display: flex; gap: 6px; align-items: center; cursor: pointer; }
@@ -64,9 +64,9 @@
   h3 { display: flex; align-items: center; gap: 8px; margin: 20px 0 6px; }
   h3 i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th { text-align: left; font-size: 12px; text-transform: uppercase; color: var(--grau); padding: 6px; border-bottom: 2px solid var(--linie); }
+  th { text-align: left; font-size: 12px; text-transform: uppercase; color: var(--grau); padding: 6px; border-bottom: 1px solid var(--linie); }
   td { padding: 6px; border-bottom: 1px solid var(--linie); vertical-align: top; }
-  .zahl { text-align: right; } .fett { font-weight: 800; }
+  .zahl { text-align: right; } .fett { font-weight: 650; }
   .grau { color: var(--grau); } .klein { font-size: 12.5px; }
   .ok { font-size: 18px; }
 </style>

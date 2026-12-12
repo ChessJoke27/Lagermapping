@@ -91,16 +91,16 @@
 
 <style>
   .karten { display: grid; gap: 18px; }
-  .karte { background: #fff; border: 2px solid var(--linie); border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .karte { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
   h3 { margin: 0; }
   .grau { color: var(--grau); margin: 0; }
   .klein { font-size: 14px; }
   .gross button { font-size: 18px; padding: 14px 22px; }
-  .hinweis { margin: 0; background: #fef3c7; color: #92400e; padding: 8px 12px; border-radius: 8px; font-weight: 600; }
+  .hinweis { margin: 0; background: var(--gelb-hell); color: var(--gelb-text); padding: 8px 12px; border-radius: var(--r); font-weight: 600; }
   .anleitung { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
   .codes { display: flex; gap: 16px; flex-wrap: wrap; }
   figure { margin: 0; text-align: center; }
-  figure img { display: block; background: #fff; border: 2px solid var(--linie); border-radius: 12px; padding: 8px; }
-  figcaption { margin-top: 6px; font-weight: 700; font-size: 16px; user-select: all; }
+  figure img { display: block; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 8px; }
+  figcaption { margin-top: 6px; font-weight: 600; font-size: 16px; user-select: all; }
   ol { margin: 0; padding-left: 22px; font-size: 16px; line-height: 1.6; flex: 1; min-width: 280px; }
 </style>

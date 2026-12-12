@@ -7,6 +7,7 @@
   import { onMount, onDestroy } from 'svelte';
   import * as THREE from 'three';
   import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+  import { ui } from './zustand.svelte.js';
   import { TYPEN, istWand, elementName, wandPunkt, wandLaenge, scharnierAmAnfang, schwenkRichtung } from './elementtypen.js';
 
   let {
@@ -39,9 +40,9 @@
   let vollbild = $state(false);
 
   const CM = 0.01;
-  const FARBE_REGAL = 0x94a3b8;
-  const FARBE_BRETT = 0xcbd5e1;
-  const FARBE_MARKIERT = 0x334155;
+  const FARBE_REGAL = 0x9a9aa3;
+  const FARBE_BRETT = 0xcfcfd4;
+  const FARBE_MARKIERT = 0x3f3f46;
   const ROT = 0xdc2626;
 
   let markierteIds = $derived(new Set(Array.isArray(markiert) ? markiert : markiert != null ? [markiert] : []));
@@ -153,7 +154,7 @@
 
   function raumBauen() {
     const bw = raum.breite * CM, bt = raum.tiefe * CM;
-    const boden = new THREE.Mesh(new THREE.PlaneGeometry(bw, bt), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 1 }));
+    const boden = new THREE.Mesh(new THREE.PlaneGeometry(bw, bt), new THREE.MeshStandardMaterial({ color: ui.dunkel ? 0x1d1d22 : 0xf8f8f9, roughness: 1 }));
     boden.rotation.x = -Math.PI / 2;
     boden.position.set(bw / 2, 0, bt / 2);
     scene.add(boden);
@@ -162,7 +163,7 @@
     for (let z = 1; z < bt; z++) punkte.push(0, 0.002, z, bw, 0.002, z);
     const rasterGeo = new THREE.BufferGeometry();
     rasterGeo.setAttribute('position', new THREE.Float32BufferAttribute(punkte, 3));
-    scene.add(new THREE.LineSegments(rasterGeo, new THREE.LineBasicMaterial({ color: 0xe2e8f0 })));
+    scene.add(new THREE.LineSegments(rasterGeo, new THREE.LineBasicMaterial({ color: ui.dunkel ? 0x2c2c33 : 0xe6e6ea })));
 
     waende = [];
     const wh = wandModus === 'niedrig' ? 0.5 : raumHoehe;
@@ -196,7 +197,7 @@
       if (u < laenge) stuecke.push([u, laenge, 0, wh]);
 
       const mat = new THREE.MeshStandardMaterial({
-        color: wandModus === 'niedrig' ? 0x475569 : 0xdfe5ee, roughness: .95, transparent: true,
+        color: wandModus === 'niedrig' ? 0x52525b : (ui.dunkel ? 0x34343c : 0xe2e2e6), roughness: .95, transparent: true,
         opacity: wandModus === 'niedrig' ? .35 : wandModus === 'durchsichtig' ? .18 : 1,
         depthWrite: wandModus === 'auto', side: THREE.DoubleSide,
       });
@@ -588,8 +589,8 @@
     zielObjekte = [];
     animationen = [];
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xeef2f7);
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x94a3b8, 1.6));
+    scene.background = new THREE.Color(ui.dunkel ? 0x121215 : 0xefeff1);
+    scene.add(new THREE.HemisphereLight(0xffffff, ui.dunkel ? 0x3f3f46 : 0x9ca3af, ui.dunkel ? 1.25 : 1.6));
     const sonne = new THREE.DirectionalLight(0xffffff, 1.4);
     sonne.position.set(3, 8, 6);
     scene.add(sonne);
@@ -721,7 +722,7 @@
   let neuTimer;
   let letzteKamera = '';
   $effect(() => {
-    const schluessel = JSON.stringify([raum, regale, elemente, ziel, [...markierteIds], weg, wandModus, wegModus]);
+    const schluessel = JSON.stringify([raum, regale, elemente, ziel, [...markierteIds], weg, wandModus, wegModus, ui.dunkel]);
     const kameraSchluessel = JSON.stringify([ziel, [...markierteIds], weg?.punkte?.length, wegModus]);
     if (erstes) { erstes = false; letzteKamera = kameraSchluessel; return; }
     if (!renderer) return;
@@ -766,7 +767,7 @@
     <div class="leiste unten">
       <div class="gruppe" role="group" aria-label="Weg zum Fach">
         <span>Weg</span>
-        {#each [['person', '🚶 Person'], ['pfeile', '➜ Pfeile'], ['spuren', '👣 Fußspuren'], ['aus', 'Aus']] as [m, text]}
+        {#each [['person', 'Person'], ['pfeile', 'Pfeile'], ['spuren', 'Fußspuren'], ['aus', 'Aus']] as [m, text]}
           <button class:an={wegModus === m} onclick={() => wegSetzen(m)}>{text}</button>
         {/each}
       </div>
@@ -778,33 +779,33 @@
 </div>
 
 <style>
-  .drei { position: relative; border-radius: 14px; overflow: hidden; background: #eef2f7; border: 2px solid var(--linie); }
+  .drei { position: relative; border-radius: var(--r); overflow: hidden; background: var(--hell); border: 1px solid var(--linie); }
   .drei :global(canvas) { display: block; touch-action: none; }
   .drei.vollbild { position: fixed; inset: 0; z-index: 500; border-radius: 0; border: 0; width: 100vw; height: 100vh !important; height: 100dvh !important; }
   .drei:fullscreen { width: 100vw; height: 100vh !important; border-radius: 0; }
   .vollbild .gruppe button, .vollbild .einzeln { font-size: 16px; padding: 10px 14px; }
   .rechts { display: flex; gap: 8px; }
-  .einzeln.stark { background: var(--dunkel); color: #fff; border-color: var(--dunkel); }
-  .einzeln.stark:hover { background: #000; }
+  .einzeln.stark { background: var(--dunkel); color: var(--auf-dunkel); border-color: var(--dunkel); }
+  .einzeln.stark:hover { background: var(--dunkel-hover); }
   .leiste { position: absolute; left: 10px; right: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; pointer-events: none; }
   .leiste > * { pointer-events: auto; }
   .oben { top: 10px; justify-content: space-between; }
   .unten { bottom: 34px; }
   .gruppe {
-    display: inline-flex; align-items: center; gap: 2px; background: rgb(255 255 255 / .92);
-    border: 1px solid var(--linie); border-radius: 10px; padding: 3px; box-shadow: 0 2px 8px rgb(0 0 0 / .06);
+    display: inline-flex; align-items: center; gap: 2px; background: color-mix(in srgb, var(--flaeche) 92%, transparent);
+    border: 1px solid var(--linie); border-radius: var(--r); padding: 3px; box-shadow: 0 2px 8px rgb(0 0 0 / .06);
   }
-  .gruppe span { font-size: 12px; font-weight: 700; color: var(--grau); padding: 0 6px 0 6px; text-transform: uppercase; letter-spacing: .05em; }
+  .gruppe span { font-size: 12px; font-weight: 600; color: var(--grau); padding: 0 6px 0 6px; text-transform: uppercase; letter-spacing: .05em; }
   .gruppe button, .einzeln {
-    border: 0; background: none; padding: 6px 10px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer;
+    border: 0; background: none; padding: 6px 10px; border-radius: var(--r-klein); font-size: 13px; font-weight: 600; cursor: pointer;
   }
   .gruppe button:hover { background: var(--hell); }
-  .gruppe button.an { background: var(--dunkel); color: #fff; }
-  .einzeln { background: rgb(255 255 255 / .92); border: 1px solid var(--linie); padding: 8px 12px; box-shadow: 0 2px 8px rgb(0 0 0 / .06); }
+  .gruppe button.an { background: var(--dunkel); color: var(--auf-dunkel); }
+  .einzeln { background: color-mix(in srgb, var(--flaeche) 92%, transparent); border: 1px solid var(--linie); padding: 8px 12px; box-shadow: 0 2px 8px rgb(0 0 0 / .06); }
   .einzeln:hover { border-color: var(--grau); }
-  .hinweis { background: #fef3c7; color: #92400e; font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: 8px; }
+  .hinweis { background: var(--gelb-hell); color: var(--gelb-text); font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: var(--r); }
   .hilfe {
     position: absolute; left: 10px; bottom: 8px; font-size: 12px; color: var(--grau);
-    background: rgb(255 255 255 / .85); padding: 3px 8px; border-radius: 6px; pointer-events: none;
+    background: color-mix(in srgb, var(--flaeche) 92%, transparent); padding: 3px 8px; border-radius: var(--r-klein); pointer-events: none;
   }
 </style>

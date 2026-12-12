@@ -2,7 +2,19 @@
 
 export const admin = $state({ token: null, name: '', rolle: '' });
 export const istChef = () => admin.rolle === 'chef';
-export const ui = $state({ meldung: null, frage: null });
+export const ui = $state({ meldung: null, frage: null, dunkel: false });
+
+// ---- Hell / Dunkel: gemerkt im Browser, sonst wie im Betriebssystem eingestellt
+function themaLesen() {
+  try { const t = localStorage.getItem('lager.thema'); if (t === 'hell' || t === 'dunkel') return t; } catch { /* egal */ }
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dunkel' : 'hell';
+}
+export function themaSetzen(t) {
+  ui.dunkel = t === 'dunkel';
+  document.documentElement.dataset.thema = t;
+  try { localStorage.setItem('lager.thema', t); } catch { /* egal */ }
+}
+themaSetzen(themaLesen());
 // Wird nach jeder Änderung hochgezählt – Ansichten laden dann ihre Daten neu.
 export const daten = $state({ version: 0 });
 

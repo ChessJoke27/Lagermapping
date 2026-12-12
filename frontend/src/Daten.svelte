@@ -238,27 +238,27 @@
 <style>
   .karten { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   @media (max-width: 900px) { .karten { grid-template-columns: 1fr; } }
-  .karte { background: #fff; border: 2px solid var(--linie); border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+  .karte { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
   .breit { grid-column: 1 / -1; }
   h3 { margin: 0; }
   .grau { color: var(--grau); margin: 0; }
-  code { background: var(--hell); padding: 2px 6px; border-radius: 6px; font-size: 13px; word-break: break-all; }
+  code { background: var(--hell); padding: 2px 6px; border-radius: var(--r-klein); font-size: 13px; word-break: break-all; }
   input[type='file'] { font-size: 15px; }
   .bc { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
   .bc td, .bc th { padding: 4px 6px; border-bottom: 1px solid var(--linie); text-align: left; }
-  .bc .z { text-align: right; font-weight: 700; }
+  .bc .z { text-align: right; font-weight: 600; }
   .zeile { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   details { width: 100%; max-height: 360px; overflow: auto; }
-  summary { cursor: pointer; font-weight: 700; }
+  summary { cursor: pointer; font-weight: 600; }
   .tabelle { width: 100%; max-height: 420px; overflow: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th { text-align: left; font-size: 12px; text-transform: uppercase; color: var(--grau); padding: 6px 8px; border-bottom: 2px solid var(--linie); position: sticky; top: 0; background: #fff; }
+  th { text-align: left; font-size: 12px; text-transform: uppercase; color: var(--grau); padding: 6px 8px; border-bottom: 1px solid var(--linie); position: sticky; top: 0; background: var(--flaeche); }
   td { padding: 6px 8px; border-bottom: 1px solid var(--linie); }
-  tr.fehler td { background: #fef2f2; color: #991b1b; }
+  tr.fehler td { background: var(--rot-hell); color: var(--rot-text); }
   .rechts { text-align: right; white-space: nowrap; }
   .reihe { display: flex; gap: 10px; align-self: flex-end; }
   .reihe.links { align-self: flex-start; flex-wrap: wrap; }
-  .neu { border-color: #fecaca; }
+  .neu { border-color: var(--rot-linie); }
   .zusatz { display: flex; gap: 10px; align-items: flex-end; width: 100%; }
   .zusatz .feld { flex: 1; margin: 0; }
 </style>

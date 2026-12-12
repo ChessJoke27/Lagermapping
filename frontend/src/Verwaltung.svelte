@@ -154,19 +154,25 @@
 {/if}
 
 <style>
-  .reiter { margin-bottom: 18px; }
-  .karte { background: #fff; border: 2px solid var(--linie); border-radius: 14px; padding: 16px 18px; }
+  .reiter { gap: 0; border-bottom: 1px solid var(--linie); margin-bottom: 22px; }
+  .reiter button {
+    border: 0; background: none; border-radius: 0; padding: 10px 13px; color: var(--grau); font-weight: 550;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .reiter button:hover { background: none; color: var(--text); border-color: transparent; border-bottom-color: var(--linie-stark); }
+  .reiter button.an { background: none; color: var(--text); border-bottom-color: var(--dunkel); }
+  .karte { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 16px 18px; }
   table { width: 100%; border-collapse: collapse; font-size: 15px; }
-  th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--grau); padding: 8px; border-bottom: 2px solid var(--linie); }
+  th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--grau); padding: 8px; border-bottom: 1px solid var(--linie); }
   td { padding: 8px; border-bottom: 1px solid var(--linie); vertical-align: middle; }
   .rechts { text-align: right; white-space: nowrap; }
   .grau { color: var(--grau); }
-  .txt { padding: 9px 12px; border: 2px solid var(--linie); border-radius: 10px; font-size: 16px; width: 100%; }
+  .txt { padding: 9px 12px; border: 1px solid var(--linie); border-radius: var(--r); font-size: 16px; width: 100%; }
   input[type='color'] { width: 44px; height: 36px; border: 0; background: none; cursor: pointer; }
   .neu { display: flex; gap: 10px; margin-top: 14px; }
   .such { margin-bottom: 12px; }
   .nw { white-space: nowrap; }
   .ort { font-size: 13px; }
-  .aktion { color: var(--f); font-weight: 700; }
+  .aktion { color: var(--f); font-weight: 600; }
   .pin { max-width: 420px; }
 </style>

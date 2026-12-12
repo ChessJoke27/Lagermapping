@@ -80,22 +80,22 @@
 {/if}
 
 <style>
-  .karte { background: #fff; border: 2px solid var(--linie); border-radius: 14px; padding: 16px 18px; }
+  .karte { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 16px 18px; }
   .filter { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
-  .txt { flex: 1; padding: 9px 12px; border: 2px solid var(--linie); border-radius: 10px; font-size: 16px; }
+  .txt { flex: 1; padding: 9px 12px; border: 1px solid var(--linie); border-radius: var(--r); font-size: 16px; }
   .haken { display: flex; gap: 6px; align-items: center; white-space: nowrap; cursor: pointer; }
   .wahl i, .konz i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
   .werkzeug { display: flex; gap: 8px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
   .werkzeug .grau { margin-right: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--grau); padding: 6px; border-bottom: 2px solid var(--linie); }
+  th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--grau); padding: 6px; border-bottom: 1px solid var(--linie); }
   td { padding: 6px; border-bottom: 1px solid var(--linie); vertical-align: top; }
   tr.leer td { opacity: .6; }
   .bild { width: 42px; }
   .grau { color: var(--grau); }
   .klein { font-size: 12.5px; }
   .konz { display: flex; gap: 5px; align-items: center; font-size: 12px; color: var(--grau); margin-top: 2px; }
-  .zahl { text-align: right; font-weight: 700; }
+  .zahl { text-align: right; font-weight: 600; }
   .code { font-family: ui-monospace, monospace; word-break: break-all; max-width: 180px; }
   .rechts { text-align: right; }
 </style>

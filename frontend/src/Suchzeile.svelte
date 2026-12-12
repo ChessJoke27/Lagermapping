@@ -108,35 +108,35 @@
 <style>
   .such { position: relative; }
   form {
-    display: flex; align-items: center; gap: 8px; background: #fff;
-    border: 3px solid var(--linie); border-radius: 16px; padding: 8px 8px 8px 18px;
-    transition: border-color .15s;
+    display: flex; align-items: center; gap: 8px; background: var(--flaeche);
+    border: 1px solid var(--linie); border-radius: var(--r); padding: 6px 6px 6px 16px;
+    transition: border-color .15s, box-shadow .15s; box-shadow: var(--schatten);
   }
-  form:focus-within { border-color: var(--dunkel); }
-  .lupe { font-size: 30px; color: var(--grau); line-height: 1; }
-  input { flex: 1; border: 0; outline: 0; font-size: 24px; padding: 10px 4px; background: transparent; min-width: 0; }
-  .x { border: 0; background: var(--hell); border-radius: 50%; width: 36px; height: 36px; font-size: 16px; cursor: pointer; color: var(--grau); }
+  form:focus-within { border-color: var(--linie-stark); box-shadow: 0 0 0 3px color-mix(in srgb, var(--akzent) 20%, transparent), var(--schatten); }
+  .lupe { font-size: 22px; color: var(--grau); line-height: 1; }
+  input { flex: 1; border: 0; outline: 0; font-size: 19px; padding: 9px 4px; background: transparent; min-width: 0; box-shadow: none !important; }
+  .x { border: 0; background: var(--hell); border-radius: var(--r); width: 32px; height: 32px; font-size: 14px; cursor: pointer; color: var(--grau); }
   .los {
-    border: 0; border-radius: 10px; background: var(--dunkel); color: #fff;
-    font-size: 18px; font-weight: 700; padding: 14px 26px; cursor: pointer;
+    border: 0; border-radius: var(--r); background: var(--dunkel); color: var(--auf-dunkel);
+    font-size: 15px; font-weight: 550; padding: 11px 22px; cursor: pointer;
   }
-  .los:hover { background: #000; }
+  .los:hover { background: var(--dunkel-hover); }
 
   .vorschlaege {
     position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 6px);
-    list-style: none; margin: 0; padding: 6px; background: #fff;
-    border: 2px solid var(--linie); border-radius: 14px; box-shadow: 0 12px 30px rgb(0 0 0 / .12);
+    list-style: none; margin: 0; padding: 6px; background: var(--flaeche);
+    border: 1px solid var(--linie); border-radius: var(--r); box-shadow: var(--schatten-gross);
   }
   .vorschlaege button {
     width: 100%; display: flex; align-items: center; gap: 12px; text-align: left;
-    padding: 12px 14px; border: 0; background: none; border-radius: 10px; cursor: pointer; font-size: 18px;
+    padding: 10px 12px; border: 0; background: none; border-radius: var(--r-klein); cursor: pointer; font-size: 15.5px; color: var(--text);
   }
   .vorschlaege button.aktiv { background: var(--hell); }
   .art {
-    font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700;
-    color: var(--grau); background: var(--hell); border-radius: 6px; padding: 3px 7px; min-width: 62px; text-align: center;
+    font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600;
+    color: var(--grau); background: var(--hell); border-radius: var(--r-klein); padding: 3px 7px; min-width: 62px; text-align: center;
   }
-  .aktiv .art { background: #fff; }
+  .aktiv .art { background: var(--flaeche); }
   .text { flex: 1; }
   .menge { color: var(--grau); font-size: 15px; }
 </style>

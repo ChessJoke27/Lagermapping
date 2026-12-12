@@ -47,12 +47,12 @@
 </Modal>
 
 <style>
-  .code { font-family: ui-monospace, monospace; font-size: 22px; font-weight: 700; background: var(--hell); padding: 10px 14px; border-radius: 10px; margin-top: 0; word-break: break-all; }
-  .suche { width: 100%; padding: 10px 12px; border: 2px solid var(--linie); border-radius: 10px; font-size: 16px; }
+  .code { font-family: ui-monospace, monospace; font-size: 22px; font-weight: 600; background: var(--hell); padding: 10px 14px; border-radius: var(--r); margin-top: 0; word-break: break-all; }
+  .suche { width: 100%; padding: 10px 12px; border: 1px solid var(--linie); border-radius: var(--r); font-size: 16px; }
   .liste { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 50vh; overflow: auto; }
-  .zeile { display: flex; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border: 2px solid var(--linie); border-radius: 10px; background: #fff; cursor: pointer; font: inherit; }
+  .zeile { display: flex; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border: 1px solid var(--linie); border-radius: var(--r); background: var(--flaeche); cursor: pointer; font: inherit; }
   .zeile:hover { border-color: var(--grau); }
   .text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   .text small { color: var(--grau); }
-  .los { font-weight: 700; color: #1d4ed8; }
+  .los { font-weight: 600; color: var(--blau); }
 </style>
