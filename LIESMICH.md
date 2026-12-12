@@ -41,6 +41,9 @@ Ohne Autostart von Hand starten: `start_mac.command`.
   erscheint ein gelbes Lager-Symbol, ggf. unter dem kleinen Pfeil ^ versteckt.
   - Doppelklick auf das Symbol: Lager im Browser öffnen
   - Rechtsklick: Lager öffnen · Programmordner öffnen · **Mit Windows starten** (an/aus) · **Beenden**
+- „Lager öffnen“ zeigt die App als **eigenes Fenster ohne Adresszeile** (Titel „mITs Lager“, über Chrome oder Edge).
+  Im normalen Browser lautet die Adresse `http://mits-lager.localhost:8765` – Adressen auf `.localhost` zeigen
+  automatisch auf diesen Rechner, die App bleibt also weiterhin nur lokal erreichbar.
 - Meldungen, die früher im Fenster standen, landen in `daten/server.log`.
 - Zur Fehlersuche gibt es weiterhin `start_windows.bat`, das Variante mit sichtbarem Fenster.
 

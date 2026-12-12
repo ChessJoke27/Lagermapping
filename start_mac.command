@@ -5,7 +5,8 @@ cd "$(dirname "$0")"
 URL="http://127.0.0.1:8765"
 
 if curl -s "$URL/api/status" >/dev/null 2>&1; then
-    open "$URL"
+    # als eigenes Fenster ohne Adresszeile („mITs Lager“), sonst normal im Browser
+    .venv/bin/python -c "from backend.oeffnen import lager_oeffnen; lager_oeffnen()" 2>/dev/null || open "$URL"
     exit 0
 fi
 

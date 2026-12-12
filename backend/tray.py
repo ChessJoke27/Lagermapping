@@ -13,7 +13,6 @@ import os
 import sys
 import threading
 import time
-import webbrowser
 from pathlib import Path
 
 from . import db
@@ -109,14 +108,15 @@ def main() -> None:
     from . import main as hauptprogramm
     from .main import HOST, PORT, STAND, VERSION, app
 
-    url = f"http://{HOST}:{PORT}"
+    from .oeffnen import adresse, lager_oeffnen
+    url = adresse(PORT)
     try:
         lage = hauptprogramm.vorbereiten()  # löst einen älteren laufenden Stand automatisch ab
     except ValueError as e:
         meldung(str(e), fehler=True)
         return
     if lage == "laeuft":
-        webbrowser.open(url)  # derselbe Stand läuft schon – nur den Browser öffnen
+        lager_oeffnen(PORT)  # derselbe Stand läuft schon – nur das Fenster öffnen
         return
 
     faden = threading.Thread(target=hauptprogramm.dauerbetrieb, daemon=True, name="server")
@@ -132,7 +132,7 @@ def main() -> None:
 
     print(f"Lagerverwaltung {VERSION} ({STAND}) läuft auf {url}")
     if "--kein-browser" not in sys.argv:
-        webbrowser.open(url)
+        lager_oeffnen(PORT)
 
     try:
         import pystray
@@ -141,7 +141,10 @@ def main() -> None:
         return
 
     def oeffnen(icon, item):
-        webbrowser.open(url)
+        lager_oeffnen(PORT)
+
+    def im_browser(icon, item):
+        lager_oeffnen(PORT, app_fenster=False)
 
     def ordner(icon, item):
         if sys.platform == "win32":
@@ -161,6 +164,7 @@ def main() -> None:
 
     menue = pystray.Menu(
         pystray.MenuItem("Lager öffnen", oeffnen, default=True),
+        pystray.MenuItem("Im normalen Browser öffnen", im_browser),
         pystray.MenuItem("Programmordner öffnen", ordner, visible=sys.platform == "win32"),
         pystray.MenuItem("Mit Windows starten", autostart, checked=lambda item: autostart_aktiv(),
                          visible=sys.platform == "win32"),

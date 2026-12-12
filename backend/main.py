@@ -477,11 +477,11 @@ def dauerbetrieb() -> None:
 def starten() -> None:
     import sys
     import threading
-    import webbrowser
 
     import uvicorn
 
-    url = f"http://{HOST}:{PORT}"
+    from .oeffnen import adresse, lager_oeffnen
+    url = adresse(PORT)
     browser = "--kein-browser" not in sys.argv
 
     try:
@@ -492,12 +492,12 @@ def starten() -> None:
     if lage == "laeuft":
         print(f"\n  Die Lagerverwaltung läuft bereits (im Hintergrund). Der Browser wird geöffnet: {url}\n")
         if browser:
-            webbrowser.open(url)
+            lager_oeffnen(PORT)
         sys.exit(0)
 
     print(f"\n  Lagerverwaltung {VERSION} ({STAND}) läuft auf {url}\n  Zum Beenden dieses Fenster schließen.\n")
     if browser:
-        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+        threading.Timer(1.5, lambda: lager_oeffnen(PORT)).start()
     dauerbetrieb()
 
 

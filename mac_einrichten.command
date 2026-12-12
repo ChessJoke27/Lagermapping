@@ -16,6 +16,7 @@ set -u
 QUELLE="$(cd "$(dirname "$0")" && pwd)"
 ZIEL="$HOME/Lagerverwaltung"
 URL="http://127.0.0.1:8765"
+NAME_URL="http://mits-lager.localhost:8765"   # in Chrome statt der Zahlen-Adresse
 AGENTEN="$HOME/Library/LaunchAgents"
 SERVER_ID="de.lagerverwaltung.server"
 BROWSER_ID="de.lagerverwaltung.browser"
@@ -92,7 +93,7 @@ echo
 read -r -p "Soll die App bei jeder Anmeldung automatisch im Vollbild geöffnet werden? (j/n) " ANTWORT
 if [ "$ANTWORT" = "j" ] || [ "$ANTWORT" = "J" ]; then
   if [ -d "/Applications/Google Chrome.app" ]; then
-    BEFEHL="sleep 6; open -na 'Google Chrome' --args --kiosk --no-first-run --disable-translate --user-data-dir=\"$ORDNER/daten/chrome-profil\" $URL"
+    BEFEHL="sleep 6; open -na 'Google Chrome' --args --kiosk --no-first-run --disable-translate --user-data-dir=\"$ORDNER/daten/chrome-profil\" $NAME_URL"
     echo "Google Chrome wird im Kiosk-Modus geöffnet (Beenden mit Cmd+Q)."
   else
     BEFEHL="sleep 6; open -a Safari $URL; sleep 3; osascript -e 'tell application \"System Events\" to keystroke \"f\" using {control down, command down}'"
