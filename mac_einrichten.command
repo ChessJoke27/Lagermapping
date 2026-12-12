@@ -2,8 +2,8 @@
 # ============================================================================
 #  Lagerverwaltung – Einrichtung auf dem Mac (einmalig ausführen)
 #
-#  Aufruf: Terminal öffnen, "bash " tippen (mit Leerzeichen), diese Datei ins
-#  Terminal-Fenster ziehen und Enter drücken.
+#  Aufruf: Doppelklick. Meldet macOS „nicht verifizierter Entwickler“: Rechtsklick → Öffnen
+#  (oder Systemeinstellungen → Datenschutz & Sicherheit → „Trotzdem öffnen“).
 #
 #  Was passiert:
 #   1. Programm wird nach ~/Lagerverwaltung kopiert (falls es auf Schreibtisch,
@@ -22,8 +22,10 @@ SERVER_ID="de.lagerverwaltung.server"
 BROWSER_ID="de.lagerverwaltung.browser"
 
 echo
-echo "=== Lagerverwaltung – Einrichtung ==="
+echo "=== mITs Lager – Einrichtung ==="
 echo
+# Aus dem Internet geladene Dateien sind von macOS gesperrt („Quarantäne“) – für dieses Programm aufheben
+xattr -dr com.apple.quarantine "$QUELLE" 2>/dev/null
 
 # --- 1. Speicherort prüfen --------------------------------------------------
 case "$QUELLE" in
@@ -42,11 +44,24 @@ cd "$ORDNER" || exit 1
 echo "Programmordner: $ORDNER"
 
 # --- 2. Python ------------------------------------------------------------
+PYTHON_PKG="https://www.python.org/ftp/python/3.13.1/python-3.13.1-macos11.pkg"
 if ! /usr/bin/env python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null; then
   echo
-  echo "FEHLER: Python 3.9 oder neuer wurde nicht gefunden."
-  echo "Lösung: Im Terminal  xcode-select --install  eingeben und die Installation bestätigen"
-  echo "        (oder Python von https://www.python.org installieren). Danach dieses Skript erneut starten."
+  echo "Python 3.9 oder neuer ist noch nicht installiert."
+  read -r -p "Soll Python jetzt von python.org geladen und installiert werden? (j/n) " PY
+  if [ "$PY" = "j" ] || [ "$PY" = "J" ]; then
+    echo "Lade Python (ca. 70 MB) ..."
+    if curl -fL --progress-bar -o /tmp/python-installer.pkg "$PYTHON_PKG"; then
+      echo "Das Python-Installationsprogramm öffnet sich jetzt – bitte durchklicken."
+      echo "Danach DIESES Skript noch einmal starten (Doppelklick auf „Installieren.command“)."
+      open /tmp/python-installer.pkg
+    else
+      echo "Download fehlgeschlagen. Bitte Python von https://www.python.org/downloads/ installieren."
+    fi
+  else
+    echo "Bitte Python installieren (https://www.python.org/downloads/ oder im Terminal: xcode-select --install)"
+    echo "und dieses Skript danach erneut starten."
+  fi
   read -r -p "Enter zum Beenden ..."
   exit 1
 fi
@@ -60,7 +75,15 @@ fi
 .venv/bin/python -m pip install -r requirements.txt || { echo "FEHLER bei der Installation (Internet?)."; read -r; exit 1; }
 .venv/bin/python -m pip install -q -r requirements-fenster.txt || echo "Hinweis: Programmfenster nicht installiert – die App öffnet sich dann im Browser."
 mkdir -p daten
-chmod +x start_mac.command mac_einrichten.command mac_entfernen.command 2>/dev/null
+chmod +x *.command 2>/dev/null
+# Mitgelieferte Lagerdaten übernehmen – nur wenn es hier noch keine gibt (nie überschreiben)
+if [ -f "$QUELLE/startdaten/lager.db" ]; then
+  if [ ! -f "daten/lager.db" ]; then
+    cp "$QUELLE/startdaten/lager.db" daten/lager.db && echo "Lagerdaten übernommen (Lagerplan, Bestand, Benutzer mit ihren PINs)."
+  else
+    echo "Es gibt hier schon Lagerdaten – die mitgelieferten werden NICHT übernommen."
+  fi
+fi
 
 # --- 3. Server-Autostart ------------------------------------------------------
 mkdir -p "$AGENTEN"
@@ -157,8 +180,12 @@ echo
 echo "Warte auf den Server ..."
 for i in $(seq 1 20); do
   if curl -s "$URL/api/status" >/dev/null 2>&1; then
-    echo "OK – die Lagerverwaltung läuft: $URL"
-    open "$URL"
+    echo "OK – die Lagerverwaltung läuft."
+    if [ -d "$HOME/Applications/mITs Lager.app" ] && .venv/bin/python -c "import webview" 2>/dev/null; then
+      open "$HOME/Applications/mITs Lager.app"
+    else
+      open "$URL"
+    fi
     echo
     echo "Fertig. Ab jetzt startet alles automatisch, sobald der Mac hochfährt und sich anmeldet."
     echo "Tipp: Unter Systemeinstellungen > Benutzer & Gruppen die automatische Anmeldung aktivieren"

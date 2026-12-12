@@ -84,6 +84,17 @@ def main() -> None:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("mITs.Lager")
         except Exception:
             pass
+    if sys.platform == "darwin":
+        try:  # Name und Symbol im Dock/Menü statt „Python“
+            from AppKit import NSApplication, NSImage
+            from Foundation import NSBundle
+            info = NSBundle.mainBundle().localizedInfoDictionary() or NSBundle.mainBundle().infoDictionary()
+            if info is not None:
+                info["CFBundleName"] = TITEL
+            bild = NSImage.alloc().initByReferencingFile_(str(db.BASIS / "frontend/dist/icon-512.png"))
+            NSApplication.sharedApplication().setApplicationIconImage_(bild)
+        except Exception:
+            pass
     webview.settings["ALLOW_DOWNLOADS"] = True                 # Excel-Export, Sicherungen
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # Druckseiten öffnen im Browser (dort drucken / PDF)
     webview.create_window(

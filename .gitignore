@@ -20,3 +20,4 @@ installer/staging/
 installer/*.exe
 installer/startdaten/
 *.lagerpaket
+installer/*.zip

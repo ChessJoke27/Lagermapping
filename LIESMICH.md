@@ -10,6 +10,12 @@ ist sie nicht erreichbar, und sie baut selbst keine Verbindungen nach außen auf
 
 ## Einrichtung auf dem Mac (einmalig)
 
+**Am einfachsten:** `Lagerverwaltung-Mac-1.2.0.zip` auf den Mac bringen, öffnen und im Ordner „mITs Lager“
+auf `Installieren.command` doppelklicken (bei „nicht verifizierter Entwickler“: Rechtsklick → Öffnen).
+Die Variante `…-mit-Lagerdaten.zip` bringt das aktuelle Lager gleich mit (nur bei Neuinstallation, überschreibt nie).
+Bauen: `installer/bauen_mac.sh` bzw. `STARTDATEN=daten/lager.db sh installer/bauen_mac.sh`.
+
+**Von Hand:**
 1. Den ganzen Ordner auf den Mac kopieren (USB-Stick o. Ä.). Den Unterordner `.venv`
    und, falls vorhanden, `daten` NICHT mitkopieren, sonst kommen Testdaten mit.
 2. Terminal öffnen (Programme → Dienstprogramme → Terminal).
