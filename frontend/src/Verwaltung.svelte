@@ -9,7 +9,8 @@
   import Nachbestellen from './Nachbestellen.svelte';
   import Inventur from './Inventur.svelte';
   import Benutzer from './Benutzer.svelte';
-  import { api, aktion, melden, bestaetigen, geaendert, daten, istChef } from './zustand.svelte.js';
+  import Modal from './Modal.svelte';
+  import { admin, api, aktion, melden, bestaetigen, geaendert, daten, istChef } from './zustand.svelte.js';
 
   let reiter = $state(istChef() ? 'lagerplan' : 'artikel');
 
@@ -38,9 +39,41 @@
   // ---- Verlauf
   let verlauf = $state([]);
   let verlaufSuche = $state('');
+  let verlaufVon = $state('');
+  let verlaufBis = $state('');
   let vTimer;
+  const verlaufFilter = () => new URLSearchParams({ q: verlaufSuche, von: verlaufVon, bis: verlaufBis });
   async function verlaufLaden() {
-    verlauf = await api(`/api/admin/verlauf?q=${encodeURIComponent(verlaufSuche)}`).catch(() => []);
+    verlauf = await api(`/api/admin/verlauf?${verlaufFilter()}&grenze=1000`).catch(() => []);
+  }
+  function verlaufExcel() {
+    const q = verlaufFilter(); q.set('token', admin.token);
+    window.location.href = `/api/admin/verlauf/excel?${q}`;
+  }
+  function verlaufPdf() {
+    const q = verlaufFilter(); q.set('token', admin.token);
+    window.open(`/druck/verlauf?${q}`, '_blank');
+  }
+
+  // Verlauf löschen (nur Chef)
+  let loeschOffen = $state(false);
+  let loeschArt = $state('bis');      // bis | alles
+  let loeschBis = $state('');
+  function loeschDialog() {
+    const d = new Date(); d.setFullYear(d.getFullYear() - 1);
+    loeschBis = d.toISOString().slice(0, 10);
+    loeschArt = 'bis';
+    loeschOffen = true;
+  }
+  async function verlaufLoeschen() {
+    const [j, m, t] = loeschBis.split('-');
+    const text = loeschArt === 'alles'
+      ? 'Den GESAMTEN Verlauf löschen?'
+      : `Alle Verlaufseinträge bis einschließlich ${t}.${m}.${j} löschen?`;
+    if (!(await bestaetigen(`${text}\n\nVorher wird automatisch eine Sicherung angelegt (Excel & Backup → Datensicherung). ` +
+      'Tipp: Vorher als Excel herunterladen, wenn die Einträge aufgehoben werden sollen.', 'Verlauf löschen'))) return;
+    const r = await aktion('/api/admin/verlauf/loeschen', { method: 'POST', body: { bis: loeschArt === 'alles' ? null : loeschBis } });
+    if (r) { loeschOffen = false; melden(`${r.geloescht} Einträge gelöscht.`); verlaufLaden(); }
   }
   function datum(z) {
     const [d, t] = z.split(' ');
@@ -115,10 +148,23 @@
   </div>
 {:else if reiter === 'verlauf'}
   <div class="karte">
-    <input class="txt such" bind:value={verlaufSuche} placeholder="Verlauf durchsuchen (Gerät, Konzern, Person, Regal …)"
-      oninput={() => { clearTimeout(vTimer); vTimer = setTimeout(verlaufLaden, 200); }} />
+    <div class="vfilter">
+      <input class="txt such" bind:value={verlaufSuche} placeholder="Verlauf durchsuchen (Gerät, Konzern, Person, Regal …)"
+        oninput={() => { clearTimeout(vTimer); vTimer = setTimeout(verlaufLaden, 200); }} />
+      <label class="datum"><span>von</span><input type="date" class="txt" bind:value={verlaufVon} onchange={verlaufLaden} /></label>
+      <label class="datum"><span>bis</span><input type="date" class="txt" bind:value={verlaufBis} onchange={verlaufLaden} /></label>
+      {#if verlaufVon || verlaufBis}
+        <button class="knopf klein" onclick={() => { verlaufVon = ''; verlaufBis = ''; verlaufLaden(); }}>Zeitraum zurücksetzen</button>
+      {/if}
+    </div>
+    <div class="vwerkzeug">
+      <span class="grau">{verlauf.length >= 1000 ? 'Die neuesten 1000' : verlauf.length} Einträge{verlaufSuche || verlaufVon || verlaufBis ? ' (gefiltert)' : ''}</span>
+      <button class="knopf klein" onclick={verlaufExcel} title="Alle Einträge mit den aktuellen Filtern">Als Excel herunterladen</button>
+      <button class="knopf klein" onclick={verlaufPdf} title="Druckansicht – dort „Als PDF speichern“ wählen">Drucken / als PDF</button>
+      {#if istChef()}<button class="knopf klein gefahr" onclick={loeschDialog}>Verlauf löschen …</button>{/if}
+    </div>
     {#if verlauf.length === 0}
-      <p class="grau">Noch keine Einträge.</p>
+      <p class="grau">Keine Einträge.</p>
     {:else}
       <table>
         <thead><tr><th>Wann</th><th>Was</th><th>Gerät</th><th>Konzern</th><th>Anzahl</th><th>Von → Nach</th><th>Wer</th></tr></thead>
@@ -153,6 +199,23 @@
   </form>
 {/if}
 
+{#if loeschOffen}
+  <Modal titel="Verlauf löschen" onschliessen={() => (loeschOffen = false)}>
+    <div class="wahl spalte">
+      <button class:an={loeschArt === 'bis'} onclick={() => (loeschArt = 'bis')}>Ältere Einträge löschen</button>
+      <button class:an={loeschArt === 'alles'} onclick={() => (loeschArt = 'alles')}>Gesamten Verlauf löschen</button>
+    </div>
+    {#if loeschArt === 'bis'}
+      <label class="feld" style="margin-top:14px"><span>Alles bis einschließlich</span><input type="date" bind:value={loeschBis} /></label>
+    {/if}
+    <p class="grau">Vorher wird automatisch gesichert. Der Löschvorgang selbst wird im Verlauf vermerkt.</p>
+    {#snippet fuss()}
+      <button class="knopf" onclick={() => (loeschOffen = false)}>Abbrechen</button>
+      <button class="knopf gefahr voll" disabled={loeschArt === 'bis' && !loeschBis} onclick={verlaufLoeschen}>Löschen …</button>
+    {/snippet}
+  </Modal>
+{/if}
+
 <style>
   .reiter { gap: 0; border-bottom: 1px solid var(--linie); margin-bottom: 22px; }
   .reiter button {
@@ -170,7 +233,13 @@
   .txt { padding: 9px 12px; border: 1px solid var(--linie); border-radius: var(--r); font-size: 16px; width: 100%; }
   input[type='color'] { width: 44px; height: 36px; border: 0; background: none; cursor: pointer; }
   .neu { display: flex; gap: 10px; margin-top: 14px; }
-  .such { margin-bottom: 12px; }
+  .such { flex: 1; min-width: 240px; }
+  .vfilter { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .datum { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--grau); }
+  .datum input { width: 150px; }
+  .vwerkzeug { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .vwerkzeug .grau { margin-right: auto; font-size: 13px; }
+  .spalte { flex-direction: column; align-items: stretch; }
   .nw { white-space: nowrap; }
   .ort { font-size: 13px; }
   .aktion { color: var(--f); font-weight: 600; }

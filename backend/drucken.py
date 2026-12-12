@@ -28,11 +28,11 @@ ETIKETTEN = {
 KOPF = """<!doctype html><html lang="de"><head><meta charset="utf-8"><title>{titel}</title>
 <style>
   * {{ box-sizing: border-box; }}
-  body {{ font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; }}
-  .leiste {{ position: sticky; top: 0; background: #1e293b; color: #fff; padding: 12px 20px; display: flex;
-            gap: 14px; align-items: center; font-size: 15px; z-index: 5; }}
-  .leiste button {{ font-size: 16px; font-weight: 700; padding: 10px 20px; border-radius: 8px; border: 0;
-                   background: #facc15; cursor: pointer; }}
+  body {{ font-family: "Inter", -apple-system, "Segoe UI", Roboto, sans-serif; color: #18181b; margin: 0; }}
+  .leiste {{ position: sticky; top: 0; background: #18181b; color: #fff; padding: 10px 20px; display: flex;
+            gap: 14px; align-items: center; font-size: 13.5px; z-index: 5; }}
+  .leiste button {{ font-size: 14px; font-weight: 600; padding: 8px 18px; border-radius: 6px; border: 0;
+                   background: #fff; color: #18181b; cursor: pointer; }}
   .leiste span {{ opacity: .8; }}
   @media print {{ .leiste {{ display: none; }} }}
   {css}
@@ -196,6 +196,60 @@ def _einraeumliste(rows) -> HTMLResponse:
     """
     return _seite("Einräumliste", css, "".join(teile) or "<section><h1>Keine Geräte</h1></section>",
                   "Ein Regal pro Seite – zum Einräumen und Kontrollieren.")
+
+
+# ---------------------------------------------------------------- Verlauf
+
+@router.get("/verlauf", response_class=HTMLResponse)
+def verlauf_drucken(q: str = "", von: str = "", bis: str = "") -> HTMLResponse:
+    from .verwaltung import verlauf_abfrage
+    with db.verbindung() as con:
+        zeilen = verlauf_abfrage(con, q, von, bis, grenze=None)
+
+    def datum(z: str) -> str:
+        d, _, t = (z or "").partition(" ")
+        j, m, tag = (d.split("-") + ["", "", ""])[:3]
+        return f"{tag}.{m}.{j} {t[:5]}"
+
+    def tag(t: str) -> str:
+        j, m, d = t.split("-")
+        return f"{d}.{m}.{j}"
+
+    filter_ = []
+    if q.strip():
+        filter_.append(f"Suche „{escape(q.strip())}“")
+    if von or bis:
+        filter_.append("Zeitraum " + (tag(von) if von else "Anfang") + " – " + (tag(bis) if bis else "heute"))
+    heute = datetime.datetime.now().strftime("%d.%m.%Y %H:%M")
+    rows = "".join(
+        f"<tr><td class='nw'>{datum(z['zeit'])}</td><td><b>{escape(z['aktion'])}</b></td><td>{escape(z['geraet'])}</td>"
+        f"<td>{escape(z['konzern'])}</td><td class='zahl'>{'' if z['anzahl'] is None else z['anzahl']}</td>"
+        f"<td>{escape(z['von'])}{' → ' if z['von'] and z['nach'] else ''}{escape(z['nach'])}</td><td>{escape(z['person'])}</td></tr>"
+        for z in zeilen)
+    inhalt = f"""
+    <section>
+      <h1>Verlauf</h1>
+      <p class="info">{len(zeilen)} Einträge · {' · '.join(filter_) or 'alle Einträge'} · Stand {heute}</p>
+      <table>
+        <thead><tr><th>Wann</th><th>Was</th><th>Gerät</th><th>Konzern</th><th>Anz.</th><th>Von → Nach</th><th>Wer</th></tr></thead>
+        <tbody>{rows or '<tr><td colspan=7>Keine Einträge.</td></tr>'}</tbody>
+      </table>
+    </section>"""
+    css = """
+      @page { size: A4 landscape; margin: 10mm; }
+      section { padding: 18px 22px; }
+      h1 { margin: 0; font-size: 24px; }
+      .info { color: #52525b; margin: 4px 0 12px; font-size: 13px; }
+      table { width: 100%; border-collapse: collapse; font-size: 11px; }
+      th { text-align: left; border-bottom: 1.5px solid #18181b; padding: 4px 5px; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+      td { border-bottom: 1px solid #e4e4e7; padding: 3px 5px; vertical-align: top; }
+      tr { page-break-inside: avoid; }
+      thead { display: table-header-group; }
+      .nw { white-space: nowrap; }
+      .zahl { text-align: right; }
+      @media screen { section { max-width: 1200px; margin: 0 auto; } }
+    """
+    return _seite("Verlauf", css, inhalt, "Als PDF speichern: „Drucken“ → als Drucker „Als PDF speichern“ bzw. „Microsoft Print to PDF“ wählen.")
 
 
 # ---------------------------------------------------------------- Regalschilder

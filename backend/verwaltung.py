@@ -906,18 +906,92 @@ def element_loeschen(eid: int) -> dict:
 
 # ================================================================ Verlauf (PIN)
 
+DATUM = r"^\d{4}-\d{2}-\d{2}$"
+
+
+def verlauf_abfrage(con: sqlite3.Connection, q: str = "", von: str = "", bis: str = "", grenze: Optional[int] = 300) -> list:
+    """Verlauf gefiltert nach Suchwort und Zeitraum (von/bis als JJJJ-MM-TT, beide einschließlich)."""
+    sql, args = "SELECT * FROM verlauf WHERE 1=1", []
+    if q.strip():
+        muster = f"%{q.strip()}%"
+        sql += " AND (geraet LIKE ? OR konzern LIKE ? OR person LIKE ? OR aktion LIKE ? OR von LIKE ? OR nach LIKE ?)"
+        args += [muster] * 6
+    if re.match(DATUM, von or ""):
+        sql += " AND date(zeit) >= ?"; args.append(von)
+    if re.match(DATUM, bis or ""):
+        sql += " AND date(zeit) <= ?"; args.append(bis)
+    sql += " ORDER BY id DESC"
+    if grenze:
+        sql += " LIMIT ?"; args.append(min(grenze, 5000))
+    return [dict(r) for r in con.execute(sql, args)]
+
+
 @admin.get("/verlauf")
-def verlauf(grenze: int = 300, q: str = "") -> list:
+def verlauf(grenze: int = 300, q: str = "", von: str = "", bis: str = "") -> list:
     with db.verbindung() as con:
-        if q.strip():
-            muster = f"%{q.strip()}%"
-            rows = con.execute(
-                "SELECT * FROM verlauf WHERE geraet LIKE ? OR konzern LIKE ? OR person LIKE ? OR aktion LIKE ?"
-                " OR von LIKE ? OR nach LIKE ? ORDER BY id DESC LIMIT ?",
-                (muster,) * 6 + (min(grenze, 2000),)).fetchall()
+        return verlauf_abfrage(con, q, von, bis, grenze)
+
+
+@admin.get("/verlauf/excel")
+def verlauf_excel(q: str = "", von: str = "", bis: str = ""):
+    """Verlauf (mit denselben Filtern wie in der Ansicht) als Excel-Datei."""
+    import datetime
+    import io
+
+    from fastapi.responses import Response
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    with db.verbindung() as con:
+        zeilen = verlauf_abfrage(con, q, von, bis, grenze=None)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Verlauf"
+    kopf = ["Datum", "Uhrzeit", "Aktion", "Gerät", "Konzern", "Anzahl", "Von", "Nach", "Wer"]
+    ws.append(kopf)
+    for z in zeilen:
+        datum, _, uhr = (z["zeit"] or "").partition(" ")
+        try:
+            datum = datetime.date.fromisoformat(datum)
+        except ValueError:
+            pass
+        ws.append([datum, uhr[:5], z["aktion"], z["geraet"], z["konzern"], z["anzahl"], z["von"], z["nach"], z["person"]])
+    for zelle in ws[1]:
+        zelle.font = Font(bold=True)
+        zelle.fill = PatternFill("solid", fgColor="E4E4E7")
+    for zeile in ws.iter_rows(min_row=2, max_col=1):
+        zeile[0].number_format = "DD.MM.YYYY"
+    for i, breite in enumerate([12, 8, 22, 42, 14, 8, 28, 28, 18], start=1):
+        ws.column_dimensions[get_column_letter(i)].width = breite
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = ws.dimensions
+    puffer = io.BytesIO()
+    wb.save(puffer)
+    name = f"Verlauf_{datetime.date.today():%Y-%m-%d}.xlsx"
+    return Response(puffer.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+class VerlaufLoeschen(BaseModel):
+    bis: Optional[str] = None  # JJJJ-MM-TT: alles bis einschließlich diesem Tag; None = alles
+
+
+@chef.post("/verlauf/loeschen")
+def verlauf_loeschen(d: VerlaufLoeschen) -> dict:
+    """Verlauf löschen (ganz oder alles bis zu einem Datum). Vorher wird automatisch gesichert."""
+    if d.bis is not None and not re.match(DATUM, d.bis):
+        raise HTTPException(400, "Ungültiges Datum.")
+    from .daten_io import backup_erstellen
+    sicherung = backup_erstellen("vor-verlauf-loeschen")
+    with db.verbindung() as con:
+        if d.bis:
+            n = con.execute("DELETE FROM verlauf WHERE date(zeit) <= ?", (d.bis,)).rowcount
         else:
-            rows = con.execute("SELECT * FROM verlauf ORDER BY id DESC LIMIT ?", (min(grenze, 2000),)).fetchall()
-    return [dict(r) for r in rows]
+            n = con.execute("DELETE FROM verlauf").rowcount
+        protokoll(con, "Verlauf gelöscht", von=f"{n} Einträge" + (f" bis {d.bis}" if d.bis else " (alles)"),
+                  nach=f"Sicherung: {sicherung.name}")
+    return {"ok": True, "geloescht": n, "sicherung": sicherung.name}
 
 
 router.include_router(admin)
