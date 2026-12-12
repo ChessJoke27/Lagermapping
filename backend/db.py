@@ -1,0 +1,158 @@
+"""Datenbank (SQLite) – Schema, Migrationen und Verbindungshilfen.
+
+Die Datenbank ist eine einzige Datei: daten/lager.db
+Das Schema wird über PRAGMA user_version versioniert. Neue Versionen
+des Programms hängen einfach eine weitere Migration an MIGRATIONEN an,
+dadurch bleiben vorhandene Daten bei Updates erhalten.
+"""
+from __future__ import annotations
+
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+BASIS = Path(__file__).resolve().parent.parent
+DATEN_ORDNER = BASIS / "daten"
+DB_PFAD = DATEN_ORDNER / "lager.db"
+
+MIGRATIONEN = [
+    # Version 1: Grundschema
+    """
+    CREATE TABLE konzern (
+        id      INTEGER PRIMARY KEY,
+        name    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        farbe   TEXT NOT NULL DEFAULT '#64748b'
+    );
+
+    -- Ein Regal steht im Raum. x/y = linke obere Ecke im Grundriss (cm),
+    -- breite/tiefe/hoehe in cm, drehung in Grad (0, 90, 180, 270).
+    CREATE TABLE regal (
+        id           INTEGER PRIMARY KEY,
+        name         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        beschreibung TEXT NOT NULL DEFAULT '',
+        x            REAL NOT NULL DEFAULT 0,
+        y            REAL NOT NULL DEFAULT 0,
+        breite       REAL NOT NULL DEFAULT 100,
+        tiefe        REAL NOT NULL DEFAULT 50,
+        hoehe        REAL NOT NULL DEFAULT 200,
+        drehung      INTEGER NOT NULL DEFAULT 0,
+        ebenen       INTEGER NOT NULL DEFAULT 4,
+        faecher      INTEGER NOT NULL DEFAULT 1
+    );
+
+    -- Ein Fach = Ebene (1 = unten) x Spalte (1 = links) eines Regals.
+    CREATE TABLE fach (
+        id       INTEGER PRIMARY KEY,
+        regal_id INTEGER NOT NULL REFERENCES regal(id) ON DELETE CASCADE,
+        ebene    INTEGER NOT NULL,
+        spalte   INTEGER NOT NULL,
+        UNIQUE (regal_id, ebene, spalte)
+    );
+
+    -- Ein Bestandseintrag: Gerät X von Konzern Y liegt n-mal in Fach Z.
+    CREATE TABLE geraet (
+        id         INTEGER PRIMARY KEY,
+        konzern_id INTEGER NOT NULL REFERENCES konzern(id),
+        fach_id    INTEGER NOT NULL REFERENCES fach(id),
+        name       TEXT NOT NULL,
+        anzahl     INTEGER NOT NULL DEFAULT 1 CHECK (anzahl >= 0),
+        notiz      TEXT NOT NULL DEFAULT '',
+        geaendert  TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+    CREATE INDEX idx_geraet_name ON geraet(name COLLATE NOCASE);
+
+    -- Verlauf: wer hat wann was gemacht. Speichert Klartext statt IDs,
+    -- damit Einträge auch nach dem Löschen eines Geräts lesbar bleiben.
+    CREATE TABLE verlauf (
+        id       INTEGER PRIMARY KEY,
+        zeit     TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+        aktion   TEXT NOT NULL,
+        geraet   TEXT NOT NULL DEFAULT '',
+        konzern  TEXT NOT NULL DEFAULT '',
+        von      TEXT NOT NULL DEFAULT '',
+        nach     TEXT NOT NULL DEFAULT '',
+        anzahl   INTEGER,
+        person   TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE einstellung (
+        schluessel TEXT PRIMARY KEY,
+        wert       TEXT NOT NULL
+    );
+    INSERT INTO einstellung VALUES ('raum_breite', '800'), ('raum_tiefe', '600');
+    """,
+    # Version 2: Raumelemente (Türen, Fenster, Hindernisse) zur Orientierung
+    """
+    -- Wandelemente (tuer, fenster): wand + pos (Abstand vom linken bzw. hinteren Wandende) + breite.
+    -- Freie Elemente (werkbank, schrank, ...): x/y wie bei Regalen, dazu breite/tiefe/hoehe/drehung.
+    CREATE TABLE element (
+        id           INTEGER PRIMARY KEY,
+        typ          TEXT NOT NULL,
+        bezeichnung  TEXT NOT NULL DEFAULT '',
+        wand         TEXT NOT NULL DEFAULT '',
+        pos          REAL NOT NULL DEFAULT 0,
+        x            REAL NOT NULL DEFAULT 0,
+        y            REAL NOT NULL DEFAULT 0,
+        breite       REAL NOT NULL DEFAULT 100,
+        tiefe        REAL NOT NULL DEFAULT 50,
+        hoehe        REAL NOT NULL DEFAULT 100,
+        drehung      INTEGER NOT NULL DEFAULT 0
+    );
+    -- Bisher gab es genau eine Tür in den Einstellungen – die wird übernommen.
+    INSERT INTO element (typ, bezeichnung, wand, pos, breite, tiefe, hoehe)
+    SELECT 'tuer', 'Tür',
+           (SELECT wert FROM einstellung WHERE schluessel = 'tuer_wand'),
+           CAST(COALESCE((SELECT wert FROM einstellung WHERE schluessel = 'tuer_pos'), '0') AS REAL),
+           CAST(COALESCE((SELECT wert FROM einstellung WHERE schluessel = 'tuer_breite'), '90') AS REAL),
+           10, 200
+    WHERE (SELECT wert FROM einstellung WHERE schluessel = 'tuer_wand') IN ('vorne', 'hinten', 'links', 'rechts');
+    DELETE FROM einstellung WHERE schluessel IN ('tuer_wand', 'tuer_pos', 'tuer_breite');
+    """,
+    # Version 3: Regale von beiden Seiten zugänglich (Durchgangsregale)
+    """
+    ALTER TABLE regal ADD COLUMN zugang TEXT NOT NULL DEFAULT 'vorne';
+    """,
+]
+
+
+def verbinden() -> sqlite3.Connection:
+    DATEN_ORDNER.mkdir(exist_ok=True)
+    con = sqlite3.connect(DB_PFAD)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys = ON")
+    return con
+
+
+@contextmanager
+def verbindung() -> Iterator[sqlite3.Connection]:
+    con = verbinden()
+    try:
+        yield con
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def migrieren() -> int:
+    """Bringt die Datenbank auf den neuesten Stand. Gibt die Version zurück."""
+    with verbindung() as con:
+        version = con.execute("PRAGMA user_version").fetchone()[0]
+        for nummer, sql in enumerate(MIGRATIONEN[version:], start=version + 1):
+            con.executescript(sql)
+            con.execute(f"PRAGMA user_version = {nummer}")
+            version = nummer
+        return version
+
+
+def faecher_anlegen(con: sqlite3.Connection, regal_id: int, ebenen: int, faecher: int) -> None:
+    """Legt fehlende Fächer eines Regals an (Ebene 1..n x Spalte 1..m)."""
+    for e in range(1, ebenen + 1):
+        for s in range(1, faecher + 1):
+            con.execute(
+                "INSERT OR IGNORE INTO fach (regal_id, ebene, spalte) VALUES (?, ?, ?)",
+                (regal_id, e, s),
+            )

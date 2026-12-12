@@ -1,0 +1,65 @@
+:root {
+  --dunkel: #1e293b;
+  --akzent: #facc15;
+  --text: #0f172a;
+  --grau: #64748b;
+  --linie: #e2e8f0;
+  --hell: #f1f5f9;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: #f8fafc;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+button, input { font: inherit; color: inherit; }
+
+/* ---------- gemeinsame Bausteine ---------- */
+.knopf {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 12px 20px; border-radius: 10px; border: 2px solid var(--linie); background: #fff;
+  font-size: 16px; font-weight: 650; cursor: pointer; white-space: nowrap;
+  transition: background .1s, border-color .1s, transform .05s;
+}
+.knopf:hover:not(:disabled) { border-color: var(--grau); }
+.knopf:active:not(:disabled) { transform: translateY(1px); }
+.knopf:disabled { opacity: .45; cursor: not-allowed; }
+.knopf.haupt { background: var(--dunkel); border-color: var(--dunkel); color: #fff; }
+.knopf.haupt:hover:not(:disabled) { background: #000; border-color: #000; }
+.knopf.gefahr { background: #fff; border-color: #fecaca; color: #b91c1c; }
+.knopf.gefahr:hover:not(:disabled) { background: #fef2f2; border-color: #dc2626; }
+.knopf.gefahr.voll { background: #dc2626; border-color: #dc2626; color: #fff; }
+.knopf.gefahr.voll:hover:not(:disabled) { background: #b91c1c; }
+.knopf.gruen { background: #15803d; border-color: #15803d; color: #fff; }
+.knopf.gruen:hover:not(:disabled) { background: #166534; }
+.knopf.klein { padding: 8px 14px; font-size: 14px; }
+.knopf.gross { padding: 16px 26px; font-size: 19px; }
+
+/* Auswahlknöpfe (eins von mehreren) */
+.wahl { display: flex; flex-wrap: wrap; gap: 8px; }
+.wahl button {
+  padding: 10px 16px; border-radius: 10px; border: 2px solid var(--linie); background: #fff;
+  font-size: 16px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+}
+.wahl button:hover { border-color: var(--grau); }
+.wahl button.an { border-color: var(--dunkel); background: var(--dunkel); color: #fff; }
+
+.feld { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+.feld > span { font-size: 14px; font-weight: 650; color: var(--grau); }
+.feld input, .feld select, .feld textarea {
+  padding: 11px 13px; border: 2px solid var(--linie); border-radius: 10px; font-size: 17px; background: #fff;
+}
+.feld input:focus, .feld textarea:focus { outline: 0; border-color: var(--dunkel); }
+
+.zaehler { display: inline-flex; align-items: center; border: 2px solid var(--linie); border-radius: 12px; overflow: hidden; }
+.zaehler button { width: 52px; height: 52px; border: 0; background: var(--hell); font-size: 26px; cursor: pointer; font-weight: 700; }
+.zaehler button:hover:not(:disabled) { background: var(--linie); }
+.zaehler button:disabled { opacity: .35; cursor: not-allowed; }
+.zaehler input { width: 80px; height: 52px; border: 0; text-align: center; font-size: 24px; font-weight: 700; -moz-appearance: textfield; }
+.zaehler input::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+.ortschild {
+  display: inline-flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+}
+.ortschild .regal { font-size: 22px; font-weight: 800; background: var(--dunkel); color: #fff; border-radius: 8px; padding: 2px 10px; }
+.ortschild b { font-size: 20px; }

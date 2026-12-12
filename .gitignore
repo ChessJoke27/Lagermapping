@@ -1,0 +1,16 @@
+# Lagerverwaltung – was NICHT ins Git-Repository gehört
+
+# Echte Lagerdaten, Backups und Protokolle bleiben auf dem jeweiligen Rechner
+daten/
+
+# Python-Umgebung (wird beim Einrichten neu angelegt)
+.venv/
+__pycache__/
+*.pyc
+
+# Node (nur zum Bauen der Oberfläche nötig)
+frontend/node_modules/
+
+# Betriebssystem
+.DS_Store
+Thumbs.db

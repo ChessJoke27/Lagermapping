@@ -1,0 +1,131 @@
+# Lagerverwaltung – „Wo liegt was?“  (Version 1.0)
+
+Lokale App für das Gerätelager: zeigt für jeden Konzern, in welchem Regal, auf welcher Ebene
+und in welchem Fach ein Gerät liegt und wie viele es sind, mit einer 3D-Ansicht, in der das Fach
+rot markiert ist.
+Die App läuft nur auf diesem Rechner (127.0.0.1:8765). Von außen, auch aus dem Firmennetz,
+ist sie nicht erreichbar, und sie baut selbst keine Verbindungen nach außen auf.
+
+---------------------------------------------------------------------------------------------
+
+## Einrichtung auf dem Mac (einmalig)
+
+1. Den ganzen Ordner auf den Mac kopieren (USB-Stick o. Ä.). Den Unterordner `.venv`
+   und, falls vorhanden, `daten` NICHT mitkopieren, sonst kommen Testdaten mit.
+2. Terminal öffnen (Programme → Dienstprogramme → Terminal).
+3. `bash ` tippen (mit Leerzeichen), die Datei `mac_einrichten.command` ins Terminal-Fenster
+   ziehen und Enter drücken.
+4. Das Skript
+   - kopiert das Programm nach `~/Lagerverwaltung` (falls es auf dem Schreibtisch o. Ä. liegt),
+   - richtet Python ein (einmalig Internet nötig; fehlt Python, kommt ein Hinweis auf
+     `xcode-select --install`),
+   - startet den Server ab jetzt automatisch bei jeder Anmeldung,
+   - fragt, ob die App bei der Anmeldung automatisch im Vollbild öffnen soll.
+     Mit Google Chrome gibt es einen echten Kiosk-Modus; zum Verlassen Cmd + Q drücken.
+5. Empfehlung für den Dauerbetrieb: In den Systemeinstellungen die automatische Anmeldung
+   einschalten und den Ruhezustand abschalten.
+
+Auf dem Mac ist nach der Einrichtung nie ein Terminal-Fenster offen: Der Server läuft unsichtbar im Hintergrund.
+Autostart wieder entfernen: `mac_entfernen.command` (die Daten bleiben erhalten).
+Ohne Autostart von Hand starten: `start_mac.command`.
+
+## Starten unter Windows
+- **Einmalig:** `einrichten_windows.bat` doppelklicken. Dabei wird Python eingerichtet und eine
+  Verknüpfung **„Lagerverwaltung“** auf dem Desktop angelegt. Python 3.9 oder neuer muss installiert sein.
+- **Normal starten:** die Verknüpfung „Lagerverwaltung“ auf dem Desktop (oder `Lager starten.vbs`)
+  doppelklicken. Es öffnet sich **kein schwarzes Fenster**. Unten rechts im Infobereich neben der Uhr
+  erscheint ein gelbes Lager-Symbol, ggf. unter dem kleinen Pfeil ^ versteckt.
+  - Doppelklick auf das Symbol: Lager im Browser öffnen
+  - Rechtsklick: Lager öffnen · Programmordner öffnen · **Mit Windows starten** (an/aus) · **Beenden**
+- Meldungen, die früher im Fenster standen, landen in `daten/server.log`.
+- Zur Fehlersuche gibt es weiterhin `start_windows.bat`, das Variante mit sichtbarem Fenster.
+
+---------------------------------------------------------------------------------------------
+
+## Bedienung
+
+**Kunden (ohne PIN)**
+- Gerät, Konzern oder Regal in die Suchzeile tippen. Es werden nur Geräte vorgeschlagen,
+  die gerade im Lager liegen.
+- Treffer anklicken: Die 3D-Ansicht zeigt Regal und Fach rot markiert.
+- „Gerät entnehmen“: Anzahl wählen, optional eintragen, wer abholt, und bestätigen.
+
+**Verwaltung (🔒 oben rechts, mit PIN)**
+- Beim allerersten Mal wird die PIN festgelegt.
+- Angemeldet ist der Kopf dunkelrot. Nach 10 Minuten ohne Eingabe wird automatisch abgemeldet.
+- **+ Gerät einlagern**: Konzern, Gerät, Anzahl und Fach wählen. Konzern und Fach bleiben
+  danach gewählt, so lassen sich viele Geräte schnell hintereinander erfassen.
+- Im Treffer: **Umlagern** (auch einen Teil), **Bearbeiten**, **Löschen**.
+- **Lagerplan**: Raumgröße eintragen, Regale anlegen, im Grundriss verschieben, Maße, Ebenen,
+  Fächer und Vorderseite festlegen. Die 3D-Vorschau aktualisiert sich sofort.
+  - **Mehrere auswählen:** Umschalt + Klick oder auf freier Fläche einen Rahmen ziehen. Die ganze Gruppe
+    lässt sich verschieben, kopieren (z. B. eine ganze Regalreihe mit 1 m Gang darunter), drehen,
+    ausrichten, lückenlos aneinanderreihen und löschen. Unter „Für alle Regale setzen“ lassen sich Maße,
+    Ebenen, Fächer, Zugang und Vorderseite für alle ausgewählten Regale auf einmal ändern.
+  - **Zugang „von beiden Seiten“** für Durchgangsregale: Der Weg führt dann zur näheren Seite.
+  - **Regale mit Inhalt:** Beim Löschen kommt eine Rückfrage, die Geräte werden mitgelöscht, vorher wird
+    automatisch gesichert. Beim Verkleinern (weniger Ebenen oder Fächer) werden die Geräte auf Nachfrage
+    ins nächstgelegene Fach umgelagert.
+  - **Türen:** Eine Tür lässt sich als ★ Startpunkt für die Wegbeschreibung festlegen.
+- **3D-Ansicht:** Bei den Wänden gibt es drei Modi. „Automatisch“ blendet die Wand aus, durch die man
+  schaut. Dazu kommen „Durchsichtig“ und „Niedrig“.
+- **Weg zum Fach:** Beim Anklicken eines Treffers berechnet das Programm den Weg vom Eingang zum Fach
+  um Regale und Hindernisse herum. Er wird als Person, die das Paket holt, als laufende Pfeile oder als
+  Fußspuren gezeigt. Die gewählten Ansichten merkt sich der Browser.
+- **Konzerne**: Namen und Farben verwalten.
+- **Verlauf**: wer wann was entnommen, eingelagert, umgelagert oder gelöscht hat.
+- **Drucken & Etiketten**: Bestandsliste je Konzern (mit Kästchen zum Abhaken),
+  große Regalschilder (A4 quer) und Fachetiketten für gängige A4-Etikettenbögen.
+- **Neu beginnen** (unter „Excel & Backup“): nur alle Geräte oder alles löschen, z. B. um die Demodaten loszuwerden.
+- **Excel & Backup**: Bestand als Excel herunterladen, viele Geräte per Excel-Vorlage
+  einlagern (mit Vorschau und Prüfung), Sicherungen ansehen, herunterladen und wiederherstellen.
+
+## Empfohlener Ablauf beim ersten Einrichten
+1. PIN festlegen.
+2. Lagerplan: Raum ausmessen und eintragen, dann alle Regale anlegen und platzieren.
+3. Regalschilder und Fachetiketten drucken und anbringen.
+4. Geräte erfassen: entweder Fach für Fach über „+ Gerät einlagern“ oder per Excel-Vorlage.
+
+## Tablet / iPad
+Unter **Verwaltung → „Tablet / iPad“** auf **„Auch Tablets im WLAN“** umschalten. Danach mit dem iPad
+(im selben WLAN) den angezeigten QR-Code mit der Kamera scannen. In Safari unter Teilen →
+„Zum Home-Bildschirm“ wird daraus eine App, die im Vollbild startet.
+Zugriff ist nur aus dem eigenen Netz möglich, nie aus dem Internet. Für Änderungen braucht man auch am
+Tablet die PIN. Beim ersten Mal fragt Windows bzw. macOS, ob Python Verbindungen im privaten Netz
+annehmen darf. Das bitte mit „Zulassen“ bestätigen.
+
+## Weitergabe und Updates über GitHub
+1. **Einmalig (Entwickler-PC):** Ein Repository auf GitHub anlegen (privat oder öffentlich) und diesen
+   Ordner hochladen. Die `.gitignore` sorgt dafür, dass die Lagerdaten (`daten/`), Backups und die
+   Python-Umgebung **nicht** hochgeladen werden. Die fertig gebaute Oberfläche (`frontend/dist`) wird
+   mit hochgeladen, damit der Mac kein Node.js braucht.
+2. **Einmalig (Mac):** Im Terminal
+   `git clone https://github.com/BENUTZER/REPOSITORY.git ~/Lagerverwaltung`
+   (bei einem privaten Repository wird nach Benutzername und Zugangstoken gefragt),
+   danach `bash ~/Lagerverwaltung/mac_einrichten.command`.
+3. **Updates:** Neue Version auf GitHub hochladen, dann auf dem Mac
+   `bash ~/Lagerverwaltung/aktualisieren_mac.command` ausführen. Das Skript sichert vorher die Daten,
+   holt die neue Version und startet das Programm neu. Die Lagerdaten bleiben erhalten, die Datenbank
+   wird bei Bedarf automatisch angepasst.
+
+Ohne GitHub geht es auch per USB-Stick: den Ordner ohne `.venv` und `daten` kopieren und
+`mac_einrichten.command` erneut ausführen. Die Daten in `~/Lagerverwaltung/daten` bleiben dabei erhalten.
+
+## Datensicherung
+- Automatisch einmal täglich nach `daten/backups/`. Die letzten 30 Sicherungen bleiben erhalten.
+- Optional zusätzlich auf einen USB-Stick oder ein Netzlaufwerk (Einstellung unter „Excel & Backup“).
+- Alle Daten stecken in der einen Datei `daten/lager.db`.
+- Fehlerprotokoll: `daten/fehler.log`
+
+## Demodaten (nur zum Testen unter Windows)
+`demo_daten_windows.bat` löscht ALLE Daten und legt Beispieldaten an.
+
+## Aufbau (für Entwickler)
+- `backend/`: Python (FastAPI) mit SQLite.
+  - `main.py`: Suche
+  - `verwaltung.py`: PIN, Geräte, Regale
+  - `drucken.py`: Druckseiten
+  - `daten_io.py`: Excel und Backup
+- `frontend/`: Svelte 5 und Three.js. Gebaut liegt die Oberfläche in `frontend/dist`.
+  Neu bauen mit: `cd frontend && npm install && npm run build`
+- Datenbank-Updates laufen automatisch über Migrationen in `backend/db.py`.

@@ -1,0 +1,483 @@
+"""Lagerverwaltung – Webserver (FastAPI).
+
+Start: python -m backend.main   (aus dem Programmordner)
+Der Server lauscht nur auf 127.0.0.1 und ist damit von anderen Rechnern
+aus nicht erreichbar.
+"""
+from __future__ import annotations
+
+import re
+import sqlite3
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Dict, List
+
+from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import db
+from .daten_io import auto_backup_starten, router as daten_router
+from .drucken import router as druck_router
+from .netz import router as netz_router
+from .verwaltung import router as verwaltung_router
+
+VERSION = "1.1.0"
+HOST = "127.0.0.1"
+PORT = 8765
+FRONTEND = db.BASIS / "frontend" / "dist"
+INTERN_DATEI = db.DATEN_ORDNER / ".intern"
+SERVER = None  # laufender uvicorn-Server (wird vom Starter gesetzt)
+NEUSTART = False  # True = nach dem Beenden gleich wieder starten (z. B. WLAN-Einstellung geändert)
+
+
+def _programmstand() -> str:
+    """Fingerabdruck des Programmcodes: ändert sich bei jedem Update, auch ohne neue Versionsnummer."""
+    import hashlib
+    h = hashlib.sha1()
+    for datei in sorted((db.BASIS / "backend").glob("*.py")) + [FRONTEND / "index.html"]:
+        try:
+            h.update(datei.name.encode() + datei.read_bytes())
+        except OSError:
+            pass
+    return h.hexdigest()[:12]
+
+
+STAND = _programmstand()
+
+@asynccontextmanager
+async def _lebenszyklus(app):
+    import secrets
+    db.migrieren()
+    # Geheimes Wort, mit dem ein neu gestarteter Programmstand diesen hier beenden darf (Update)
+    INTERN_DATEI.write_text(secrets.token_hex(16), encoding="utf-8")
+    auto_backup_starten()
+    yield
+
+
+app = FastAPI(title="Lagerverwaltung", version=VERSION, docs_url=None, redoc_url=None, lifespan=_lebenszyklus)
+app.include_router(verwaltung_router)
+app.include_router(daten_router)
+app.include_router(druck_router)
+app.include_router(netz_router)
+
+
+@app.middleware("http")
+async def _nur_eigenes_netz(request, weiter):
+    """Anfragen nur von diesem Rechner oder aus dem eigenen WLAN/LAN annehmen."""
+    from fastapi.responses import PlainTextResponse
+    from .netz import erlaubt
+    client = request.client.host if request.client else ""
+    if client and client != "testclient" and not erlaubt(client):
+        return PlainTextResponse("Zugriff nur aus dem eigenen Netz.", status_code=403)
+    return await weiter(request)
+
+
+@app.exception_handler(HTTPException)
+async def _http_fehler(request, exc: HTTPException):
+    from fastapi.responses import JSONResponse
+    # detail darf ein dict sein (z. B. {"fehler": ..., "code": "belegt", "stueck": 12}) – für Rückfragen
+    inhalt = exc.detail if isinstance(exc.detail, dict) else {"fehler": exc.detail}
+    return JSONResponse(status_code=exc.status_code, content=inhalt)
+
+
+@app.exception_handler(RequestValidationError)
+async def _eingabe_fehler(request, exc: RequestValidationError):
+    from fastapi.responses import JSONResponse
+    teile = []
+    for f in exc.errors():
+        feld = ".".join(str(x) for x in f.get("loc", [])[1:])
+        teile.append(f"{feld}: {f.get('msg')}" if feld else str(f.get("msg")))
+    return JSONResponse(status_code=422, content={"fehler": "Ungültige Eingabe – " + "; ".join(teile)})
+
+
+@app.exception_handler(Exception)
+async def _fehler(request, exc: Exception):
+    """Jeder Serverfehler wird mit Details in daten/fehler.log geschrieben und an die Oberfläche gemeldet."""
+    import datetime
+    import traceback
+
+    from fastapi.responses import JSONResponse
+
+    text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    db.DATEN_ORDNER.mkdir(exist_ok=True)
+    with open(db.DATEN_ORDNER / "fehler.log", "a", encoding="utf-8") as f:
+        f.write(f"\n=== {datetime.datetime.now():%Y-%m-%d %H:%M:%S}  {request.url}\n{text}")
+    print(text)
+    return JSONResponse(status_code=500, content={"fehler": f"{type(exc).__name__}: {exc}"})
+
+
+# ---------------------------------------------------------------- Hilfen
+
+def _norm(text: str) -> str:
+    """Kleinschreibung + Umlaute vereinheitlichen, damit 'kuehl' auch 'Kühl' findet."""
+    t = text.lower()
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        t = t.replace(a, b)
+    return t
+
+
+def _woerter(text: str) -> List[str]:
+    return [w for w in re.split(r"[\s\-_/.,]+", _norm(text)) if w]
+
+
+def fach_text(row: sqlite3.Row) -> Dict[str, str]:
+    kurz = f"{row['regal_name']}-E{row['ebene']}-F{row['spalte']}"
+    teile = [f"Regal {row['regal_name']}", f"Ebene {row['ebene']}"]
+    if row["regal_faecher"] > 1:
+        teile.append(f"Fach {row['spalte']}")
+    return {"kurz": kurz, "lang": " · ".join(teile)}
+
+
+BESTAND_SQL = """
+    SELECT g.id, g.name, g.anzahl, g.notiz, g.geaendert,
+           k.id AS konzern_id, k.name AS konzern_name, k.farbe AS konzern_farbe,
+           f.id AS fach_id, f.ebene, f.spalte,
+           r.id AS regal_id, r.name AS regal_name, r.beschreibung AS regal_beschreibung,
+           r.faecher AS regal_faecher, r.ebenen AS regal_ebenen
+    FROM geraet g
+    JOIN konzern k ON k.id = g.konzern_id
+    JOIN fach f ON f.id = g.fach_id
+    JOIN regal r ON r.id = f.regal_id
+    WHERE g.anzahl > 0
+"""
+
+
+def _bestand(con: sqlite3.Connection) -> List[sqlite3.Row]:
+    return con.execute(BESTAND_SQL + " ORDER BY k.name, g.name").fetchall()
+
+
+def _treffer(row: sqlite3.Row) -> dict:
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "anzahl": row["anzahl"],
+        "notiz": row["notiz"],
+        "fach": {
+            "id": row["fach_id"],
+            "ebene": row["ebene"],
+            "spalte": row["spalte"],
+            **fach_text(row),
+        },
+        "regal": {
+            "id": row["regal_id"],
+            "name": row["regal_name"],
+            "beschreibung": row["regal_beschreibung"],
+            "ebenen": row["regal_ebenen"],
+            "faecher": row["regal_faecher"],
+        },
+    }
+
+
+# ---------------------------------------------------------------- API
+
+@app.get("/api/status")
+def status() -> dict:
+    with db.verbindung() as con:
+        z = con.execute(
+            "SELECT (SELECT COUNT(*) FROM geraet WHERE anzahl > 0),"
+            "       (SELECT COALESCE(SUM(anzahl),0) FROM geraet),"
+            "       (SELECT COUNT(*) FROM regal),"
+            "       (SELECT COUNT(*) FROM konzern)"
+        ).fetchone()
+    return {"version": VERSION, "stand": STAND, "eintraege": z[0], "stueck": z[1], "regale": z[2], "konzerne": z[3]}
+
+
+@app.post("/api/intern/beenden", include_in_schema=False)
+def intern_beenden(x_intern: str = Header("")) -> dict:
+    """Wird von einem neueren Programmstand aufgerufen, damit er übernehmen kann."""
+    import hmac
+    import os
+    import threading
+    try:
+        geheim = INTERN_DATEI.read_text(encoding="utf-8").strip()
+    except OSError:
+        geheim = ""
+    if not geheim or not hmac.compare_digest(geheim, x_intern):
+        raise HTTPException(403, "Nicht erlaubt.")
+    global NEUSTART
+    NEUSTART = False
+    if SERVER is not None:
+        SERVER.should_exit = True
+    else:
+        threading.Timer(0.5, lambda: os._exit(0)).start()
+    return {"ok": True}
+
+
+@app.get("/api/konzerne")
+def konzerne() -> list:
+    with db.verbindung() as con:
+        rows = con.execute(
+            """SELECT k.id, k.name, k.farbe,
+                      COUNT(g.id) AS eintraege, COALESCE(SUM(g.anzahl), 0) AS stueck
+               FROM konzern k LEFT JOIN geraet g ON g.konzern_id = k.id AND g.anzahl > 0
+               GROUP BY k.id ORDER BY k.name"""
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+@app.get("/api/regale")
+def regale() -> dict:
+    """Raum + alle Regale mit ihren Fächern (inkl. Belegung) – für 3D-Ansicht, Lagerplan und Fachauswahl."""
+    with db.verbindung() as con:
+        raum = {r["schluessel"]: r["wert"] for r in con.execute("SELECT * FROM einstellung")}
+        regale = [dict(r, faecherliste=[]) for r in con.execute("SELECT * FROM regal ORDER BY name")]
+        nach_id = {r["id"]: r for r in regale}
+        elemente = [dict(e) for e in con.execute("SELECT * FROM element ORDER BY id")]
+        for f in con.execute(
+            "SELECT f.id, f.regal_id, f.ebene, f.spalte, COUNT(g.id) AS eintraege, COALESCE(SUM(g.anzahl),0) AS stueck"
+            " FROM fach f LEFT JOIN geraet g ON g.fach_id = f.id GROUP BY f.id ORDER BY f.ebene DESC, f.spalte"
+        ):
+            nach_id[f["regal_id"]]["faecherliste"].append(dict(f))
+    return {
+        "raum": {"breite": float(raum.get("raum_breite", 800)), "tiefe": float(raum.get("raum_tiefe", 600)),
+                 "start_tuer": int(raum["start_tuer"]) if raum.get("start_tuer", "").isdigit() else None},
+        "regale": regale,
+        "elemente": elemente,
+    }
+
+
+@app.get("/api/faecher/{fach_id}")
+def fach_inhalt(fach_id: int) -> list:
+    """Was liegt in einem Fach? (für Lagerplan und Umlagern)"""
+    with db.verbindung() as con:
+        rows = con.execute(BESTAND_SQL + " AND f.id = ? ORDER BY k.name, g.name", (fach_id,)).fetchall()
+    return [dict(_treffer(r), konzern={"id": r["konzern_id"], "name": r["konzern_name"], "farbe": r["konzern_farbe"]})
+            for r in rows]
+
+
+@app.get("/api/geraete/{gid}")
+def geraet(gid: int) -> dict:
+    with db.verbindung() as con:
+        row = con.execute(BESTAND_SQL + " AND g.id = ?", (gid,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Gerät nicht gefunden.")
+    return dict(_treffer(row), konzern={"id": row["konzern_id"], "name": row["konzern_name"],
+                                         "farbe": row["konzern_farbe"]})
+
+
+@app.get("/api/geraetenamen")
+def geraetenamen() -> list:
+    """Alle je verwendeten Gerätenamen – für die Autovervollständigung beim Einlagern."""
+    with db.verbindung() as con:
+        rows = con.execute(
+            "SELECT name FROM geraet GROUP BY name COLLATE NOCASE "
+            "UNION SELECT geraet FROM verlauf WHERE geraet != '' ORDER BY 1 COLLATE NOCASE"
+        ).fetchall()
+    gesehen, namen = set(), []
+    for (n,) in rows:
+        if n.lower() not in gesehen:
+            gesehen.add(n.lower()); namen.append(n)
+    return namen
+
+
+@app.get("/api/vorschlaege")
+def vorschlaege(q: str = Query("", max_length=100)) -> list:
+    """Autovervollständigung: nur Geräte, die gerade im Lager liegen, plus Konzerne."""
+    eingabe = _norm(q).strip()
+    if not eingabe:
+        return []
+    tokens = _woerter(eingabe)
+    with db.verbindung() as con:
+        geraete = con.execute(
+            "SELECT g.name, SUM(g.anzahl) AS stueck, GROUP_CONCAT(DISTINCT k.name) AS konzerne "
+            "FROM geraet g JOIN konzern k ON k.id = g.konzern_id "
+            "WHERE g.anzahl > 0 GROUP BY g.name COLLATE NOCASE"
+        ).fetchall()
+        konz = con.execute(
+            "SELECT k.name, COALESCE(SUM(g.anzahl),0) AS stueck FROM konzern k "
+            "JOIN geraet g ON g.konzern_id = k.id AND g.anzahl > 0 GROUP BY k.id"
+        ).fetchall()
+
+    kandidaten = [(r["name"], "geraet", r["stueck"], r["konzerne"]) for r in geraete]
+    kandidaten += [(r["name"], "konzern", r["stueck"], "") for r in konz]
+
+    ergebnis = []
+    for text, typ, stueck, info in kandidaten:
+        n = _norm(text)
+        woerter = _woerter(text)
+        if n.startswith(eingabe):
+            rang = 0
+        elif all(any(w.startswith(t) for w in woerter) for t in tokens):
+            rang = 1
+        elif all(t in n for t in tokens):
+            rang = 2
+        else:
+            continue
+        ergebnis.append((rang, 0 if typ == "konzern" else 1, n, {
+            "text": text, "typ": typ, "stueck": stueck, "info": info or "",
+        }))
+    ergebnis.sort(key=lambda e: e[:3])
+    return [e[3] for e in ergebnis[:8]]
+
+
+@app.get("/api/suche")
+def suche(q: str = Query("", max_length=100)) -> dict:
+    """Volltextsuche über Gerätename, Konzern, Regal und Fach. Ergebnis nach Konzern gruppiert."""
+    tokens = _woerter(q)
+    with db.verbindung() as con:
+        rows = _bestand(con)
+
+    gruppen: Dict[int, dict] = {}
+    anzahl = 0
+    for row in rows:
+        if tokens:
+            ft = fach_text(row)
+            heu = " ".join([row["name"], row["konzern_name"], "regal " + row["regal_name"],
+                            ft["kurz"], row["notiz"]])
+            heu_n = _norm(heu)
+            if not all(t in heu_n for t in tokens):
+                continue
+        g = gruppen.setdefault(row["konzern_id"], {
+            "konzern": {"id": row["konzern_id"], "name": row["konzern_name"], "farbe": row["konzern_farbe"]},
+            "treffer": [],
+        })
+        g["treffer"].append(_treffer(row))
+        anzahl += 1
+
+    return {"anzahl": anzahl, "gruppen": sorted(gruppen.values(), key=lambda g: _norm(g["konzern"]["name"]))}
+
+
+# ---------------------------------------------------------------- Oberfläche
+
+if (FRONTEND / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=FRONTEND / "assets"), name="assets")
+
+
+@app.get("/{pfad:path}", include_in_schema=False)
+def oberflaeche(pfad: str):
+    datei = FRONTEND / pfad
+    if pfad and datei.is_file() and FRONTEND in datei.resolve().parents:
+        return FileResponse(datei)
+    index = FRONTEND / "index.html"
+    if index.exists():
+        # nie zwischenspeichern – sonst zeigt der Browser nach einem Update noch die alte Oberfläche
+        return FileResponse(index, headers={"Cache-Control": "no-store"})
+    return {"hinweis": "Oberfläche nicht gebaut (frontend/dist fehlt)."}
+
+
+def _laeuft_schon() -> "dict | None":
+    """Antwortet auf dem Anschluss schon ein Programm? Dann dessen Status (oder {} bei Fremdprogramm)."""
+    import json
+    import socket
+    import urllib.request
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.5)
+        if s.connect_ex((HOST, PORT)) != 0:
+            return None
+    try:
+        with urllib.request.urlopen(f"http://{HOST}:{PORT}/api/status", timeout=2) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except Exception:
+        return {}
+
+
+def alten_stand_beenden(timeout: float = 10) -> bool:
+    """Einen laufenden älteren Programmstand beenden. True, wenn der Anschluss danach frei ist."""
+    import socket
+    import time
+    import urllib.request
+
+    try:
+        geheim = INTERN_DATEI.read_text(encoding="utf-8").strip()
+        anfrage = urllib.request.Request(f"http://{HOST}:{PORT}/api/intern/beenden", data=b"", method="POST",
+                                         headers={"X-Intern": geheim})
+        urllib.request.urlopen(anfrage, timeout=3).read()
+    except Exception:
+        return False  # sehr alte Version ohne diese Funktion
+    ende = time.time() + timeout
+    while time.time() < ende:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.settimeout(0.3)
+            if s.connect_ex((HOST, PORT)) != 0:
+                return True
+        time.sleep(0.2)
+    return False
+
+
+def vorbereiten() -> str:
+    """Prüft vor dem Start den Anschluss.
+    'frei' = jetzt starten · 'laeuft' = derselbe Stand läuft schon (nur Browser öffnen).
+    Bei Problemen ValueError mit verständlicher Meldung."""
+    vorhanden = _laeuft_schon()
+    if vorhanden is None:
+        return "frei"
+    if vorhanden.get("stand") == STAND:
+        return "laeuft"
+    if vorhanden.get("version"):
+        # Älterer Programmstand läuft noch → automatisch ablösen (Update)
+        if alten_stand_beenden():
+            return "frei"
+        raise ValueError(
+            f"Es läuft noch eine ältere Version ({vorhanden['version']}) der Lagerverwaltung.\n\n"
+            "Bitte unten rechts neben der Uhr auf das gelbe Lager-Symbol rechtsklicken → „Beenden“ "
+            "(oder ein offenes schwarzes Fenster schließen) und dann erneut starten. "
+            "Notfalls hilft ein Neustart des Rechners.")
+    raise ValueError(f"Ein anderes Programm belegt bereits den Anschluss {PORT}.\n\n"
+                     "Bitte den Rechner neu starten und es erneut versuchen.")
+
+
+def neu_starten() -> None:
+    """Server kurz beenden und mit neuer Einstellung wieder starten (gleicher Prozess)."""
+    global NEUSTART
+    from .netz import neustart_spaeter
+    if SERVER is None:
+        return
+    NEUSTART = True
+    neustart_spaeter(SERVER)
+
+
+def dauerbetrieb() -> None:
+    """Server laufen lassen; bei Neustart-Wunsch mit aktueller Netz-Einstellung neu starten."""
+    import time
+
+    import uvicorn
+
+    from .netz import bind_adresse
+    global SERVER, NEUSTART
+    while True:
+        NEUSTART = False
+        host = bind_adresse()
+        print(f"Server lauscht auf {host}:{PORT}" + (" (auch Tablets im WLAN)" if host == "0.0.0.0" else " (nur dieser Rechner)"))
+        for versuch in range(10):
+            SERVER = uvicorn.Server(uvicorn.Config(app, host=host, port=PORT, log_level="warning"))
+            SERVER.run()
+            if SERVER.started or not NEUSTART:
+                break
+            time.sleep(0.5)  # Anschluss noch belegt – kurz warten und erneut versuchen
+        if not NEUSTART:
+            break
+        time.sleep(0.3)
+
+
+def starten() -> None:
+    import sys
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    url = f"http://{HOST}:{PORT}"
+    browser = "--kein-browser" not in sys.argv
+
+    try:
+        lage = vorbereiten()
+    except ValueError as e:
+        print("\n  ACHTUNG: " + str(e).replace("\n\n", "\n  ") + "\n")
+        sys.exit(1)
+    if lage == "laeuft":
+        print(f"\n  Die Lagerverwaltung läuft bereits (im Hintergrund). Der Browser wird geöffnet: {url}\n")
+        if browser:
+            webbrowser.open(url)
+        sys.exit(0)
+
+    print(f"\n  Lagerverwaltung {VERSION} ({STAND}) läuft auf {url}\n  Zum Beenden dieses Fenster schließen.\n")
+    if browser:
+        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+    dauerbetrieb()
+
+
+if __name__ == "__main__":
+    starten()

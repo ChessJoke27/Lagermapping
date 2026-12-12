@@ -1,0 +1,7 @@
+# Zeilenenden: Windows-Skripte brauchen CRLF, Mac-Skripte LF
+*.bat      text eol=crlf
+*.vbs      text eol=crlf
+*.command  text eol=lf
+*.py       text eol=lf
+*.png      binary
+*.ico      binary
