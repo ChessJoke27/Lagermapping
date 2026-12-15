@@ -41,9 +41,10 @@ Ohne Autostart von Hand starten: `start_mac.command`.
   Desktop und im Startmenü an und trägt sich unter „Apps“ zum Entfernen ein. Die Lagerdaten bleiben bei
   Updates und – wenn man es so wählt – auch beim Entfernen erhalten.
 - **Ohne Setup, einmalig:** `einrichten_windows.bat` doppelklicken. Dabei wird Python eingerichtet und eine
-  Verknüpfung **„Lagerverwaltung“** auf dem Desktop angelegt. Python 3.9 oder neuer muss installiert sein.
-- **Normal starten:** die Verknüpfung „Lagerverwaltung“ auf dem Desktop (oder `Lager starten.vbs`)
-  doppelklicken. Es öffnet sich **kein schwarzes Fenster**. Unten rechts im Infobereich neben der Uhr
+  Verknüpfung **„mITs Lager“** auf dem Desktop angelegt. Python 3.9 oder neuer muss installiert sein.
+- **Normal starten:** **`mITs Lager.exe`** im Programmordner (oder die Verknüpfung „mITs Lager“ auf dem
+  Desktop) doppelklicken. Das Programm läuft komplett offline; Internet braucht nur die allererste
+  Einrichtung und später die Updates. Es öffnet sich **kein schwarzes Fenster**. Unten rechts im Infobereich neben der Uhr
   erscheint ein gelbes Lager-Symbol, ggf. unter dem kleinen Pfeil ^ versteckt.
   - Doppelklick auf das Symbol: Lager im Browser öffnen
   - Rechtsklick: Lager öffnen · Programmordner öffnen · **Mit Windows starten** (an/aus) · **Beenden**

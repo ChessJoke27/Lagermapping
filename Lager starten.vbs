@@ -16,10 +16,8 @@ If Not fso.FileExists(pyw) Then
     If Not fso.FileExists(pyw) Then WScript.Quit 1
 End If
 
-' Nach Programm-Updates fehlende Pakete unsichtbar nachinstallieren (dauert nur einen Moment)
-shell.Run """" & py & """ -m pip install -q -r requirements.txt", 0, True
-' Eigenes Programmfenster (optional - schlaegt es fehl, oeffnet sich die App im Browser)
-shell.Run """" & py & """ -m pip install -q -r requirements-fenster.txt", 0, True
+' Nach Programm-Updates fehlende Pakete nachinstallieren (nur wenn noetig - offline sofort fertig)
+shell.Run """" & py & """ -m backend.pakete", 0, True
 
 ' Server mit Symbol im Infobereich starten (ohne Fenster)
 shell.Run """" & pyw & """ -m backend.tray", 0, False

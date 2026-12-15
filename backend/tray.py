@@ -18,7 +18,9 @@ from pathlib import Path
 from . import db
 
 LOG = db.DATEN_ORDNER / "server.log"
-STARTER = db.BASIS / "Lager starten.vbs"
+STARTER = db.BASIS / "mITs Lager.exe"
+if not STARTER.exists():
+    STARTER = db.BASIS / "Lager starten.vbs"
 SYMBOL = db.BASIS / "lager.ico"
 STARTORDNER = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
 AUTOSTART = STARTORDNER / "Lagerverwaltung.vbs"

@@ -75,7 +75,7 @@ Function PythonSuchen
 FunctionEnd
 
 Function Starten
-  Exec 'wscript.exe "$INSTDIR\Lager starten.vbs"'
+  Exec '"$INSTDIR\mITs Lager.exe"'
 FunctionEnd
 
 ; ------------------------------------------------------------------ Installation
@@ -129,9 +129,10 @@ Section "Lagerverwaltung (Programm)" SecProgramm
   Pop $0  ; Fehler hier sind nicht schlimm – dann öffnet sich die App im Browser
 
   ; Verknüpfungen
-  CreateShortCut "$DESKTOP\Lagerverwaltung.lnk" "wscript.exe" '"$INSTDIR\Lager starten.vbs"' "$INSTDIR\lager.ico" 0 SW_SHOWNORMAL "" "Lagerverwaltung starten"
+  Delete "$DESKTOP\Lagerverwaltung.lnk"
+  CreateShortCut "$DESKTOP\mITs Lager.lnk" "$INSTDIR\mITs Lager.exe" "" "$INSTDIR\mITs Lager.exe" 0 SW_SHOWNORMAL "" "mITs Lager starten"
   CreateDirectory "$SMPROGRAMS\Lagerverwaltung"
-  CreateShortCut "$SMPROGRAMS\Lagerverwaltung\Lagerverwaltung.lnk" "wscript.exe" '"$INSTDIR\Lager starten.vbs"' "$INSTDIR\lager.ico"
+  CreateShortCut "$SMPROGRAMS\Lagerverwaltung\mITs Lager.lnk" "$INSTDIR\mITs Lager.exe"
   CreateShortCut "$SMPROGRAMS\Lagerverwaltung\Programmordner.lnk" "$INSTDIR"
   CreateShortCut "$SMPROGRAMS\Lagerverwaltung\Lagerverwaltung entfernen.lnk" "$INSTDIR\Deinstallieren.exe"
 
@@ -165,7 +166,7 @@ SectionEnd
 !endif
 
 Section "Beim Anmelden an Windows automatisch starten" SecAutostart
-  CreateShortCut "$SMSTARTUP\Lagerverwaltung.lnk" "wscript.exe" '"$INSTDIR\Lager starten.vbs"' "$INSTDIR\lager.ico"
+  CreateShortCut "$SMSTARTUP\Lagerverwaltung.lnk" "$INSTDIR\mITs Lager.exe"
 SectionEnd
 
 Section /o "Beispieldaten (zum Ausprobieren)" SecDemo
@@ -189,6 +190,7 @@ Section "Uninstall"
     nsExec::ExecToLog '"$INSTDIR\.venv\Scripts\python.exe" -c "from backend.main import alten_stand_beenden; alten_stand_beenden()"'
   ${EndIf}
   Delete "$DESKTOP\Lagerverwaltung.lnk"
+  Delete "$DESKTOP\mITs Lager.lnk"
   Delete "$SMSTARTUP\Lagerverwaltung.lnk"
   RMDir /r "$SMPROGRAMS\Lagerverwaltung"
   RMDir /r "$INSTDIR\backend"

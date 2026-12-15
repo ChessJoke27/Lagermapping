@@ -3,6 +3,10 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.4.0
+- Windows: Das Programm startet jetzt über „mITs Lager.exe“ (eigenes Symbol, ohne Kommandozeile). Verknüpfungen auf dem Desktop und im Startmenü zeigen darauf.
+- Schnellerer Start ohne Internet: Python-Pakete werden nur noch nach einem Update geprüft, nicht bei jedem Start.
+
 ## 1.3.0
 - Updates direkt im Programm: Unter Verwaltung → Updates sieht der Chef, ob es eine neue Version gibt, und installiert sie mit einem Klick. Lager, Fotos und Benutzer bleiben dabei unverändert; vorher wird automatisch eine Sicherung angelegt.
 - Konzern-Logos: Unter Verwaltung → Konzerne kann für jeden Konzern ein Logo hinterlegt werden (Bild-Datei oder Bildadresse aus dem Internet). Auf der Startseite, in der Suche und in den Details wird dann das Logo gezeigt.

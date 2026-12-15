@@ -39,7 +39,7 @@ UPDATE_ORDNER = db.DATEN_ORDNER / "update"
 # Was zum Programm gehört (wird ersetzt). Alles andere – vor allem daten/ – bleibt unberührt.
 GANZ_ERSETZEN = ["backend", "frontend/dist"]   # vorher leeren, damit entfernte Dateien verschwinden
 PROGRAMM_ORDNER = GANZ_ERSETZEN + ["frontend/src", "frontend/public", "tests", "installer"]  # nur überschreiben
-PROGRAMM_DATEIEN = re.compile(r"^[^/]+\.(command|bat|vbs|txt|md|ico)$|^frontend/[^/]+\.(json|js|html)$|^\.gitignore$")
+PROGRAMM_DATEIEN = re.compile(r"^[^/]+\.(command|bat|vbs|txt|md|ico|exe)$|^frontend/[^/]+\.(json|js|html)$|^\.gitignore$")
 
 router = APIRouter(prefix="/api/admin/update", dependencies=[Depends(nur_chef)])
 

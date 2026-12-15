@@ -21,7 +21,7 @@ if not exist ".venv\Scripts\python.exe" (
 ".venv\Scripts\python.exe" -m pip install -r requirements-fenster.txt || echo  Hinweis: Programmfenster nicht installiert - die App oeffnet sich dann im Browser.
 
 rem Verknuepfung "Lagerverwaltung" auf dem Desktop anlegen
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\Lagerverwaltung.lnk'); $s.TargetPath='wscript.exe'; $s.Arguments='\"%~dp0Lager starten.vbs\"'; $s.WorkingDirectory='%~dp0'; $s.IconLocation='%~dp0lager.ico'; $s.Description='Lagerverwaltung starten'; $s.Save()"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\mITs Lager.lnk'); $s.TargetPath='%~dp0mITs Lager.exe'; $s.WorkingDirectory='%~dp0'; $s.IconLocation='%~dp0mITs Lager.exe'; $s.Description='mITs Lager starten'; $s.Save()"
 
 echo.
 echo  Fertig! Auf dem Desktop liegt jetzt die Verknuepfung "Lagerverwaltung".
