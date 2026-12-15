@@ -107,6 +107,7 @@ def main() -> None:
 
     from . import main as hauptprogramm
     from .main import HOST, PORT, STAND, VERSION, app
+    hauptprogramm.STARTART = "tray"
 
     from .oeffnen import adresse, lager_oeffnen
     url = adresse(PORT)

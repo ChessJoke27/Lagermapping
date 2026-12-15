@@ -176,6 +176,7 @@ MIGRATIONEN = [
 ]
 
 BILDER_ORDNER = DATEN_ORDNER / "bilder"
+LOGO_ORDNER = DATEN_ORDNER / "logos"
 
 
 def verbinden() -> sqlite3.Connection:

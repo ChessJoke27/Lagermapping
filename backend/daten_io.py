@@ -175,6 +175,9 @@ def paket_exportieren() -> Response:
             if db.BILDER_ORDNER.is_dir():
                 for bild in db.BILDER_ORDNER.glob("*.jpg"):
                     z.write(bild, f"bilder/{bild.name}")
+            if db.LOGO_ORDNER.is_dir():
+                for logo in db.LOGO_ORDNER.glob("k*.png"):
+                    z.write(logo, f"logos/{logo.name}")
             z.writestr("info.txt", f"Lagerverwaltung – Lagerpaket vom {datetime.datetime.now():%d.%m.%Y %H:%M}\n"
                                    "Einspielen: Verwaltung → Excel & Backup → Lagerpaket einspielen.\n")
     name = f"Lager_{datetime.date.today():%Y-%m-%d}{PAKET_ENDUNG}"
@@ -222,6 +225,13 @@ def paket_einspielen_aus(inhalt: bytes) -> dict:
         db.BILDER_ORDNER.mkdir(parents=True, exist_ok=True)
         for n in bilder:
             (db.BILDER_ORDNER / Path(n).name).write_bytes(z.read(n))
+    logos = [n for n in z.namelist() if re.fullmatch(r"logos/k\d+\.png", n)]
+    if logos:
+        if db.LOGO_ORDNER.is_dir():
+            shutil.rmtree(db.LOGO_ORDNER)
+        db.LOGO_ORDNER.mkdir(parents=True, exist_ok=True)
+        for n in logos:
+            (db.LOGO_ORDNER / Path(n).name).write_bytes(z.read(n))
     db.migrieren()
     from . import verwaltung
     verwaltung._sitzungen.clear()  # Benutzer kommen aus dem Paket → alle neu anmelden

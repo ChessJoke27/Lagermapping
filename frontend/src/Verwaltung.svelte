@@ -9,10 +9,13 @@
   import Nachbestellen from './Nachbestellen.svelte';
   import Inventur from './Inventur.svelte';
   import Benutzer from './Benutzer.svelte';
+  import Updates from './Updates.svelte';
+  import KonzernLogo from './KonzernLogo.svelte';
   import Modal from './Modal.svelte';
   import { admin, api, aktion, melden, bestaetigen, geaendert, daten, istChef } from './zustand.svelte.js';
 
-  let reiter = $state(istChef() ? 'lagerplan' : 'artikel');
+  let { start = null } = $props();
+  let reiter = $state(start ?? (istChef() ? 'lagerplan' : 'artikel'));
 
   // ---- Konzerne
   let konzerne = $state([]);
@@ -101,7 +104,7 @@
   const ALLE_REITER = [['lagerplan', 'Lagerplan', true], ['artikel', 'Artikel', false], ['nachbestellen', 'Nachbestellen', false],
     ['inventur', 'Inventur', false], ['verlauf', 'Verlauf', false], ['drucken', 'Drucken & Etiketten', false],
     ['konzerne', 'Konzerne', true], ['daten', 'Excel & Backup', false], ['benutzer', 'Benutzer', true],
-    ['tablet', 'Tablet / iPad', true], ['pin', 'Meine PIN', false]];
+    ['tablet', 'Tablet / iPad', true], ['updates', 'Updates', true], ['pin', 'Meine PIN', false]];
   let REITER = $derived(ALLE_REITER.filter(([, , chef]) => !chef || istChef()));
   const AKTION_FARBE = { Entnahme: '#15803d', 'Entnahme (Rückgabe möglich)': '#15803d', Eingelagert: '#1d4ed8', Umgelagert: '#ca8a04',
     Gelöscht: '#dc2626', Zurückgebracht: '#0891b2', Verbaut: '#7c3aed', Inventur: '#a16207' };
@@ -123,13 +126,16 @@
   <Inventur />
 {:else if reiter === 'benutzer'}
   <Benutzer />
+{:else if reiter === 'updates'}
+  <Updates />
 {:else if reiter === 'konzerne'}
   <div class="karte">
     <table>
-      <thead><tr><th>Farbe</th><th>Name</th><th>Bestand</th><th></th></tr></thead>
+      <thead><tr><th>Logo</th><th>Farbe</th><th>Name</th><th>Bestand</th><th></th></tr></thead>
       <tbody>
         {#each konzerne as k (k.id)}
           <tr>
+            <td><KonzernLogo konzern={k} geaendert={() => { geaendert(); konzerneLaden(); }} /></td>
             <td><input type="color" bind:value={k._farbe} aria-label="Farbe" /></td>
             <td><input class="txt" bind:value={k._name} maxlength="60" /></td>
             <td class="grau">{k.stueck} Geräte · {k.eintraege} Plätze</td>

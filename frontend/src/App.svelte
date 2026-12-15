@@ -20,6 +20,14 @@
   let fehler = $state('');
 
   let ansicht = $state('suche');     // suche | verwaltung
+  let verwaltungStart = $state(null);
+  let updateNeu = $state(null);       // neue Version, falls verfügbar (nur für Chefs sichtbar)
+
+  $effect(() => {
+    if (admin.token && admin.rolle === 'chef') {
+      api('/api/admin/update').then((u) => (updateNeu = u.verfuegbar ? u.neu : null)).catch(() => {});
+    } else updateNeu = null;
+  });
   let detailId = $state(null);
   let pinOffen = $state(false);
   let einlagernOffen = $state(false);
@@ -184,7 +192,7 @@
     {#if admin.token}
       <button class="knopf kopfknopf primaer" onclick={() => (einlagernOffen = true)}>+ Gerät einlagern</button>
       {#if ansicht === 'suche'}
-        <button class="knopf kopfknopf" onclick={() => (ansicht = 'verwaltung')}>Lagerplan & Verwaltung</button>
+        <button class="knopf kopfknopf" onclick={() => { verwaltungStart = null; ansicht = 'verwaltung'; }}>Lagerplan & Verwaltung</button>
       {:else}
         <button class="knopf kopfknopf" onclick={() => (ansicht = 'suche')}>Zur Suche</button>
       {/if}
@@ -206,13 +214,18 @@
 {#if neueVersion}
   <div class="update" role="status">
     <span>Das Programm wurde aktualisiert.</span>
-    <button class="knopf gelb" onclick={() => location.reload()}>Jetzt neu laden</button>
+    <button class="knopf haupt klein" onclick={() => location.reload()}>Jetzt neu laden</button>
+  </div>
+{:else if updateNeu && !(ansicht === 'verwaltung' && verwaltungStart === 'updates')}
+  <div class="update" role="status">
+    <span>Version {updateNeu} ist verfügbar.</span>
+    <button class="knopf haupt klein" onclick={() => { verwaltungStart = 'updates'; ansicht = 'verwaltung'; }}>Ansehen & aktualisieren</button>
   </div>
 {/if}
 
 <main class:breit={ansicht === 'verwaltung'}>
   {#if ansicht === 'verwaltung' && admin.token}
-    <Verwaltung />
+    {#key verwaltungStart}<Verwaltung start={verwaltungStart} />{/key}
   {:else}
     <Suchzeile wert={suchbegriff} onsuche={suchen} />
 
@@ -236,7 +249,7 @@
 
       {#each ergebnis.gruppen as gruppe (gruppe.konzern.id)}
         <section class="gruppe" style="--farbe: {gruppe.konzern.farbe}">
-          <h2><span class="punkt"></span>{gruppe.konzern.name}</h2>
+          <h2>{#if gruppe.konzern.logo}<span class="glogo"><img src={gruppe.konzern.logo} alt="" /></span>{:else}<span class="punkt"></span>{/if}{gruppe.konzern.name}</h2>
           <div class="liste">
             {#each gruppe.treffer as t (t.id)}
               <Treffer treffer={t} farbe={gruppe.konzern.farbe} onclick={() => (detailId = t.id)} />
@@ -266,7 +279,12 @@
       <div class="konzerne">
         {#each konzerne.filter((k) => k.stueck > 0) as k (k.id)}
           <button class="konzern" style="--farbe: {k.farbe}" onclick={() => suchen(k.name)}>
-            <span class="name">{k.name}</span>
+            {#if k.logo}
+              <span class="logo"><img src={k.logo} alt="" /></span>
+              <span class="name mitlogo">{k.name}</span>
+            {:else}
+              <span class="name">{k.name}</span>
+            {/if}
             <span class="info">{k.stueck} Geräte · {k.eintraege} Lagerplätze</span>
           </button>
         {/each}
@@ -371,6 +389,14 @@
   .konzern::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 2px 2px 0; background: var(--farbe); }
   .konzern:hover { border-color: var(--linie-stark); box-shadow: var(--schatten); }
   .konzern .name { font-size: 17px; font-weight: 600; }
+  .konzern .logo {
+    align-self: stretch; width: 100%; box-sizing: border-box; height: 72px; margin-bottom: 6px; padding: 10px 14px; border-radius: var(--r); background: #fff;
+    display: flex; align-items: center; justify-content: center; border: 1px solid var(--linie);
+  }
+  .konzern .logo img { width: 100%; height: 100%; object-fit: contain; }
+  .konzern .name.mitlogo { font-size: 14px; }
+  .glogo { height: 28px; width: 64px; padding: 3px 6px; border-radius: 4px; background: #fff; border: 1px solid var(--linie); display: inline-grid; place-items: center; }
+  .glogo img { max-width: 100%; max-height: 100%; object-fit: contain; }
   .konzern .info { color: var(--grau); font-size: 13px; }
 
   .ergebniskopf { display: flex; align-items: center; justify-content: space-between; margin: 24px 0 8px; gap: 16px; }

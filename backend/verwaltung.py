@@ -495,6 +495,7 @@ def konzern_loeschen(kid: int) -> dict:
         if n:
             raise HTTPException(409, f"{name} hat noch {n} Lagerplätze mit Geräten. Erst diese löschen oder umbuchen.")
         con.execute("DELETE FROM konzern WHERE id=?", (kid,))
+        (db.LOGO_ORDNER / f"k{kid}.png").unlink(missing_ok=True)
         protokoll(con, "Konzern gelöscht", konzern=name)
     return {"ok": True}
 

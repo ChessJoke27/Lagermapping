@@ -18,19 +18,21 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import db
+from .artikel import logo_url
 from .daten_io import auto_backup_starten, einrichtung as einrichtung_router, router as daten_router
 from .drucken import router as druck_router
 from .netz import router as netz_router
 from .verwaltung import router as verwaltung_router
 from . import artikel as artikel_modul
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 HOST = "127.0.0.1"
 PORT = 8765
 FRONTEND = db.BASIS / "frontend" / "dist"
 INTERN_DATEI = db.DATEN_ORDNER / ".intern"
 SERVER = None  # laufender uvicorn-Server (wird vom Starter gesetzt)
 NEUSTART = False  # True = nach dem Beenden gleich wieder starten (z. B. WLAN-Einstellung geändert)
+STARTART = "sonst"  # "tray" (Windows-Infobereich), "launchd" (Mac-Autostart) oder "sonst"
 
 
 def _programmstand() -> str:
@@ -54,6 +56,8 @@ async def _lebenszyklus(app):
     # Geheimes Wort, mit dem ein neu gestarteter Programmstand diesen hier beenden darf (Update)
     INTERN_DATEI.write_text(secrets.token_hex(16), encoding="utf-8")
     auto_backup_starten()
+    from .aktualisieren import taeglich_pruefen_starten
+    taeglich_pruefen_starten()
     yield
 
 
@@ -64,6 +68,8 @@ app.include_router(einrichtung_router)
 app.include_router(druck_router)
 app.include_router(netz_router)
 artikel_modul.router_einbinden(app)
+from .aktualisieren import router as update_router  # noqa: E402
+app.include_router(update_router)
 
 
 @app.middleware("http")
@@ -233,7 +239,7 @@ def konzerne() -> list:
                FROM konzern k LEFT JOIN geraet g ON g.konzern_id = k.id AND g.anzahl > 0
                GROUP BY k.id ORDER BY k.name"""
         ).fetchall()
-    return [dict(r) for r in rows]
+    return [dict(r, logo=logo_url(r["id"])) for r in rows]
 
 
 @app.get("/api/regale")
@@ -263,7 +269,7 @@ def fach_inhalt(fach_id: int) -> list:
     """Was liegt in einem Fach? (für Lagerplan und Umlagern)"""
     with db.verbindung() as con:
         rows = con.execute(BESTAND_SQL + " AND f.id = ? ORDER BY k.name, g.name", (fach_id,)).fetchall()
-    return [dict(_treffer(r), konzern={"id": r["konzern_id"], "name": r["konzern_name"], "farbe": r["konzern_farbe"]})
+    return [dict(_treffer(r), konzern={"id": r["konzern_id"], "name": r["konzern_name"], "farbe": r["konzern_farbe"], "logo": logo_url(r["konzern_id"])})
             for r in rows]
 
 
@@ -274,7 +280,7 @@ def geraet(gid: int) -> dict:
     if not row:
         raise HTTPException(404, "Gerät nicht gefunden.")
     return dict(_treffer(row), konzern={"id": row["konzern_id"], "name": row["konzern_name"],
-                                         "farbe": row["konzern_farbe"]})
+                                         "farbe": row["konzern_farbe"], "logo": logo_url(row["konzern_id"])})
 
 
 @app.get("/api/geraetenamen")
@@ -355,7 +361,7 @@ def suche(q: str = Query("", max_length=100)) -> dict:
             if not all(t in heu_n for t in tokens):
                 continue
         g = gruppen.setdefault(row["konzern_id"], {
-            "konzern": {"id": row["konzern_id"], "name": row["konzern_name"], "farbe": row["konzern_farbe"]},
+            "konzern": {"id": row["konzern_id"], "name": row["konzern_name"], "farbe": row["konzern_farbe"], "logo": logo_url(row["konzern_id"])},
             "treffer": [],
         })
         g["treffer"].append(_treffer(row))

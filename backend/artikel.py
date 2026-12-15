@@ -154,6 +154,79 @@ def platz(konzern_id: int, name: str = "", bereich: str = "") -> list:
     return sorted(vorschlaege.values(), key=lambda v: (v["rang"], v["eintraege"]))[:6]
 
 
+# ================================================================ Konzern-Logos (liegen in daten/logos – gehören zum Lager, nicht zum Programm)
+
+def logo_url(kid: int) -> Optional[str]:
+    pfad = db.LOGO_ORDNER / f"k{kid}.png"
+    return f"/api/logos/k{kid}.png?v={int(pfad.stat().st_mtime)}" if pfad.is_file() else None
+
+
+@offen.get("/api/logos/{datei}")
+def logo(datei: str) -> FileResponse:
+    if not re.fullmatch(r"k\d+\.png", datei) or not (db.LOGO_ORDNER / datei).is_file():
+        raise HTTPException(404, "Logo nicht gefunden.")
+    return FileResponse(db.LOGO_ORDNER / datei, headers={"Cache-Control": "max-age=31536000, immutable"})
+
+
+class LogoDaten(BaseModel):
+    daten: str  # data:image/png;base64,…  (im Browser auf PNG gebracht)
+
+
+@chef.post("/konzerne/{kid}/logo")
+def logo_speichern(kid: int, d: LogoDaten) -> dict:
+    m = re.fullmatch(r"data:image/png;base64,([A-Za-z0-9+/=]+)", d.daten.strip())
+    roh = base64.b64decode(m.group(1)) if m else b""
+    if not roh.startswith(b"\x89PNG") or len(roh) > BILD_GROESSE_MAX:
+        raise HTTPException(400, "Bitte ein Bild schicken (wird im Browser als PNG gespeichert).")
+    with db.verbindung() as con:
+        name = konzern_name(con, kid)
+        db.LOGO_ORDNER.mkdir(parents=True, exist_ok=True)
+        (db.LOGO_ORDNER / f"k{kid}.png").write_bytes(roh)
+        protokoll(con, "Logo gesetzt", konzern=name)
+    return {"ok": True, "logo": logo_url(kid)}
+
+
+@chef.delete("/konzerne/{kid}/logo")
+def logo_loeschen(kid: int) -> dict:
+    with db.verbindung() as con:
+        name = konzern_name(con, kid)
+        (db.LOGO_ORDNER / f"k{kid}.png").unlink(missing_ok=True)
+        protokoll(con, "Logo entfernt", konzern=name)
+    return {"ok": True}
+
+
+@chef.get("/logo-holen")
+def logo_holen(url: str = Query(..., max_length=1000)):
+    """Bild von einer Internetadresse holen (für „Logo von Internetadresse“). Nur öffentliche Adressen."""
+    import ipaddress
+    import socket
+    import urllib.parse
+    import urllib.request
+
+    from fastapi.responses import Response
+    teile = urllib.parse.urlparse(url.strip())
+    if teile.scheme not in ("http", "https") or not teile.hostname:
+        raise HTTPException(400, "Bitte eine Internetadresse angeben, die mit https:// beginnt.")
+    try:
+        for info in socket.getaddrinfo(teile.hostname, None):
+            ip = ipaddress.ip_address(info[4][0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+                raise HTTPException(400, "Adressen im eigenen Netz sind nicht erlaubt.")
+        anfrage = urllib.request.Request(url.strip(), headers={"User-Agent": "Mozilla/5.0 (mITs Lager)"})
+        with urllib.request.urlopen(anfrage, timeout=10) as r:
+            typ = r.headers.get_content_type()
+            roh = r.read(BILD_GROESSE_MAX + 1)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(400, f"Das Bild konnte nicht geladen werden ({e.__class__.__name__}).")
+    if len(roh) > BILD_GROESSE_MAX:
+        raise HTTPException(400, "Das Bild ist zu groß (max. 3 MB).")
+    if not typ.startswith("image/"):
+        raise HTTPException(400, "Unter dieser Adresse liegt kein Bild. Tipp: Rechtsklick aufs Logo → „Bildadresse kopieren“.")
+    return Response(roh, media_type=typ, headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+
+
 # ================================================================ Unterwegs (ohne PIN – wie die Entnahme)
 
 @offen.get("/api/unterwegs")

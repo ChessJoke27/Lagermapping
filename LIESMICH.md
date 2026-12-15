@@ -111,7 +111,9 @@ Ohne Autostart von Hand starten: `start_mac.command`.
 - **Inventur**: Regal für Regal zählen, Abweichungen übernehmen (steht im Verlauf).
 - Beim Einlagern schlägt das Programm passende Fächer vor („liegt hier schon“, „hier liegt Scanner
   vom selben Konzern“, „leeres Fach“).
-- **Konzerne**: Namen und Farben verwalten.
+- **Konzerne**: Namen, Farben und Logos verwalten. Fürs Logo auf das Logo-Feld klicken: Bild-Datei wählen,
+  Bild hineinziehen oder im Internet beim Logo Rechtsklick → „Bildadresse kopieren“ und einfügen.
+  Logos gehören zu den Lagerdaten (Ordner `daten/logos`) und wandern im Lagerpaket mit.
 - **Verlauf**: wer wann was entnommen, eingelagert, umgelagert oder gelöscht hat.
 - **Drucken & Etiketten**: Bestandsliste je Konzern (mit Kästchen zum Abhaken), **Einräumliste je Regal**,
   große Regalschilder (A4 quer) und Fachetiketten für gängige A4-Etikettenbögen – auf Wunsch mit QR-Code.
@@ -122,9 +124,25 @@ Ohne Autostart von Hand starten: `start_mac.command`.
   einlagern (mit Vorschau und Prüfung), Sicherungen ansehen, herunterladen und wiederherstellen.
 
 ## Updates
-Werden die Programmdateien ersetzt (z. B. neue Version aus GitHub), startet sich die Lagerverwaltung unter
-Windows nach etwa einer halben Minute von selbst neu. Im Browser erscheint dann oben „Das Programm wurde
-aktualisiert – Jetzt neu laden“.
+Das Programm schaut einmal am Tag auf GitHub nach, ob es eine neue Version gibt. Ist eine da, sieht der
+**Chef** oben einen Hinweis; unter **Verwaltung → Updates** stehen die Neuerungen und der Knopf
+**„Aktualisieren“**. Installiert wird nie ohne diesen Klick.
+Beim Aktualisieren wird zuerst eine Sicherung der Lagerdaten angelegt (`vor-update`) und die bisherige
+Programmversion in `daten/update/` aufgehoben. Ersetzt werden nur Programmdateien – Lager, Fotos, Logos,
+Benutzer und Einstellungen bleiben unverändert. Danach startet das Programm neu und lädt die Seite.
+Verbindungen gehen dabei nur **vom** Programm **zu** GitHub (api.github.com, codeload.github.com,
+raw.githubusercontent.com); von außen ist weiterhin kein Zugriff möglich. Ohne Internet läuft alles normal weiter.
+
+### Neue Version veröffentlichen (Entwickler)
+1. In `backend/main.py` die `VERSION` erhöhen, z. B. auf `1.4.0`.
+2. Oben in `AENDERUNGEN.md` einen Abschnitt `## 1.4.0` mit den Neuerungen ergänzen (in einfachen Worten –
+   das liest der Nutzer vor dem Aktualisieren).
+3. Bei Änderungen an der Oberfläche `npm run build` im Ordner `frontend`.
+4. Committen und hochladen, dann die Version markieren:
+   `git tag v1.4.0 && git push origin main v1.4.0`
+Das Programm sucht nach Tags der Form `vX.Y.Z` und bietet die höchste an. Das Repository muss dafür
+**öffentlich** sein (es enthält keine Lagerdaten).
+In einer Entwickler-Kopie mit `.git`-Ordner wird nicht automatisch installiert – dort `git pull` benutzen.
 
 ## Begriffe
 - **Fach** = ein Boden des Regals, von unten gezählt (Fach 1 = unten).
