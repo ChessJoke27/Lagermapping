@@ -101,13 +101,14 @@
 <style>
   .logo { position: relative; }
   .vorschau {
-    width: 96px; height: 44px; padding: 4px 8px; border-radius: var(--r); cursor: pointer;
-    background: #fff; border: 1px solid var(--linie); display: grid; place-items: center;
-    color: #8a8a8a; font-size: 12px;
+    width: 64px; height: 40px; padding: 4px; border-radius: var(--r); cursor: pointer; overflow: hidden;
+    background: transparent; border: 1px solid transparent; display: flex; align-items: center; justify-content: center;
+    color: var(--grau); font-size: 12px;
   }
-  .vorschau.leer { border-style: dashed; background: transparent; color: var(--grau); }
+  .vorschau:hover { border-color: var(--linie); }
+  .vorschau.leer { border: 1px dashed var(--linie); }
   .vorschau.ziehen { outline: 2px solid var(--akzent); }
-  .vorschau img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .vorschau img { width: 100%; height: 100%; object-fit: contain; }
   .feld {
     position: absolute; z-index: 20; top: 50px; left: 0; width: 380px; padding: 12px;
     background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); box-shadow: var(--schatten, 0 8px 24px rgba(0,0,0,.15));

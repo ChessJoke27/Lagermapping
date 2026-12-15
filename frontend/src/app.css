@@ -142,3 +142,8 @@ table { border-collapse: collapse; }
 th { font-weight: 600; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Konzern-Logos: im Dunkelmodus eine feine helle Kontur, damit dunkle Logos (z. B. dunkelblaue Schrift) lesbar bleiben */
+[data-thema="dunkel"] .klogo, [data-thema="dunkel"] .glogo, [data-thema="dunkel"] .dlogo, [data-thema="dunkel"] .vorschau img {
+  filter: drop-shadow(0 0 .6px rgb(255 255 255 / .9)) drop-shadow(0 0 .6px rgb(255 255 255 / .6));
+}

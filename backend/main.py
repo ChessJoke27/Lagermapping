@@ -25,7 +25,7 @@ from .netz import router as netz_router
 from .verwaltung import router as verwaltung_router
 from . import artikel as artikel_modul
 
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 HOST = "127.0.0.1"
 PORT = 8765
 FRONTEND = db.BASIS / "frontend" / "dist"
@@ -58,6 +58,7 @@ async def _lebenszyklus(app):
     auto_backup_starten()
     from .aktualisieren import taeglich_pruefen_starten
     taeglich_pruefen_starten()
+    artikel_modul.logos_zuschneiden()
     yield
 
 

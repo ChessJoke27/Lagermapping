@@ -118,7 +118,7 @@
   {:else if g && lager}
     <div class="raster">
       <div class="links">
-        <div class="konzern" style="--farbe:{g.konzern.farbe}">{#if g.konzern.logo}<span class="dlogo"><img src={g.konzern.logo} alt="" /></span>{:else}<i></i>{/if}{g.konzern.name}</div>
+        <div class="konzern" style="--farbe:{g.konzern.farbe}">{#if g.konzern.logo}<img class="dlogo" src={g.konzern.logo} alt="" />{:else}<i></i>{/if}{g.konzern.name}</div>
 
         <div class="wo">
           <span class="label">Hier liegt es</span>
@@ -252,8 +252,7 @@
   .raster { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 22px; align-items: start; }
   @media (max-width: 900px) { .raster { grid-template-columns: 1fr; } }
   .konzern { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; margin-bottom: 12px; }
-  .dlogo { height: 32px; width: 76px; padding: 3px 6px; border-radius: 4px; background: #fff; border: 1px solid var(--linie); display: inline-grid; place-items: center; }
-  .dlogo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .dlogo { width: 44px; height: 26px; object-fit: contain; object-position: left center; }
   .konzern i { width: 14px; height: 14px; border-radius: 50%; background: var(--farbe); }
   .wo { background: var(--hell); border-radius: var(--r); padding: 16px 18px; border-left: 3px solid #dc2626; }
   .label { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--grau); font-weight: 600; margin-bottom: 8px; }

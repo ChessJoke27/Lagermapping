@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.4.1
+- Konzern-Logos überarbeitet: ohne weißen Kasten, einheitliche Größe, überlappen sich nicht mehr. Leere Ränder werden automatisch abgeschnitten; im Dunkelmodus bekommen Logos eine feine Kontur.
+
 ## 1.4.0
 - Windows: Das Programm startet jetzt über „mITs Lager.exe“ (eigenes Symbol, ohne Kommandozeile). Verknüpfungen auf dem Desktop und im Startmenü zeigen darauf.
 - Schnellerer Start ohne Internet: Python-Pakete werden nur noch nach einem Update geprüft, nicht bei jedem Start.

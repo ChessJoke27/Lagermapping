@@ -156,6 +156,27 @@ def platz(konzern_id: int, name: str = "", bereich: str = "") -> list:
 
 # ================================================================ Konzern-Logos (liegen in daten/logos – gehören zum Lager, nicht zum Programm)
 
+def logo_zuschneiden(pfad) -> None:
+    """Leere oder einfarbige Ränder entfernen, damit alle Logos gleich groß wirken."""
+    try:
+        from PIL import Image, ImageChops
+        bild = Image.open(pfad).convert("RGBA")
+        rahmen = bild.getchannel("A").point(lambda a: 255 if a > 16 else 0).getbbox()
+        if rahmen == (0, 0, *bild.size):  # kein transparenter Rand → einfarbigen Rand (z. B. weiß) suchen
+            ecke = Image.new("RGBA", bild.size, bild.getpixel((0, 0)))
+            rahmen = ImageChops.difference(bild, ecke).convert("L").point(lambda v: 255 if v > 24 else 0).getbbox()
+        if rahmen and rahmen != (0, 0, *bild.size):
+            bild.crop(rahmen).save(pfad)
+    except Exception as e:  # Pillow fehlt o. Ä. – dann bleibt das Logo, wie es ist
+        print("Logo nicht zugeschnitten:", e)
+
+
+def logos_zuschneiden() -> None:
+    if db.LOGO_ORDNER.is_dir():
+        for pfad in db.LOGO_ORDNER.glob("k*.png"):
+            logo_zuschneiden(pfad)
+
+
 def logo_url(kid: int) -> Optional[str]:
     pfad = db.LOGO_ORDNER / f"k{kid}.png"
     return f"/api/logos/k{kid}.png?v={int(pfad.stat().st_mtime)}" if pfad.is_file() else None
@@ -182,6 +203,7 @@ def logo_speichern(kid: int, d: LogoDaten) -> dict:
         name = konzern_name(con, kid)
         db.LOGO_ORDNER.mkdir(parents=True, exist_ok=True)
         (db.LOGO_ORDNER / f"k{kid}.png").write_bytes(roh)
+        logo_zuschneiden(db.LOGO_ORDNER / f"k{kid}.png")
         protokoll(con, "Logo gesetzt", konzern=name)
     return {"ok": True, "logo": logo_url(kid)}
 
