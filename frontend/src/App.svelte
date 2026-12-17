@@ -56,8 +56,8 @@
     return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
   }
 
-  // Darstellung der Startseite: Leiste (Standard), Raster oder Tabelle – wird auf diesem Gerät gemerkt
-  let startDesign = $state((() => { try { return localStorage.getItem('lager.startansicht') || 'leiste'; } catch { return 'leiste'; } })());
+  // Darstellung der Startseite: Raster (Standard) oder Tabelle – wird auf diesem Gerät gemerkt
+  let startDesign = $state((() => { try { return localStorage.getItem('lager.startansicht') === 'tabelle' ? 'tabelle' : 'raster'; } catch { return 'raster'; } })());
   function designSetzen(d) { startDesign = d; try { localStorage.setItem('lager.startansicht', d); } catch {} }
   const kuerzel = (n) => n.split(/[\s|]+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   // Erst die mit Bestand, dann die leeren – jeweils alphabetisch
@@ -69,7 +69,7 @@
   let reihen = $derived.by(() => {
     const n = konzerne.length;
     if (!n) return [];
-    const max = startDesign === 'leiste' ? Math.min(n, 10) : n <= 4 ? n : n <= 12 ? 4 : n <= 20 ? 5 : 6;
+    const max = n <= 4 ? n : n <= 12 ? 4 : n <= 20 ? 5 : 6;
     const r = Math.ceil(n / max), basis = Math.floor(n / r), mehr = n % r;
     const aus = []; let i = 0;
     for (let z = 0; z < r; z++) { const m = basis + (z < mehr ? 1 : 0); aus.push(sortiert.slice(i, i + m)); i += m; }
@@ -281,7 +281,7 @@
   </div>
 {/if}
 
-<main class:breit={ansicht === 'verwaltung'} class:startseite={ansicht === 'suche' && !ergebnis && !status?.neu && startDesign !== 'leiste'}>
+<main class:breit={ansicht === 'verwaltung'} class:startseite={ansicht === 'suche' && !ergebnis && !status?.neu}>
   {#if ansicht === 'verwaltung' && admin.token}
     {#key verwaltungStart}<Verwaltung start={verwaltungStart} />{/key}
   {:else}
@@ -395,25 +395,12 @@
       <div class="startkopf">
         <h2 class="abschnitt">Konzerne</h2>
         <div class="umschalter" role="group" aria-label="Darstellung der Konzerne">
-          {#each [['leiste', 'Leiste'], ['raster', 'Raster'], ['tabelle', 'Tabelle']] as [wert, text] (wert)}
+          {#each [['raster', 'Raster'], ['tabelle', 'Tabelle']] as [wert, text] (wert)}
             <button class:an={startDesign === wert} onclick={() => designSetzen(wert)}>{text}</button>
           {/each}
         </div>
       </div>
 
-      {#if startDesign === 'leiste'}
-        <!-- Entwurf C: Logo-Leiste über die volle Breite, darunter Bewegungen und Infos -->
-        <section class="kasten leiste">
-          {#each reihen as reihe, ri (ri)}
-            <div class="kreihe">{#each reihe as k (k.id)}{@render kachel(k)}{/each}</div>
-          {/each}
-          {#if konzerne.length === 0}<p class="grau kleer">Noch keine Konzerne angelegt.</p>{/if}
-        </section>
-        <div class="unten">
-          <div>{@render bewegtListe()}{@render hilfe()}</div>
-          <aside>{@render hinweisListe()}{@render zuletztListe()}<Unterwegs /></aside>
-        </div>
-      {:else}
         <!-- Raster (füllt den Bildschirm) oder Tabelle mit Anteil am Lager – rechts eine Spalte mit Infos -->
         <div class="start">
           {#if startDesign === 'raster'}
@@ -440,7 +427,6 @@
           {/if}
           <aside class="seite">{@render hinweisListe()}{@render bewegtListe()}{@render zuletztListe()}<Unterwegs />{@render hilfe()}</aside>
         </div>
-      {/if}
     {/if}
 
     {#if laedt}<p class="grau">Suche …</p>{/if}
@@ -556,16 +542,6 @@
   .umschalter button { font: inherit; font-size: 12.5px; padding: 4px 12px; background: none; border: 0; color: var(--grau); cursor: pointer; }
   .umschalter button + button { border-left: 1px solid var(--linie); }
   .umschalter button.an { background: var(--dunkel); color: var(--auf-dunkel); }
-  .kasten.leiste { margin-top: 12px; }
-  .kasten.leiste .kreihe { min-height: 0; flex: none; }
-  .kasten.leiste .kachel { padding: 22px 8px 16px; }
-  .kasten.leiste .kbild { width: 90px; height: 60px; min-height: 0; margin-bottom: 4px; }
-  .kasten.leiste .kname { font-size: 15.5px; }
-  .kasten.leiste .kinfo { font-size: 12px; }
-  .kasten.leiste .kmono { font-size: 20px; }
-  .unten { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 32px; align-items: start; }
-  .unten aside :global(.unterwegs) { margin-top: 28px; }
-  @media (max-width: 1000px) { .unten { grid-template-columns: 1fr; } }
   .ktabelle { align-self: start; }
   .tzeile { display: grid; grid-template-columns: 88px minmax(0, 1.2fr) 90px 80px minmax(0, 1.6fr); gap: 18px; align-items: center;
     width: 100%; padding: 12px 20px; font: inherit; font-size: 15px; color: var(--text); text-align: left;

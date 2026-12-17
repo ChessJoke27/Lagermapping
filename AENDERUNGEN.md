@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.9.1
+- Startseite: nur noch „Raster“ (Standard) und „Tabelle“ zum Umschalten; die Leisten-Ansicht ist wieder entfernt.
+
 ## 1.9.0
 - Startseite in drei Darstellungen, oben rechts bei „Konzerne“ umschaltbar (wird auf dem Gerät gemerkt):
   „Leiste“ (Standard: große Logos nebeneinander, darunter Bewegungen und Hinweise), „Raster“ (füllt den Bildschirm) und „Tabelle“ (mit Anteil am Lager).
