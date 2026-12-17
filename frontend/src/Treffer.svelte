@@ -44,31 +44,30 @@
 <style>
   .treffer {
     width: 100%; text-align: left; cursor: pointer; font: inherit; color: inherit;
-    transition: border-color .1s, box-shadow .1s;
-    display: grid; grid-template-columns: 1fr auto minmax(280px, auto) 16px; gap: 20px; align-items: center; position: relative;
-    background: var(--flaeche); border: 1px solid var(--linie);
-    border-radius: var(--r); padding: 13px 18px 13px 20px;
+    transition: background .1s;
+    display: grid; grid-template-columns: 1fr auto minmax(280px, auto) 16px; gap: 24px; align-items: center; position: relative;
+    background: var(--flaeche); border: 0; border-bottom: 1px solid var(--linie); border-radius: 0; padding: 14px 20px;
   }
-  .treffer::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 2px 2px 0; background: var(--farbe); }
-  .treffer:hover { border-color: var(--linie-stark); box-shadow: var(--schatten); }
+  .treffer:last-child { border-bottom: 0; }
+  .treffer:hover { background: color-mix(in srgb, var(--text) 3%, var(--flaeche)); }
   .pfeil { font-size: 22px; color: var(--linie-stark); line-height: 1; }
   .treffer:hover .pfeil { color: var(--grau); }
-  h3 { margin: 0; font-size: 15.5px; font-weight: 600; }
+  h3 { margin: 0; font-size: 16px; font-weight: 500; }
   .geraet { display: flex; gap: 14px; align-items: center; min-width: 0; }
   .beschreibung { margin: 2px 0 0; color: var(--grau); font-size: 13.5px; }
   .notiz { margin: 3px 0 0; color: var(--grau); font-size: 13px; }
   .anzahl { display: flex; flex-direction: column; align-items: center; min-width: 56px; }
-  .anzahl b { font-size: 21px; line-height: 1.1; font-weight: 600; }
+  .anzahl b { font-size: 21px; line-height: 1.1; font-weight: 500; }
   .anzahl span { font-size: 11px; color: var(--grau); text-transform: uppercase; letter-spacing: .05em; }
-  .ort { background: var(--hell); border: 1px solid var(--linie); border-radius: var(--r); padding: 8px 12px; }
+  .ort { padding: 0; }
   .platz { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   .regal {
-    font-size: 15px; font-weight: 650; background: var(--dunkel); color: var(--auf-dunkel);
-    border-radius: var(--r-klein); padding: 1px 8px;
+    font-family: var(--mono); font-size: 14.5px; font-weight: 500; color: var(--text);
+    border: 1px solid var(--linie-stark); border-radius: var(--r-klein); padding: 1px 7px;
   }
   .teil { font-size: 13.5px; color: var(--grau); }
   .teil b { font-size: 16px; color: var(--text); font-weight: 600; }
   .wo { margin: 4px 0 0; color: var(--grau); font-size: 12.5px; }
   @media (max-width: 800px) { .treffer { grid-template-columns: 1fr auto; } .ort { grid-column: 1 / -1; } .pfeil { display: none; } }
-  .treffer :global(mark) { background: color-mix(in srgb, var(--akzent, #b08d57) 28%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
+  .treffer :global(mark) { background: none; box-shadow: inset 0 -2px 0 var(--akzent); font-weight: 600; color: inherit; border-radius: 2px; padding: 0 1px; }
 </style>

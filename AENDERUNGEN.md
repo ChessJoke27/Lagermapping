@@ -3,6 +3,11 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.7.0
+- Neues, ruhigeres Design: eigene Schrift (IBM Plex, läuft offline), Schriftzug „mITs Lager“, feine Linien statt Schatten und bunter Streifen.
+- Startseite: große Konzern-Kacheln mit großen Logos; die Fläche wird besser genutzt.
+- Suchergebnisse als übersichtliche Liste; Regal-Kürzel in Schreibmaschinenschrift.
+
 ## 1.6.0
 - Suche verzeiht Tippfehler („Lexmrk“ findet „Lexmark“) und hebt die gesuchten Wörter in den Treffern hervor.
 - Startseite: „Zuletzt gesucht“ als Schnellknöpfe; für den Chef Hinweise zu Mindestbestand, lange unterwegs und externer Sicherung.

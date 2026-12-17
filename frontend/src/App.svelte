@@ -196,10 +196,7 @@
 
 <header>
   <button class="marke" onclick={() => { ansicht = 'suche'; suchen(''); }} title="Zur Startseite">
-    <span class="logo" aria-hidden="true">
-      <svg viewBox="0 0 64 64"><path d="M14 27.5 32 17l18 10.5V48H14z"/><path d="M21 48V34h22v14M21 41h22"/><path class="akz" d="M26 37.5h12"/></svg>
-    </span>
-    <span class="titel">Lager</span>
+    <span class="titel"><b>mITs</b> Lager</span>
     {#if admin.token}
       <span class="angemeldet"><i></i>{admin.name}{admin.rolle === 'chef' ? ' · Chef' : ''}</span>
     {/if}
@@ -319,18 +316,14 @@
       <div class="konzerne">
         {#each konzerne.filter((k) => k.stueck > 0) as k (k.id)}
           <button class="konzern" style="--farbe: {k.farbe}" onclick={() => suchen(k.name)}>
-            {#if k.logo}
-              <span class="mitlogo">
-                <img class="klogo" src={k.logo} alt="" />
-                <span class="text">
-                  <span class="name">{k.name}</span>
-                  <span class="info">{k.stueck} Geräte · {k.eintraege} Plätze</span>
-                </span>
+            <span class="mitlogo">
+              {#if k.logo}<img class="klogo" src={k.logo} alt="" />
+              {:else}<span class="klogo kmono">{k.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>{/if}
+              <span class="text">
+                <span class="name">{k.name}</span>
+                <span class="info">{k.stueck} Geräte · {k.eintraege} Plätze</span>
               </span>
-            {:else}
-              <span class="name">{k.name}</span>
-              <span class="info">{k.stueck} Geräte · {k.eintraege} Lagerplätze</span>
-            {/if}
+            </span>
           </button>
         {/each}
       </div>
@@ -397,11 +390,8 @@
     position: sticky; top: 0; z-index: 20;
   }
   .marke { display: flex; align-items: center; gap: 12px; background: none; border: 0; color: inherit; cursor: pointer; text-align: left; padding: 0; }
-  .logo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r); background: var(--dunkel); }
-  .logo { background: #18181b; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08); }
-  .logo svg { width: 26px; height: 26px; fill: none; stroke: #f4f4f5; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
-  .logo .akz { stroke: #c9a46b; }
-  .titel { font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+  .titel { font-size: 18px; font-weight: 400; letter-spacing: -.01em; padding-bottom: 3px; border-bottom: 2px solid var(--akzent); line-height: 1.1; }
+  .titel b { font-weight: 600; }
   .angemeldet {
     display: inline-flex; align-items: center; gap: 7px; margin-left: 6px; padding: 3px 10px; font-size: 12.5px; font-weight: 550;
     border: 1px solid var(--linie); border-radius: 999px; color: var(--grau);
@@ -421,34 +411,35 @@
   .thema:hover { background: var(--hell); border-color: var(--linie-stark); }
   .thema svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
-  main { max-width: 1100px; margin: 0 auto; padding: 32px; }
+  main { max-width: 1320px; margin: 0 auto; padding: 28px 32px; }
   main.breit { max-width: 1400px; }
 
   .abschnitt { font-size: 12px; text-transform: uppercase; letter-spacing: .09em; color: var(--grau); margin: 36px 0 12px; font-weight: 600; }
-  .konzerne { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .konzerne { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
   .konzern {
-    position: relative; text-align: left; padding: 16px 18px 16px 22px; border-radius: var(--r); cursor: pointer; color: var(--text);
-    background: var(--flaeche); border: 1px solid var(--linie);
-    display: flex; flex-direction: column; gap: 4px; transition: border-color .12s, box-shadow .12s;
+    text-align: left; padding: 26px 30px; border-radius: var(--r); cursor: pointer; color: var(--text);
+    background: var(--flaeche); border: 1px solid var(--linie); min-height: 150px;
+    display: flex; flex-direction: column; justify-content: center; gap: 6px; transition: border-color .12s, background .12s;
   }
-  .konzern::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 2px 2px 0; background: var(--farbe); }
-  .konzern:hover { border-color: var(--linie-stark); box-shadow: var(--schatten); }
-  .konzern .name { font-size: 17px; font-weight: 600; }
-  .mitlogo { display: flex; align-items: center; gap: 14px; min-width: 0; }
-  .mitlogo .text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .mitlogo .info { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .klogo { flex: none; width: 46px; height: 40px; object-fit: contain; object-position: center; }
-  .glogo { width: 40px; height: 22px; object-fit: contain; object-position: left center; }
-  .konzern .info { color: var(--grau); font-size: 13px; }
+  .konzern:hover { border-color: var(--grau); }
+  .konzern .name { font-size: 25px; font-weight: 600; letter-spacing: -.01em; }
+  .mitlogo { display: flex; align-items: center; gap: 28px; min-width: 0; }
+  .mitlogo .text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .klogo { flex: none; width: 124px; height: 92px; object-fit: contain; object-position: center; }
+  .glogo { width: 56px; height: 28px; object-fit: contain; object-position: left center; }
+  .konzern .info { color: var(--grau); font-size: 15px; }
+  .kmono { display: grid; place-items: center; font-family: var(--mono); font-size: 32px; color: var(--grau);
+    border: 1px dashed var(--linie-stark); border-radius: var(--r); }
 
   .ergebniskopf { display: flex; align-items: center; justify-content: space-between; margin: 24px 0 8px; gap: 16px; }
   .ergebniskopf p { margin: 0; color: var(--grau); font-size: 14px; }
   .ergebniskopf .leer { color: var(--text); font-size: 16px; }
 
-  .gruppe { margin-top: 24px; }
-  .gruppe h2 { display: flex; align-items: center; gap: 9px; font-size: 15px; margin: 0 0 10px; font-weight: 600; }
+  .gruppe { margin-top: 28px; }
+  .gruppe h2 { display: flex; align-items: center; gap: 12px; font-size: 12.5px; margin: 0 0 10px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .08em; color: var(--grau); }
   .punkt { width: 9px; height: 9px; border-radius: 50%; background: var(--farbe); }
-  .liste { display: flex; flex-direction: column; gap: 8px; }
+  .liste { display: flex; flex-direction: column; border: 1px solid var(--linie); border-radius: var(--r); overflow: hidden; }
   .grau { color: var(--grau); }
   .klein { font-size: 13px; }
   .neuanfang { margin-top: 28px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 22px 24px; }
