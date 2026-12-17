@@ -3,6 +3,14 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.6.0
+- Suche verzeiht Tippfehler („Lexmrk“ findet „Lexmark“) und hebt die gesuchten Wörter in den Treffern hervor.
+- Startseite: „Zuletzt gesucht“ als Schnellknöpfe; für den Chef Hinweise zu Mindestbestand, lange unterwegs und externer Sicherung.
+- Neuer Bereich „Aufräumen“: viele Geräte auf einmal einem Konzern zuordnen (z. B. aus „Ohne Angabe“) und verstreute Geräte in einem Fach zusammenlegen.
+- Barcode scannen öffnet das Gerät direkt mit „Entnehmen“.
+- Taste „/“ springt in die Suche.
+- Etikett für ein einzelnes Gerät drucken (in der Detailansicht).
+
 ## 1.5.4
 - Suche: Das Gerät, dessen Name genau dem Suchbegriff entspricht, steht jetzt ganz oben – danach Namen, die so beginnen, dann weitere Treffer.
 

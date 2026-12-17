@@ -139,8 +139,8 @@ raw.githubusercontent.com); von außen ist weiterhin kein Zugriff möglich. Ohne
 2. Oben in `AENDERUNGEN.md` einen Abschnitt `## 1.4.0` mit den Neuerungen ergänzen (in einfachen Worten –
    das liest der Nutzer vor dem Aktualisieren).
 3. Bei Änderungen an der Oberfläche `npm run build` im Ordner `frontend`.
-4. Committen und hochladen, dann die Version markieren:
-   `git tag v1.4.0 && git push origin main v1.4.0`
+4. Committen und hochladen. GitHub legt das Release `vX.Y.Z` dann **automatisch** an
+   (`.github/workflows/release.yml`), sobald sich die `VERSION` in `backend/main.py` ändert.
 Das Programm sucht nach Tags der Form `vX.Y.Z` und bietet die höchste an. Das Repository muss dafür
 **öffentlich** sein (es enthält keine Lagerdaten).
 In einer Entwickler-Kopie mit `.git`-Ordner wird nicht automatisch installiert – dort `git pull` benutzen.

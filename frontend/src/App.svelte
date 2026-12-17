@@ -29,6 +29,22 @@
     } else updateNeu = null;
   });
   let detailId = $state(null);
+  let detailStart = $state(null);    // 'entnahme' nach Barcode-Scan: gleich „1 Stück entnehmen“
+  let hinweise = $state([]);          // nur für Chefs: Mindestbestand, lange unterwegs, Sicherung
+
+  $effect(() => {
+    void status;
+    if (admin.token && admin.rolle === 'chef') api('/api/admin/hinweise').then((h) => (hinweise = h)).catch(() => {});
+    else hinweise = [];
+  });
+
+  // Zuletzt gesucht (nur auf diesem Gerät gemerkt)
+  function zuletztLesen() { try { return JSON.parse(localStorage.getItem('lager.zuletzt') || '[]'); } catch { return []; } }
+  let zuletzt = $state(zuletztLesen());
+  function zuletztMerken(q) {
+    zuletzt = [q, ...zuletzt.filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 6);
+    try { localStorage.setItem('lager.zuletzt', JSON.stringify(zuletzt)); } catch {}
+  }
   let pinOffen = $state(false);
   let einlagernOffen = $state(false);
   let fachOffen = $state(null);        // Fach-ID (nach Scan des Fachetiketts)
@@ -41,6 +57,7 @@
     laedt = true;
     try {
       ergebnis = await api(`/api/suche?q=${encodeURIComponent(q)}`);
+      if (ergebnis.anzahl && !konzerne.some((k) => k.name.toLowerCase() === q.trim().toLowerCase())) zuletztMerken(q.trim());
     } catch (e) {
       ergebnis = null;
       fehler = e.message;
@@ -77,6 +94,12 @@
   let scanErst = 0, scanLetzt = 0;
   function tasteFuerScanner(e) {
     const jetzt = performance.now();
+    // „/“ springt in die Suche (wie auf vielen Webseiten)
+    const feld = document.activeElement;
+    if (e.key === '/' && !(feld && (feld.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(feld.tagName)))) {
+      const eingabe = document.querySelector('.such input');
+      if (eingabe) { e.preventDefault(); ansicht = 'suche'; eingabe.focus(); eingabe.select?.(); return; }
+    }
     if (e.key === 'Enter') {
       const code = scanPuffer.join('');
       const schnell = scanPuffer.length >= 4 && (jetzt - scanErst) / scanPuffer.length < 40 && jetzt - scanLetzt < 120;
@@ -109,7 +132,7 @@
     const a = r.artikel.find((x) => x.bestand > 0) ?? r.artikel[0];
     if (!a.bestand) return melden(`${a.name} (${a.konzern.name}) ist gerade nicht im Lager.`, 'fehler');
     const voll = await api(`/api/artikel/${a.id}`);
-    if (voll.faecher.length === 1) detailId = voll.faecher[0].geraet_id;
+    if (voll.faecher.length === 1) { detailStart = 'entnahme'; detailId = voll.faecher[0].geraet_id; }
     else { ansicht = 'suche'; suchen(a.name); melden(`${a.name} liegt in ${voll.faecher.length} Fächern.`); }
   }
 
@@ -241,6 +264,8 @@
       <div class="ergebniskopf">
         {#if ergebnis.anzahl === 0}
           <p class="leer">Nichts gefunden für „{suchbegriff}“. Versuche ein kürzeres Wort, z.&nbsp;B. nur „Drucker“.</p>
+        {:else if ergebnis.unscharf}
+          <p>Keine genauen Treffer für „{suchbegriff}“ – <b>ähnliche Ergebnisse</b> (vielleicht ein Tippfehler):</p>
         {:else}
           <p>{ergebnis.anzahl} {ergebnis.anzahl === 1 ? 'Lagerplatz' : 'Lagerplätze'} für „{suchbegriff}“ – zum Anzeigen im Lager anklicken</p>
         {/if}
@@ -252,12 +277,27 @@
           <h2>{#if gruppe.konzern.logo}<img class="glogo" src={gruppe.konzern.logo} alt="" />{:else}<span class="punkt"></span>{/if}{gruppe.konzern.name}</h2>
           <div class="liste">
             {#each gruppe.treffer as t (t.id)}
-              <Treffer treffer={t} farbe={gruppe.konzern.farbe} onclick={() => (detailId = t.id)} />
+              <Treffer treffer={t} farbe={gruppe.konzern.farbe} begriff={ergebnis.unscharf ? '' : suchbegriff} onclick={() => { detailStart = null; detailId = t.id; }} />
             {/each}
           </div>
         </section>
       {/each}
     {:else}
+      {#if hinweise.length}
+        <div class="hinweise">
+          {#each hinweise as h (h.art)}
+            <button class="hinweis" onclick={() => { if (h.ziel !== 'unterwegs') { verwaltungStart = h.ziel; ansicht = 'verwaltung'; } else document.querySelector('.unterwegs')?.scrollIntoView({ behavior: 'smooth' }); }}>
+              <span class="hpunkt" data-art={h.art}></span>{h.text}<span class="hpfeil">›</span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+      {#if zuletzt.length}
+        <div class="zuletzt">
+          <span class="grau">Zuletzt gesucht:</span>
+          {#each zuletzt as z (z)}<button class="chip" onclick={() => suchen(z)}>{z}</button>{/each}
+        </div>
+      {/if}
       <Unterwegs />
       {#if status?.neu}
         <section class="neuanfang">
@@ -302,7 +342,7 @@
 
 {#if detailId}
   {#key detailId}
-    <Detail gid={detailId} onschliessen={() => (detailId = null)} />
+    <Detail gid={detailId} start={detailStart} onschliessen={() => { detailId = null; detailStart = null; }} />
   {/key}
 {/if}
 
@@ -436,4 +476,15 @@
   .meldung { display: flex; align-items: center; gap: 16px; }
   .meldeknopf { background: transparent; color: inherit; border: 1px solid currentColor; border-radius: var(--r); padding: 5px 11px; font-weight: 550; font-size: 13.5px; opacity: .9; cursor: pointer; white-space: nowrap; }
   @keyframes hoch { from { opacity: 0; transform: translate(-50%, 10px); } }
+  .hinweise { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 18px; }
+  .hinweis { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; font-size: 14px; cursor: pointer;
+    color: var(--text); background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 10px 14px; }
+  .hinweis:hover { border-color: var(--grau); }
+  .hpunkt { width: 8px; height: 8px; border-radius: 50%; background: #d97706; flex: none; }
+  .hpunkt[data-art="nachbestellen"] { background: #dc2626; }
+  .hpfeil { margin-left: auto; color: var(--grau); }
+  .zuletzt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 18px; font-size: 13px; }
+  .chip { font: inherit; font-size: 13px; cursor: pointer; color: var(--text); background: var(--flaeche);
+    border: 1px solid var(--linie); border-radius: 999px; padding: 4px 11px; }
+  .chip:hover { border-color: var(--grau); }
 </style>

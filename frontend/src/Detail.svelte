@@ -11,7 +11,7 @@
   import { wegPlanen } from './wegsuche.js';
   import { admin, api, aktion, melden, bestaetigen, geaendert } from './zustand.svelte.js';
 
-  let { gid, onschliessen } = $props();
+  let { gid, onschliessen, start = null } = $props();
 
   let g = $state(null);
   let lager = $state(null);
@@ -36,7 +36,10 @@
       fehler = e.message;
     }
   }
-  onMount(() => laden());
+  onMount(async () => {
+    await laden();
+    if (start === 'entnahme' && g?.anzahl > 0) zuModus('entnahme');  // nach Barcode-Scan: gleich entnehmen
+  });
 
   function zuModus(m) {
     modus = m;
@@ -160,6 +163,7 @@
             {#if admin.token}
               <div class="verw">
                 <button class="knopf" onclick={() => zuModus('umlagern')}>Umlagern</button>
+                <button class="knopf" onclick={() => window.open(`/druck/geraet/${g.id}?token=${admin.token}`, '_blank')}>Etikett drucken</button>
                 <button class="knopf" onclick={() => zuModus('bearbeiten')}>Bearbeiten</button>
                 {#if g.artikel?.id}<button class="knopf" onclick={() => zuModus('artikel')}>Beschreibung, Codes, Bild</button>{/if}
                 <button class="knopf gefahr" onclick={loeschen}>Löschen</button>

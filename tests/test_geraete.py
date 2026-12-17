@@ -105,3 +105,38 @@ def test_suche_genauer_treffer_zuerst(client, chef, lager):
     assert namen[0] == "Laser Drucker MX622adhe, Lidl"
     g = client.get("/api/suche", params={"q": "mx622"}).json()["gruppen"]
     assert len(g[0]["treffer"]) == 4
+
+
+def test_suche_mit_tippfehler(client, chef, lager):
+    from backend import db
+    with db.verbindung() as con:
+        f = con.execute("SELECT id FROM fach LIMIT 1").fetchone()[0]
+        k = con.execute("INSERT INTO konzern(name, farbe) VALUES('Testa','#123456')").lastrowid
+        con.execute("INSERT INTO geraet(konzern_id, fach_id, name, anzahl) VALUES(?,?,'Lexmark Bondrucker',1)", (k, f))
+    r = client.get("/api/suche", params={"q": "Lexmrk bondruker"}).json()
+    assert r["unscharf"] and r["anzahl"] == 1
+    assert client.get("/api/suche", params={"q": "Lexmark"}).json()["unscharf"] is False
+    assert any(v["text"] == "Lexmark Bondrucker" for v in client.get("/api/vorschlaege", params={"q": "lexmrk"}).json())
+
+
+def test_aufraeumen(client, chef, lager):
+    from backend import db
+    with db.verbindung() as con:
+        f1, f2 = [r[0] for r in con.execute("SELECT id FROM fach LIMIT 2")]
+        a = con.execute("INSERT INTO konzern(name, farbe) VALUES('Ohne Angabe','#999999')").lastrowid
+        b = con.execute("INSERT INTO konzern(name, farbe) VALUES('Kette','#123456')").lastrowid
+        con.execute("INSERT INTO geraet(konzern_id, fach_id, name, anzahl) VALUES(?,?,'Waage',2)", (a, f1))
+        con.execute("INSERT INTO geraet(konzern_id, fach_id, name, anzahl) VALUES(?,?,'Waage',3)", (b, f2))
+    assert client.get(f"/api/admin/aufraeumen/konzern/{a}", headers=chef).json()[0]["name"] == "Waage"
+    assert client.post("/api/admin/aufraeumen/konzern", json={"von": a, "nach": b, "namen": ["Waage"]}, headers=chef).status_code == 200
+    v = [x for x in client.get("/api/admin/aufraeumen/verstreut", headers=chef).json() if x["name"] == "Waage"][0]
+    assert len(v["plaetze"]) == 2
+    client.post("/api/admin/aufraeumen/zusammenlegen", json={"ziel": v["plaetze"][0]["id"]}, headers=chef)
+    with db.verbindung() as con:
+        assert con.execute("SELECT SUM(anzahl), COUNT(*) FROM geraet WHERE name='Waage'").fetchone()[:] == (5, 1)
+    assert isinstance(client.get("/api/admin/hinweise", headers=chef).json(), list)
+    gid = con_id = None
+    with db.verbindung() as con:
+        gid = con.execute("SELECT id FROM geraet WHERE name='Waage'").fetchone()[0]
+    tok = chef["X-Token"] if "X-Token" in chef else list(chef.values())[0]
+    assert "Waage" in client.get(f"/druck/geraet/{gid}", params={"token": tok}).text

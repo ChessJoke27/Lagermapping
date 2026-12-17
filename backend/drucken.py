@@ -349,3 +349,37 @@ def fachetiketten(regale: str = Query("alle"), format: str = Query("3x8"), start
 @router.get("/formate")
 def formate() -> dict:
     return {k: v["name"] for k, v in ETIKETTEN.items()}
+
+
+@router.get("/geraet/{gid}", response_class=HTMLResponse)
+def geraet_etikett(gid: int, anzahl: int = Query(1, ge=1, le=100)) -> HTMLResponse:
+    """Etikett für ein einzelnes Gerät (70 × 36 mm, passt für Etikettendrucker; auf A4 oben links)."""
+    from .artikel import codes_liste
+    with db.verbindung() as con:
+        g = con.execute(
+            "SELECT g.name, g.fach_id, k.name AS konzern, COALESCE(a.codes,'') AS codes FROM geraet g "
+            "JOIN konzern k ON k.id=g.konzern_id LEFT JOIN artikel a ON a.konzern_id=g.konzern_id AND a.name=g.name "
+            "WHERE g.id=?", (gid,)).fetchone()
+        if not g:
+            raise HTTPException(404, "Gerät nicht gefunden.")
+        from .verwaltung import fach_kurz
+        platz = fach_kurz(con, g["fach_id"])
+    codes = codes_liste(g["codes"])
+    inhalt = codes[0] if codes else g["name"]  # Scanner findet das Gerät über Code oder genauen Namen
+    etikett = (f"<div class='e'><div class='qr'>{_qr_svg(inhalt)}</div><div class='txt'>"
+               f"<div class='n'>{escape(g['name'])}</div><div class='k'>{escape(g['konzern'])}</div>"
+               f"<div class='p'>Platz {escape(platz)}</div></div></div>")
+    css = """
+      @page { size: 70mm 36mm; margin: 0; }
+      .e { width: 70mm; height: 36mm; box-sizing: border-box; padding: 3mm; display: flex; gap: 3mm; align-items: center;
+           page-break-after: always; overflow: hidden; }
+      .e:last-child { page-break-after: auto; }
+      .qr { width: 26mm; height: 26mm; flex: none; } .qr svg { width: 100%; height: 100%; display: block; }
+      .txt { display: flex; flex-direction: column; gap: 1.2mm; min-width: 0; }
+      .n { font-size: 10pt; font-weight: 800; line-height: 1.15; max-height: 3.5em; overflow: hidden; }
+      .k { font-size: 8pt; color: #334155; } .p { font-size: 9pt; font-weight: 700; }
+      @media screen { body { background: #e2e8f0; } .e { background: #fff; margin: 16px auto; box-shadow: 0 4px 20px rgb(0 0 0 / .15); } }
+    """
+    return _seite(f"Etikett {g['name']}", css, etikett * anzahl,
+                  "Etikett 70 × 36 mm · Beim Drucken „Tatsächliche Größe / 100 %“ wählen. Der QR-Code enthält den Artikelcode "
+                  "(oder den Gerätenamen) – mit dem Scanner gescannt öffnet sich das Gerät.")

@@ -10,6 +10,7 @@
   import Inventur from './Inventur.svelte';
   import Benutzer from './Benutzer.svelte';
   import Updates from './Updates.svelte';
+  import Aufraeumen from './Aufraeumen.svelte';
   import KonzernLogo from './KonzernLogo.svelte';
   import Modal from './Modal.svelte';
   import { admin, api, aktion, melden, bestaetigen, geaendert, daten, istChef } from './zustand.svelte.js';
@@ -102,7 +103,7 @@
 
   // [id, Text, nur für Chef]
   const ALLE_REITER = [['lagerplan', 'Lagerplan', true], ['artikel', 'Artikel', false], ['nachbestellen', 'Nachbestellen', false],
-    ['inventur', 'Inventur', false], ['verlauf', 'Verlauf', false], ['drucken', 'Drucken & Etiketten', false],
+    ['inventur', 'Inventur', false], ['aufraeumen', 'Aufräumen', true], ['verlauf', 'Verlauf', false], ['drucken', 'Drucken & Etiketten', false],
     ['konzerne', 'Konzerne', true], ['daten', 'Excel & Backup', false], ['benutzer', 'Benutzer', true],
     ['tablet', 'Tablet / iPad', true], ['updates', 'Updates', true], ['pin', 'Meine PIN', false]];
   let REITER = $derived(ALLE_REITER.filter(([, , chef]) => !chef || istChef()));
@@ -126,6 +127,8 @@
   <Inventur />
 {:else if reiter === 'benutzer'}
   <Benutzer />
+{:else if reiter === 'aufraeumen'}
+  <Aufraeumen />
 {:else if reiter === 'updates'}
   <Updates />
 {:else if reiter === 'konzerne'}

@@ -1,15 +1,25 @@
 <script>
   // Ein Suchtreffer: Gerät + genauer Lagerplatz.
   import ArtikelBild from './ArtikelBild.svelte';
-  let { treffer, farbe, onclick } = $props();
+  let { treffer, farbe, onclick, begriff = '' } = $props();
+
+  // Gesuchte Wörter hervorheben (Text wird vorher sicher maskiert)
+  const ersetzen = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+  const maskieren = (t) => String(t ?? '').replace(/[&<>"]/g, (z) => ersetzen[z]);
+  let muster = $derived.by(() => {
+    const w = begriff.split(/[\s\-_/.,]+/).filter((x) => x.length >= 2)
+      .map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    return w.length ? new RegExp(`(${w.join('|')})`, 'gi') : null;
+  });
+  const markieren = (t) => (muster ? maskieren(t).replace(muster, '<mark>$1</mark>') : maskieren(t));
 </script>
 
 <button class="treffer" style="--farbe: {farbe}" {onclick} title="Im 3D-Lager anzeigen">
   <div class="geraet">
     <ArtikelBild artikel={treffer.artikel} groesse={treffer.artikel?.bild ? 64 : 48} />
     <div>
-      <h3>{treffer.name}</h3>
-      {#if treffer.artikel?.beschreibung}<p class="beschreibung">{treffer.artikel.beschreibung}</p>{/if}
+      <h3>{@html markieren(treffer.name)}</h3>
+      {#if treffer.artikel?.beschreibung}<p class="beschreibung">{@html markieren(treffer.artikel.beschreibung)}</p>{/if}
       {#if treffer.notiz}<p class="notiz">{treffer.notiz}</p>{/if}
     </div>
   </div>
@@ -60,4 +70,5 @@
   .teil b { font-size: 16px; color: var(--text); font-weight: 600; }
   .wo { margin: 4px 0 0; color: var(--grau); font-size: 12.5px; }
   @media (max-width: 800px) { .treffer { grid-template-columns: 1fr auto; } .ort { grid-column: 1 / -1; } .pfeil { display: none; } }
+  .treffer :global(mark) { background: color-mix(in srgb, var(--akzent, #b08d57) 28%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
 </style>

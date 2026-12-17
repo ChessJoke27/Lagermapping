@@ -27,7 +27,7 @@ from .netz import router as netz_router
 from .verwaltung import router as verwaltung_router
 from . import artikel as artikel_modul
 
-VERSION = "1.5.4"
+VERSION = "1.6.0"
 HOST = "127.0.0.1"
 PORT = 8765
 FRONTEND = db.BASIS / "frontend" / "dist"
@@ -74,8 +74,10 @@ app.include_router(einrichtung_router)
 app.include_router(druck_router)
 app.include_router(netz_router)
 artikel_modul.router_einbinden(app)
-from .aktualisieren import router as update_router  # noqa: E402
+from .aktualisieren import router as update_router
+from .aufraeumen import router as aufraeumen_router  # noqa: E402
 app.include_router(update_router)
+app.include_router(aufraeumen_router)
 
 
 @app.middleware("http")
@@ -340,6 +342,8 @@ def vorschlaege(q: str = Query("", max_length=100)) -> list:
             rang = 2
         elif beschreibung and all(t in _norm(beschreibung) for t in tokens):
             rang = 3  # gefunden über „Was ist das?“, z. B. „Netzwerkkabel“ → Patchkabel …
+        elif all(any(_aehnlich(t, w) for w in woerter) for t in tokens):
+            rang = 4  # mit Tippfehler
         else:
             continue
         ergebnis.append((rang, 0 if typ == "konzern" else 1, n, {
@@ -351,30 +355,45 @@ def vorschlaege(q: str = Query("", max_length=100)) -> list:
 
 @app.get("/api/suche")
 def suche(q: str = Query("", max_length=100)) -> dict:
-    """Volltextsuche über Gerätename, Konzern, Regal und Fach. Ergebnis nach Konzern gruppiert."""
+    """Volltextsuche über Gerätename, Konzern, Regal und Fach. Ergebnis nach Konzern gruppiert.
+    Findet sie nichts, wird mit kleinen Tippfehlern gesucht („Lexmrk“ → „Lexmark“)."""
     tokens = _woerter(q)
     with db.verbindung() as con:
         rows = _bestand(con)
-
-    gruppen: Dict[int, dict] = {}
-    anzahl = 0
     q_n = " ".join(tokens)
-    for row in rows:
-        rang = 0
-        if tokens:
-            ft = fach_text(row)
-            heu = " ".join([row["name"], row["konzern_name"], "regal " + row["regal_name"],
-                            ft["kurz"], row["notiz"], row["beschreibung"], row["bereich"], row["codes"]])
-            heu_n = _norm(heu)
-            if not all(t in heu_n for t in tokens):
-                continue
-            rang = _rang(" ".join(_woerter(row["name"])), q_n, tokens)
-        g = gruppen.setdefault(row["konzern_id"], {
-            "konzern": {"id": row["konzern_id"], "name": row["konzern_name"], "farbe": row["konzern_farbe"], "logo": logo_url(row["konzern_id"])},
-            "treffer": [],
-        })
-        g["treffer"].append((rang, _treffer(row)))
-        anzahl += 1
+
+    def durchsuchen(unscharf: bool) -> tuple:
+        gruppen: Dict[int, dict] = {}
+        anzahl = 0
+        for row in rows:
+            rang = 0
+            if tokens:
+                ft = fach_text(row)
+                heu = " ".join([row["name"], row["konzern_name"], "regal " + row["regal_name"],
+                                ft["kurz"], row["notiz"], row["beschreibung"], row["bereich"], row["codes"]])
+                heu_n = _norm(heu)
+                if unscharf:
+                    worte = _woerter(heu)
+                    if not all(t in heu_n or any(_aehnlich(t, w) for w in worte) for t in tokens):
+                        continue
+                    rang = 5
+                elif not all(t in heu_n for t in tokens):
+                    continue
+                else:
+                    rang = _rang(" ".join(_woerter(row["name"])), q_n, tokens)
+            g = gruppen.setdefault(row["konzern_id"], {
+                "konzern": {"id": row["konzern_id"], "name": row["konzern_name"], "farbe": row["konzern_farbe"], "logo": logo_url(row["konzern_id"])},
+                "treffer": [],
+            })
+            g["treffer"].append((rang, _treffer(row)))
+            anzahl += 1
+        return gruppen, anzahl
+
+    gruppen, anzahl = durchsuchen(False)
+    unscharf = False
+    if not anzahl and tokens:
+        gruppen, anzahl = durchsuchen(True)
+        unscharf = anzahl > 0
 
     # Beste Treffer zuerst: genau der gesuchte Name, dann Name beginnt so, dann alle Wörter im Namen, …
     for g in gruppen.values():
@@ -382,7 +401,30 @@ def suche(q: str = Query("", max_length=100)) -> dict:
         g["rang"] = g["treffer"][0][0]
         g["treffer"] = [t for _, t in g["treffer"]]
     ergebnis = sorted(gruppen.values(), key=lambda g: (g.pop("rang"), _norm(g["konzern"]["name"])))
-    return {"anzahl": anzahl, "gruppen": ergebnis}
+    return {"anzahl": anzahl, "gruppen": ergebnis, "unscharf": unscharf}
+
+
+def _abstand(a: str, b: str, grenze: int) -> int:
+    """Levenshtein-Abstand (bricht ab, sobald er größer als die Grenze ist)."""
+    if abs(len(a) - len(b)) > grenze:
+        return grenze + 1
+    vorher = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        jetzt = [i]
+        for j, cb in enumerate(b, 1):
+            jetzt.append(min(vorher[j] + 1, jetzt[j - 1] + 1, vorher[j - 1] + (ca != cb)))
+        if min(jetzt) > grenze:
+            return grenze + 1
+        vorher = jetzt
+    return vorher[-1]
+
+
+def _aehnlich(t: str, w: str) -> bool:
+    """Tippfehler verzeihen: ab 4 Buchstaben einer, ab 8 Buchstaben zwei. Auch für angefangene Wörter."""
+    grenze = 2 if len(t) >= 8 else 1 if len(t) >= 4 else 0
+    if not grenze:
+        return False
+    return _abstand(t, w, grenze) <= grenze or (len(w) > len(t) and _abstand(t, w[:len(t)], grenze) <= grenze)
 
 
 def _rang(name_n: str, q_n: str, tokens: List[str]) -> int:

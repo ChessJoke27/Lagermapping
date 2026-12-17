@@ -1,0 +1,29 @@
+name: Release
+
+# Legt automatisch ein Release (Tag vX.Y.Z) an, sobald in backend/main.py eine neue VERSION hochgeladen wird.
+# Die Programme im Lager finden es dann über „Nach Updates suchen“. Der Text kommt aus AENDERUNGEN.md.
+on:
+  push:
+    branches: [main]
+    paths: [backend/main.py]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version lesen und Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' backend/main.py)
+          if [ -z "$VERSION" ]; then echo "Keine VERSION gefunden"; exit 1; fi
+          if gh release view "v$VERSION" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+            echo "v$VERSION gibt es schon – nichts zu tun."; exit 0
+          fi
+          awk -v v="## $VERSION" '$0==v{an=1;next} /^## /{if(an)exit} an' AENDERUNGEN.md > notizen.md
+          [ -s notizen.md ] || echo "Version $VERSION" > notizen.md
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notizen.md
