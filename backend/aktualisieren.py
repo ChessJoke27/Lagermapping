@@ -52,9 +52,20 @@ def version_tupel(v: str) -> tuple:
     return tuple(int(z) for z in zahlen[:3]) + (0,) * (3 - len(zahlen[:3]))
 
 
+def ssl_kontext():
+    """Zertifikate für HTTPS. Python von python.org auf dem Mac bringt keine mit („Install Certificates“
+    wurde meist nie ausgeführt) – darum die Zertifikate aus dem Paket certifi verwenden, falls vorhanden."""
+    import ssl
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
+
+
 def _holen(url: str, zeit: float = 10) -> bytes:
     anfrage = urllib.request.Request(url, headers={"User-Agent": "mITs-Lager-Updater", "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(anfrage, timeout=zeit) as r:
+    with urllib.request.urlopen(anfrage, timeout=zeit, context=ssl_kontext()) as r:
         return r.read()
 
 
@@ -104,6 +115,8 @@ def pruefen(erzwingen: bool = False) -> dict:
                 grund = "Update-Quelle auf GitHub nicht gefunden (ist das Repository öffentlich?)."
             elif getattr(e, "code", None) == 403:
                 grund = "GitHub lässt gerade keine Abfrage zu – später erneut versuchen."
+            elif "CERTIFICATE" in str(e).upper():
+                grund = "Sichere Verbindung zu GitHub nicht möglich (Zertifikate fehlen). Bitte einmal das Programm neu installieren."
             else:
                 grund = f"GitHub nicht erreichbar – keine Internetverbindung? ({e.__class__.__name__})"
             info = dict(info, geprueft=time.time(), fehler=grund)

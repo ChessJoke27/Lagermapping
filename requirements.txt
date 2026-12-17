@@ -6,3 +6,4 @@ qrcode>=7.4,<9
 xlrd>=2.0,<3
 pystray>=0.19; sys_platform == "win32"
 pillow>=10
+certifi>=2023.7

@@ -226,6 +226,8 @@ def logo_holen(url: str = Query(..., max_length=1000)):
     import urllib.request
 
     from fastapi.responses import Response
+
+    from .aktualisieren import ssl_kontext
     teile = urllib.parse.urlparse(url.strip())
     if teile.scheme not in ("http", "https") or not teile.hostname:
         raise HTTPException(400, "Bitte eine Internetadresse angeben, die mit https:// beginnt.")
@@ -235,7 +237,7 @@ def logo_holen(url: str = Query(..., max_length=1000)):
             if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
                 raise HTTPException(400, "Adressen im eigenen Netz sind nicht erlaubt.")
         anfrage = urllib.request.Request(url.strip(), headers={"User-Agent": "Mozilla/5.0 (mITs Lager)"})
-        with urllib.request.urlopen(anfrage, timeout=10) as r:
+        with urllib.request.urlopen(anfrage, timeout=10, context=ssl_kontext()) as r:
             typ = r.headers.get_content_type()
             roh = r.read(BILD_GROESSE_MAX + 1)
     except HTTPException:
