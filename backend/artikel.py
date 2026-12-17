@@ -14,6 +14,7 @@ import io
 import re
 import secrets
 import sqlite3
+from pathlib import Path
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -172,9 +173,9 @@ def logo_zuschneiden(pfad) -> None:
 
 
 def logo_vorlagen_uebernehmen() -> None:
-    """Mitgelieferte Logos (Ordner vorlagen/logos, Dateiname = Konzernname klein) für Konzerne ohne Logo setzen.
+    """Mitgelieferte Logos (Ordner backend/vorlagen/logos, Dateiname = Konzernname klein) für Konzerne ohne Logo setzen.
     Jede Vorlage wird nur einmal übernommen – ein später entferntes Logo kommt also nicht wieder."""
-    ordner = db.BASIS / "vorlagen" / "logos"
+    ordner = Path(__file__).resolve().parent / "vorlagen" / "logos"  # liegt in backend/, damit es jedes Update mitbringt
     if not ordner.is_dir():
         return
     import json
