@@ -171,7 +171,31 @@ def logo_zuschneiden(pfad) -> None:
         print("Logo nicht zugeschnitten:", e)
 
 
+def logo_vorlagen_uebernehmen() -> None:
+    """Mitgelieferte Logos (Ordner vorlagen/logos, Dateiname = Konzernname klein) für Konzerne ohne Logo setzen.
+    Jede Vorlage wird nur einmal übernommen – ein später entferntes Logo kommt also nicht wieder."""
+    ordner = db.BASIS / "vorlagen" / "logos"
+    if not ordner.is_dir():
+        return
+    import json
+    import shutil
+    with db.verbindung() as con:
+        r = con.execute("SELECT wert FROM einstellung WHERE schluessel='logo_vorlagen'").fetchone()
+        erledigt = set(json.loads(r["wert"])) if r else set()
+        for k in con.execute("SELECT id, name FROM konzern").fetchall():
+            vorlage = ordner / f"{k['name'].strip().lower()}.png"
+            ziel = db.LOGO_ORDNER / f"k{k['id']}.png"
+            if vorlage.is_file() and vorlage.name not in erledigt:
+                if not ziel.exists():
+                    db.LOGO_ORDNER.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(vorlage, ziel)
+                erledigt.add(vorlage.name)
+        con.execute("INSERT OR REPLACE INTO einstellung(schluessel, wert) VALUES('logo_vorlagen', ?)",
+                    (json.dumps(sorted(erledigt)),))
+
+
 def logos_zuschneiden() -> None:
+    logo_vorlagen_uebernehmen()
     if db.LOGO_ORDNER.is_dir():
         for pfad in db.LOGO_ORDNER.glob("k*.png"):
             logo_zuschneiden(pfad)

@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.4.4
+- Logos für Deichmann, DM, Edeka, Lidl, mITs und Tchibo werden mitgeliefert und automatisch gesetzt, wenn ein Konzern noch kein Logo hat. Ein entferntes Logo kommt nicht wieder.
+
 ## 1.4.3
 - „[Gruppe]“ wird aus allen Gerätenamen entfernt (kam aus dem Business-Central-Export). Auch bei künftigen BC-Abgleichen wird es automatisch weggelassen.
 

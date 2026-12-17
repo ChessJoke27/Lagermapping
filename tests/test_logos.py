@@ -30,3 +30,14 @@ def test_logo_setzen_zeigen_paket_loeschen(client, chef):
 
     client.delete(f"/api/admin/konzerne/{kid}/logo", headers=chef)
     assert not (db.LOGO_ORDNER / f"k{kid}.png").exists()
+
+
+def test_logo_vorlagen(client, chef):
+    from backend import artikel
+    kid = client.post("/api/admin/konzerne", json={"name": "Lidl", "farbe": "#0050aa"}, headers=chef).json()["id"]
+    artikel.logos_zuschneiden()
+    assert (db.LOGO_ORDNER / f"k{kid}.png").exists()
+    # entfernt der Chef das Logo, kommt es beim nächsten Start nicht wieder
+    client.delete(f"/api/admin/konzerne/{kid}/logo", headers=chef)
+    artikel.logos_zuschneiden()
+    assert not (db.LOGO_ORDNER / f"k{kid}.png").exists()

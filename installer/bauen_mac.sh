@@ -9,7 +9,7 @@ TMP=$(mktemp -d)
 Z="$TMP/mITs Lager"
 mkdir -p "$Z/frontend"
 cp -r ../backend "$Z/" && rm -rf "$Z/backend/__pycache__"
-cp -r ../frontend/dist "$Z/frontend/"
+cp -r ../frontend/dist "$Z/frontend/" && cp -r ../vorlagen "$Z/"
 cp ../requirements.txt ../requirements-fenster.txt ../LIESMICH.md ../AENDERUNGEN.md ../lager.ico "$Z/"
 cp ../mac_einrichten.command "$Z/Installieren.command"
 cp ../mac_entfernen.command "$Z/Entfernen.command"
