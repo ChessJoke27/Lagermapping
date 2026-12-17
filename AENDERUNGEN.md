@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.5.0
+- Mac: Kann das Programmfenster keine 3D-Ansicht zeigen, öffnet sich mITs Lager jetzt zuverlässig in Chrome/Edge als App-Fenster – oder, falls keiner installiert ist, im Standardbrowser, wo die 3D-Ansicht funktioniert.
+
 ## 1.4.9
 - Mac: „mITs Lager“ liegt jetzt als Programm mit Symbol im Ordner „Programme“ und wird einmalig ins Dock gelegt. Ein Klick darauf öffnet das Lager – auch nachdem das Fenster geschlossen wurde.
 

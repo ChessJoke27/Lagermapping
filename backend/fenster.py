@@ -17,7 +17,7 @@ import time
 import urllib.request
 
 from . import db
-from .oeffnen import _app_browser, lager_oeffnen
+from .oeffnen import lager_oeffnen
 
 TITEL = "mITs Lager"
 PORT = 8765
@@ -73,9 +73,9 @@ def main() -> None:
         print("Die Lagerverwaltung konnte nicht gestartet werden.")
         sys.exit(1)
     # Kann das eingebaute Fenster kein WebGL 2 (ältere macOS-Versionen), stattdessen ein App-Fenster
-    # in Chrome/Edge öffnen – dort läuft die 3D-Ansicht. Wird beim ersten Mal erkannt und gemerkt.
+    # in Chrome/Edge öffnen (ohne diese den Standardbrowser) – dort läuft die 3D-Ansicht. Wird beim ersten Mal erkannt und gemerkt.
     merker = db.DATEN_ORDNER / "fenster" / "ohne-webgl2"
-    if merker.exists() and _app_browser():
+    if merker.exists():
         lager_oeffnen(PORT, app_fenster=False, app_browser=True)
         return
     try:
@@ -110,9 +110,10 @@ def main() -> None:
 
     def webgl_pruefen() -> None:
         try:
-            if fenster.evaluate_js("!!document.createElement('canvas').getContext('webgl2')") is False and _app_browser():
+            ok = fenster.evaluate_js("document.createElement('canvas').getContext('webgl2') ? 'ja' : 'nein'")
+            if ok == "nein":  # (Mac liefert true/false teils als 1/0 – darum Text)
                 merker.parent.mkdir(parents=True, exist_ok=True)
-                merker.write_text("Dieses Programmfenster kann keine 3D-Ansicht (WebGL 2) – es wird Chrome/Edge benutzt.\n")
+                merker.write_text("Dieses Programmfenster kann keine 3D-Ansicht (WebGL 2) – es wird Chrome/Edge bzw. der Standardbrowser benutzt.\n")
                 lager_oeffnen(PORT, app_fenster=False, app_browser=True)
                 fenster.destroy()
         except Exception:
