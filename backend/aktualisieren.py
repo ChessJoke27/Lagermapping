@@ -139,11 +139,12 @@ def taeglich_pruefen_starten() -> None:
         while True:
             try:
                 info = json.loads(_einstellung("update_info") or "{}")
-                if time.time() - info.get("geprueft", 0) > PRUEF_ABSTAND:
+                abstand = 600 if info.get("fehler") else PRUEF_ABSTAND  # nach Fehler (z. B. Netz beim Start noch nicht da) bald erneut
+                if time.time() - info.get("geprueft", 0) > abstand:
                     pruefen(erzwingen=True)
             except Exception as e:
                 print("Update-Prüfung fehlgeschlagen:", e)
-            time.sleep(3600)
+            time.sleep(300)
     threading.Thread(target=schleife, daemon=True, name="update-pruefung").start()
 
 

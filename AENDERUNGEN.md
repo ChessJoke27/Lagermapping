@@ -4,7 +4,7 @@ Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ �
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
 ## 1.4.6
-- Wenn GitHub nicht erreichbar ist, wird jetzt der genaue Grund angezeigt.
+- Wenn GitHub nicht erreichbar ist, wird jetzt der genaue Grund angezeigt, und nach 10 Minuten automatisch erneut gesucht (z. B. wenn das Internet beim Start noch nicht bereit war).
 
 ## 1.4.5
 - Logo für Denns ergänzt.
