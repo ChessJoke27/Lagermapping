@@ -56,6 +56,14 @@
     return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
   }
 
+  // Setzkasten: so viele Spalten, dass alle Konzerne ohne Scrollen passen; die letzte Reihe wird mit leeren Fächern aufgefüllt
+  let raster = $derived.by(() => {
+    const n = konzerne.length;
+    const spalten = n <= 3 ? Math.max(n, 1) : n <= 8 ? 4 : n <= 15 ? 5 : 6;
+    const reihen = Math.max(1, Math.ceil(n / spalten));
+    return { spalten, reihen, frei: reihen * spalten - n };
+  });
+
   // Zuletzt gesucht (nur auf diesem Gerät gemerkt)
   function zuletztLesen() { try { return JSON.parse(localStorage.getItem('lager.zuletzt') || '[]'); } catch { return []; } }
   let zuletzt = $state(zuletztLesen());
@@ -261,7 +269,7 @@
   </div>
 {/if}
 
-<main class:breit={ansicht === 'verwaltung'}>
+<main class:breit={ansicht === 'verwaltung'} class:startseite={ansicht === 'suche' && !ergebnis && !status?.neu}>
   {#if ansicht === 'verwaltung' && admin.token}
     {#key verwaltungStart}<Verwaltung start={verwaltungStart} />{/key}
   {:else}
@@ -312,56 +320,26 @@
         </section>
       {/if}
 
-      <h2 class="abschnitt">Konzerne</h2>
-      {#if konzerne.length === 0}
-        <p class="grau">Noch keine Konzerne angelegt.</p>
-      {:else}
-        <!-- Alle Konzerne in einer Leiste, die immer genau die Breite füllt (bei vielen: seitlich schieben) -->
-        <div class="leiste" style="--n: {konzerne.length}">
+      <!-- Startseite füllt den Bildschirm: links alle Konzerne als „Setzkasten“ (passt sich an, nie scrollen,
+           freie Fächer füllen die letzte Reihe), rechts eine Spalte mit Hinweisen, Bewegungen und Suchen -->
+      <div class="start">
+        <section class="kasten" style="--sp: {raster.spalten}; --rz: {raster.reihen}">
           {#each konzerne as k (k.id)}
             <button class="kachel" class:leer={!k.stueck} disabled={!k.stueck} onclick={() => suchen(k.name)}
               title={k.stueck ? `Alle Geräte von ${k.name} anzeigen` : `${k.name}: zurzeit nichts im Lager`}>
-              {#if k.logo}<img class="klogo" src={k.logo} alt="" />
-              {:else}<span class="klogo kmono">{k.name.split(/[\s|]+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>{/if}
+              <span class="kbild">
+                {#if k.logo}<img class="klogo" src={k.logo} alt="" />
+                {:else}<span class="kmono">{k.name.split(/[\s|]+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>{/if}
+              </span>
               <span class="kname">{k.name}</span>
-              <span class="kinfo">{k.stueck ? `${k.stueck} Geräte · ${k.eintraege} Plätze` : 'leer'}</span>
+              <span class="kinfo">{k.stueck ? `${k.stueck} Geräte · ${k.eintraege} Plätze` : 'zurzeit leer'}</span>
             </button>
           {/each}
-        </div>
-      {/if}
+          {#each Array(raster.frei) as _, n (n)}<span class="kachel frei" aria-hidden="true"></span>{/each}
+          {#if konzerne.length === 0}<p class="grau kleer">Noch keine Konzerne angelegt.</p>{/if}
+        </section>
 
-      {#if !admin.token}
-        {#if zuletzt.length}
-          <h2 class="abschnitt">Zuletzt gesucht</h2>
-          <div class="zuletzt">
-            {#each zuletzt as z (z)}<button class="chip" onclick={() => suchen(z)}>{z}</button>{/each}
-          </div>
-        {/if}
-        <Unterwegs />
-      {:else}
-      <div class="unten">
-        <div>
-          {#if admin.token}
-            <h2 class="abschnitt">Zuletzt bewegt</h2>
-            {#if bewegt.length}
-              <div class="tafel">
-                {#each bewegt as b (b.id)}
-                  <div class="bzeile">
-                    <span class="bzeit">{zeitKurz(b.zeit)}</span>
-                    <span class="baktion">{aktionKurz(b.aktion)}</span>
-                    <span class="bgeraet">{b.anzahl > 1 ? `${b.anzahl} × ` : ''}{b.geraet}</span>
-                    <span class="bort">{[b.von, b.nach].filter(Boolean).join(' → ')}</span>
-                    <span class="bperson">{b.person}</span>
-                  </div>
-                {/each}
-              </div>
-            {:else}
-              <p class="grau">Noch keine Entnahmen oder Einlagerungen.</p>
-            {/if}
-          {/if}
-          <Unterwegs />
-        </div>
-        <aside>
+        <aside class="seite">
           {#if hinweise.length}
             <h2 class="abschnitt">Hinweise</h2>
             <div class="tafel">
@@ -372,15 +350,39 @@
               {/each}
             </div>
           {/if}
+          {#if admin.token}
+            <h2 class="abschnitt">Zuletzt bewegt</h2>
+            {#if bewegt.length}
+              <div class="tafel">
+                {#each bewegt as b (b.id)}
+                  <div class="bzeile">
+                    <div class="boben"><span class="baktion">{aktionKurz(b.aktion)}</span><span class="bzeit">{zeitKurz(b.zeit)}{b.person ? ` · ${b.person}` : ''}</span></div>
+                    <div class="bgeraet">{b.anzahl > 1 ? `${b.anzahl} × ` : ''}{b.geraet}</div>
+                    {#if b.von || b.nach}<div class="bort">{[b.von, b.nach].filter(Boolean).join(' → ')}</div>{/if}
+                  </div>
+                {/each}
+              </div>
+            {:else}
+              <p class="grau">Noch keine Entnahmen oder Einlagerungen.</p>
+            {/if}
+          {/if}
           {#if zuletzt.length}
             <h2 class="abschnitt">Zuletzt gesucht</h2>
             <div class="zuletzt">
               {#each zuletzt as z (z)}<button class="chip" onclick={() => suchen(z)}>{z}</button>{/each}
             </div>
           {/if}
+          <Unterwegs />
+          {#if !admin.token}
+            <h2 class="abschnitt">So geht's</h2>
+            <ol class="hilfe tafel">
+              <li><b>Gerät suchen</b> – Namen eintippen oder den Barcode scannen.</li>
+              <li><b>Platz ablesen</b> – Regal und Fach werden im Lagerplan rot gezeigt, mit Weg vom Eingang.</li>
+              <li><b>Entnehmen</b> – im Gerät auf „Gerät entnehmen“ tippen, damit der Bestand stimmt.</li>
+            </ol>
+          {/if}
         </aside>
       </div>
-      {/if}
     {/if}
 
     {#if laedt}<p class="grau">Suche …</p>{/if}
@@ -469,30 +471,38 @@
   main.breit { max-width: 1400px; }
 
   .abschnitt { font-size: 12px; text-transform: uppercase; letter-spacing: .09em; color: var(--grau); margin: 36px 0 12px; font-weight: 600; }
-  .leiste { display: grid; grid-template-columns: repeat(var(--n), minmax(136px, 1fr)); overflow-x: auto;
-    background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); }
-  .kachel { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px 10px 18px; font: inherit; color: var(--text);
-    background: none; border: 0; border-right: 1px solid var(--linie); cursor: pointer; transition: background .12s; min-width: 0; }
-  .kachel:last-child { border-right: 0; }
-  .kachel:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 4%, transparent); }
+  main.startseite { display: flex; flex-direction: column; min-height: calc(100vh - 61px); box-sizing: border-box; max-width: 1600px; }
+  .start { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; margin-top: 22px; min-height: 0; }
+  .kasten { display: grid; grid-template-columns: repeat(var(--sp), minmax(0, 1fr)); grid-template-rows: repeat(var(--rz), minmax(150px, 1fr));
+    gap: 1px; background: var(--linie); border: 1px solid var(--linie); border-radius: var(--r); overflow: hidden; align-self: stretch; }
+  .kachel { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 18px 12px; min-width: 0; min-height: 0;
+    font: inherit; color: var(--text); background: var(--flaeche); border: 0; cursor: pointer; transition: background .12s; }
+  .kachel:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 4%, var(--flaeche)); }
   .kachel.leer { cursor: default; }
-  .kachel.leer > * { opacity: .4; }
-  .klogo { width: 96px; height: 62px; object-fit: contain; margin-bottom: 6px; }
-  .kmono { display: grid; place-items: center; width: 62px; font-family: var(--mono); font-size: 22px; color: var(--grau);
+  .kachel.leer > * { opacity: .38; }
+  .kachel.frei { background: color-mix(in srgb, var(--flaeche) 45%, var(--bg)); cursor: default; }
+  .kbild { flex: 0 1 auto; width: 62%; height: 46%; max-height: 150px; min-height: 48px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; }
+  .klogo { width: 100%; height: 100%; object-fit: contain; }
+  .kmono { display: grid; place-items: center; aspect-ratio: 1; height: 100%; font-family: var(--mono); font-size: 28px; color: var(--grau);
     border: 1px dashed var(--linie-stark); border-radius: var(--r); }
-  .kname { font-size: 16px; font-weight: 500; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .kinfo { font-size: 12.5px; color: var(--grau); white-space: nowrap; }
+  .kname { font-size: 18px; font-weight: 500; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kinfo { font-size: 13px; color: var(--grau); white-space: nowrap; }
+  .kleer { grid-column: 1 / -1; padding: 20px; background: var(--flaeche); margin: 0; }
+  .seite { min-height: 0; overflow: auto; }
+  .seite > .abschnitt:first-child { margin-top: 0; }
+  .seite :global(.unterwegs) { margin-top: 28px; }
   .glogo { width: 56px; height: 28px; object-fit: contain; object-position: left center; }
-  .unten { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 32px; align-items: start; }
-  @media (max-width: 1000px) { .unten { grid-template-columns: 1fr; } }
+  @media (max-width: 1000px) { .start { grid-template-columns: 1fr; } main.startseite { min-height: 0; } }
+  .hilfe { margin: 0; padding: 6px 16px 6px 34px; font-size: 14px; line-height: 1.5; }
+  .hilfe li { padding: 8px 0; }
+  .hilfe li + li { border-top: 1px solid var(--linie); }
   .tafel { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); overflow: hidden; }
-  .bzeile { display: grid; grid-template-columns: 64px 104px minmax(0, 1fr) auto 90px; gap: 14px; align-items: center;
-    padding: 11px 16px; font-size: 14px; border-bottom: 1px solid var(--linie); }
+  .bzeile { padding: 10px 14px; font-size: 14px; border-bottom: 1px solid var(--linie); display: flex; flex-direction: column; gap: 3px; }
   .bzeile:last-child { border-bottom: 0; }
-  .bzeit, .bort, .bperson { color: var(--grau); }
-  .bperson { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .boben { display: flex; justify-content: space-between; gap: 10px; }
+  .bzeit, .bort { color: var(--grau); font-size: 12.5px; }
   .bgeraet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .baktion { justify-self: start; font-size: 12px; border: 1px solid var(--linie); border-radius: var(--r-klein); padding: 1px 7px; color: var(--grau); }
+  .baktion { font-size: 11.5px; border: 1px solid var(--linie); border-radius: var(--r-klein); padding: 0 6px; color: var(--grau); }
 
   .ergebniskopf { display: flex; align-items: center; justify-content: space-between; margin: 24px 0 8px; gap: 16px; }
   .ergebniskopf p { margin: 0; color: var(--grau); font-size: 14px; }

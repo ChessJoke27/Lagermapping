@@ -3,6 +3,11 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.8.1
+- Startseite füllt jetzt den ganzen Bildschirm: Konzerne als Raster („Setzkasten“), das sich der Anzahl anpasst – nie scrollen, die letzte Reihe wird mit leeren Fächern aufgefüllt.
+- Rechte Spalte mit Hinweisen, „Zuletzt bewegt“, „Zuletzt gesucht“, „Unterwegs“ und für Kunden einer kurzen Anleitung.
+- flex|pos-Logo wird mitgeliefert.
+
 ## 1.8.0
 - Neue Startseite: alle Konzerne in einer Leiste mit großen Logos (auch die, von denen gerade nichts im Lager ist), darunter „Zuletzt bewegt“ und rechts Hinweise und „Zuletzt gesucht“.
 - „Ohne Angabe“ heißt jetzt „flex|pos“.
