@@ -74,7 +74,8 @@ def main() -> None:
         sys.exit(1)
     # Kann das eingebaute Fenster kein WebGL 2 (ältere macOS-Versionen), stattdessen ein App-Fenster
     # in Chrome/Edge öffnen (ohne diese den Standardbrowser) – dort läuft die 3D-Ansicht. Wird beim ersten Mal erkannt und gemerkt.
-    merker = db.DATEN_ORDNER / "fenster" / "ohne-webgl2"
+    (db.DATEN_ORDNER / "fenster" / "ohne-webgl2").unlink(missing_ok=True)  # alter Merker (1.5.0): 3D läuft jetzt auch mit WebGL 1
+    merker = db.DATEN_ORDNER / "fenster" / "ohne-webgl"
     if merker.exists():
         lager_oeffnen(PORT, app_fenster=False, app_browser=True)
         return
@@ -110,10 +111,10 @@ def main() -> None:
 
     def webgl_pruefen() -> None:
         try:
-            ok = fenster.evaluate_js("document.createElement('canvas').getContext('webgl2') ? 'ja' : 'nein'")
+            ok = fenster.evaluate_js("document.createElement('canvas').getContext('webgl') ? 'ja' : 'nein'")
             if ok == "nein":  # (Mac liefert true/false teils als 1/0 – darum Text)
                 merker.parent.mkdir(parents=True, exist_ok=True)
-                merker.write_text("Dieses Programmfenster kann keine 3D-Ansicht (WebGL 2) – es wird Chrome/Edge bzw. der Standardbrowser benutzt.\n")
+                merker.write_text("Dieses Programmfenster kann keine 3D-Ansicht (kein WebGL) – es wird Chrome/Edge bzw. der Standardbrowser benutzt.\n")
                 lager_oeffnen(PORT, app_fenster=False, app_browser=True)
                 fenster.destroy()
         except Exception:

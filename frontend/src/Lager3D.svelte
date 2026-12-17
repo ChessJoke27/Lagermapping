@@ -750,7 +750,7 @@
 {#if kein3d}
   <div class="kein3d">
     <b>Die 3D-Ansicht ist in diesem Fenster nicht verfügbar.</b>
-    <span>Dieses Gerät unterstützt hier kein WebGL 2. In Chrome, Edge oder Firefox funktioniert sie.</span>
+    <span>Dieses Gerät unterstützt hier kein WebGL. In Chrome, Edge oder Firefox funktioniert sie.</span>
     <a class="knopf klein" href={location.href} target="_blank" rel="noopener">Im Browser öffnen</a>
   </div>
 {/if}

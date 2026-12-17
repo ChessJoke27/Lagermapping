@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.5.1
+- Die 3D-Ansicht funktioniert jetzt auch im Programmfenster älterer Macs (läuft nun auch ohne WebGL 2). Der Umweg über den Browser ist nur noch nötig, wenn gar kein 3D möglich ist.
+
 ## 1.5.0
 - Mac: Kann das Programmfenster keine 3D-Ansicht zeigen, öffnet sich mITs Lager jetzt zuverlässig in Chrome/Edge als App-Fenster – oder, falls keiner installiert ist, im Standardbrowser, wo die 3D-Ansicht funktioniert.
 
