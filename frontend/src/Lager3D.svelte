@@ -8,7 +8,7 @@
   import * as THREE from 'three';
   import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
   import { ui } from './zustand.svelte.js';
-  import { TYPEN, istWand, elementName, wandPunkt, wandLaenge, scharnierAmAnfang, schwenkRichtung } from './elementtypen.js';
+  import { TYPEN, istWand, wandPunkt, wandLaenge, scharnierAmAnfang, schwenkRichtung } from './elementtypen.js';
 
   let {
     raum,              // { breite, tiefe } in cm
@@ -296,9 +296,6 @@
         flaeche.rotation.x = -Math.PI / 2;
         flaeche.position.set(fx, 0.004, fz);
         scene.add(flaeche);
-        const s = schild(elementName(e), typ.farbe, 0.3);
-        s.position.set(mx, th + 0.3, mz);
-        scene.add(s);
       } else {
         const unten = 0.9, h = (e.hoehe || 120) * CM;
         const [gx, gz] = p(a + b / 2, -0.05);
@@ -309,9 +306,6 @@
         const rahmen = new THREE.LineSegments(new THREE.EdgesGeometry(glas.geometry), new THREE.LineBasicMaterial({ color: farbe }));
         rahmen.position.copy(glas.position);
         scene.add(rahmen);
-        const s = schild(elementName(e), typ.farbe, 0.24);
-        s.position.set(mx, unten + h + 0.25, mz);
-        scene.add(s);
       }
       return;
     }
@@ -352,9 +346,6 @@
     g.position.copy(mitte(e));
     g.rotation.y = (-Number(e.drehung) * Math.PI) / 180;
     scene.add(g);
-    const s = schild(elementName(e), typ.farbe, 0.22);
-    s.position.set(g.position.x, Math.min(h, 2.6) + 0.25, g.position.z);
-    scene.add(s);
   }
 
   // ------------------------------------------------------------ Weg

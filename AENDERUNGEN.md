@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.4.8
+- 3D-Ansicht: Keine Beschriftungen mehr an Pfeilern, Fenstern, Türen und Hindernissen – nur noch die Regale sind beschriftet.
+
 ## 1.4.7
 - Mac: Kann das Programmfenster keine 3D-Ansicht anzeigen (ältere macOS-Versionen), öffnet sich mITs Lager stattdessen automatisch als App-Fenster in Chrome bzw. Edge – dort funktioniert die 3D-Ansicht. Ist keiner der beiden installiert, erscheint ein Hinweis mit „Im Browser öffnen“.
 
