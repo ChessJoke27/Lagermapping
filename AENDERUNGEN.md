@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.4.6
+- Wenn GitHub nicht erreichbar ist, wird jetzt der genaue Grund angezeigt.
+
 ## 1.4.5
 - Logo für Denns ergänzt.
 

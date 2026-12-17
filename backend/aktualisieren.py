@@ -118,7 +118,8 @@ def pruefen(erzwingen: bool = False) -> dict:
             elif "CERTIFICATE" in str(e).upper():
                 grund = "Sichere Verbindung zu GitHub nicht möglich (Zertifikate fehlen). Bitte einmal das Programm neu installieren."
             else:
-                grund = f"GitHub nicht erreichbar – keine Internetverbindung? ({e.__class__.__name__})"
+                ursache = str(getattr(e, "reason", "") or e)[:160]
+                grund = f"GitHub nicht erreichbar – keine Internetverbindung? ({e.__class__.__name__}: {ursache})"
             info = dict(info, geprueft=time.time(), fehler=grund)
         _setzen("update_info", json.dumps(info))
     aktuell = _aktuell()
