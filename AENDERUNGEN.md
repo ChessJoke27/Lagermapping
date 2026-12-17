@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.4.9
+- Mac: „mITs Lager“ liegt jetzt als Programm mit Symbol im Ordner „Programme“ und wird einmalig ins Dock gelegt. Ein Klick darauf öffnet das Lager – auch nachdem das Fenster geschlossen wurde.
+
 ## 1.4.8
 - 3D-Ansicht: Keine Beschriftungen mehr an Pfeilern, Fenstern, Türen und Hindernissen – nur noch die Regale sind beschriftet.
 

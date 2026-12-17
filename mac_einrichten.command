@@ -112,35 +112,8 @@ launchctl bootout "gui/$(id -u)/$SERVER_ID" 2>/dev/null
 launchctl bootstrap "gui/$(id -u)" "$AGENTEN/$SERVER_ID.plist" 2>/dev/null || launchctl load -w "$AGENTEN/$SERVER_ID.plist"
 echo "Server-Autostart eingerichtet."
 
-# --- 3b. Programm „mITs Lager“ im Ordner Programme (eigenes Fenster, Symbol im Dock) ----
-APP="$HOME/Applications/mITs Lager.app"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cat > "$APP/Contents/MacOS/mITs Lager" <<SKRIPT
-#!/bin/bash
-cd "$ORDNER" && exec "$ORDNER/.venv/bin/python" -m backend.fenster "\$@"
-SKRIPT
-chmod +x "$APP/Contents/MacOS/mITs Lager"
-cat > "$APP/Contents/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>CFBundleName</key><string>mITs Lager</string>
-  <key>CFBundleDisplayName</key><string>mITs Lager</string>
-  <key>CFBundleIdentifier</key><string>de.lagerverwaltung.app</string>
-  <key>CFBundleExecutable</key><string>mITs Lager</string>
-  <key>CFBundleIconFile</key><string>lager</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>NSHighResolutionCapable</key><true/>
-</dict></plist>
-PLIST
-# Symbol (.icns) aus dem PNG erzeugen
-SET="$(mktemp -d)/lager.iconset"; mkdir -p "$SET"
-for g in 16 32 128 256 512; do
-  sips -z $g $g frontend/dist/icon-512.png --out "$SET/icon_${g}x${g}.png" >/dev/null 2>&1
-  sips -z $((g*2)) $((g*2)) frontend/dist/icon-512.png --out "$SET/icon_${g}x${g}@2x.png" >/dev/null 2>&1
-done
-iconutil -c icns "$SET" -o "$APP/Contents/Resources/lager.icns" 2>/dev/null
-echo "Programm „mITs Lager“ liegt jetzt in ~/Programme (zum Anheften ins Dock ziehen)."
+# --- 3b. Programm „mITs Lager“ mit Symbol in „Programme“ und im Dock -----------------
+.venv/bin/python -m backend.mac_app
 
 # --- 4. Browser im Vollbild bei Anmeldung (optional) ---------------------------
 echo

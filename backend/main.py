@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import sys
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Dict, List
@@ -25,7 +27,7 @@ from .netz import router as netz_router
 from .verwaltung import router as verwaltung_router
 from . import artikel as artikel_modul
 
-VERSION = "1.4.8"
+VERSION = "1.4.9"
 HOST = "127.0.0.1"
 PORT = 8765
 FRONTEND = db.BASIS / "frontend" / "dist"
@@ -59,6 +61,9 @@ async def _lebenszyklus(app):
     from .aktualisieren import taeglich_pruefen_starten
     taeglich_pruefen_starten()
     artikel_modul.logos_zuschneiden()
+    if sys.platform == "darwin":  # Programm mit Symbol in „Programme“ und im Dock (siehe mac_app.py)
+        from .mac_app import einrichten as mac_app_einrichten
+        threading.Thread(target=mac_app_einrichten, daemon=True).start()
     yield
 
 
