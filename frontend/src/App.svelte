@@ -42,7 +42,7 @@
   let bewegt = $state([]);
   $effect(() => {
     void status;
-    if (admin.token) api('/api/admin/verlauf?grenze=40')
+    if (admin.token) api('/api/admin/verlauf?grenze=400')
       .then((v) => (bewegt = v.filter((e) => e.geraet && BEWEGUNG.test(e.aktion)).slice(0, 7))).catch(() => {});
     else bewegt = [];
   });
@@ -56,12 +56,16 @@
     return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
   }
 
-  // Setzkasten: so viele Spalten, dass alle Konzerne ohne Scrollen passen; die letzte Reihe wird mit leeren Fächern aufgefüllt
-  let raster = $derived.by(() => {
+  // Konzerne gleichmäßig auf Reihen verteilen; jede Reihe füllt die volle Breite (z. B. 11 → 4 + 4 + 3).
+  // So bleibt nie eine Lücke, egal wie viele Konzerne es sind – und gescrollt wird auch nicht.
+  let reihen = $derived.by(() => {
     const n = konzerne.length;
-    const spalten = n <= 3 ? Math.max(n, 1) : n <= 8 ? 4 : n <= 15 ? 5 : 6;
-    const reihen = Math.max(1, Math.ceil(n / spalten));
-    return { spalten, reihen, frei: reihen * spalten - n };
+    if (!n) return [];
+    const max = n <= 4 ? n : n <= 12 ? 4 : n <= 20 ? 5 : 6;
+    const r = Math.ceil(n / max), basis = Math.floor(n / r), mehr = n % r;
+    const aus = []; let i = 0;
+    for (let z = 0; z < r; z++) { const m = basis + (z < mehr ? 1 : 0); aus.push(konzerne.slice(i, i + m)); i += m; }
+    return aus;
   });
 
   // Zuletzt gesucht (nur auf diesem Gerät gemerkt)
@@ -323,8 +327,10 @@
       <!-- Startseite füllt den Bildschirm: links alle Konzerne als „Setzkasten“ (passt sich an, nie scrollen,
            freie Fächer füllen die letzte Reihe), rechts eine Spalte mit Hinweisen, Bewegungen und Suchen -->
       <div class="start">
-        <section class="kasten" style="--sp: {raster.spalten}; --rz: {raster.reihen}">
-          {#each konzerne as k (k.id)}
+        <section class="kasten">
+          {#each reihen as reihe, ri (ri)}
+          <div class="kreihe">
+          {#each reihe as k (k.id)}
             <button class="kachel" class:leer={!k.stueck} disabled={!k.stueck} onclick={() => suchen(k.name)}
               title={k.stueck ? `Alle Geräte von ${k.name} anzeigen` : `${k.name}: zurzeit nichts im Lager`}>
               <span class="kbild">
@@ -335,7 +341,8 @@
               <span class="kinfo">{k.stueck ? `${k.stueck} Geräte · ${k.eintraege} Plätze` : 'zurzeit leer'}</span>
             </button>
           {/each}
-          {#each Array(raster.frei) as _, n (n)}<span class="kachel frei" aria-hidden="true"></span>{/each}
+          </div>
+          {/each}
           {#if konzerne.length === 0}<p class="grau kleer">Noch keine Konzerne angelegt.</p>{/if}
         </section>
 
@@ -473,15 +480,16 @@
   .abschnitt { font-size: 12px; text-transform: uppercase; letter-spacing: .09em; color: var(--grau); margin: 36px 0 12px; font-weight: 600; }
   main.startseite { display: flex; flex-direction: column; min-height: calc(100vh - 61px); box-sizing: border-box; max-width: 1600px; }
   .start { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; margin-top: 22px; min-height: 0; }
-  .kasten { display: grid; grid-template-columns: repeat(var(--sp), minmax(0, 1fr)); grid-template-rows: repeat(var(--rz), minmax(150px, 1fr));
-    gap: 1px; background: var(--linie); border: 1px solid var(--linie); border-radius: var(--r); overflow: hidden; align-self: stretch; }
+  .kasten { display: flex; flex-direction: column; gap: 1px; background: var(--linie); border: 1px solid var(--linie);
+    border-radius: var(--r); overflow: hidden; align-self: stretch; }
+  .kreihe { flex: 1 1 0; display: flex; gap: 1px; min-height: 150px; }
+  .kreihe .kachel { flex: 1 1 0; }
   .kachel { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 18px 12px; min-width: 0; min-height: 0;
     font: inherit; color: var(--text); background: var(--flaeche); border: 0; cursor: pointer; transition: background .12s; }
   .kachel:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 4%, var(--flaeche)); }
   .kachel.leer { cursor: default; }
   .kachel.leer > * { opacity: .38; }
-  .kachel.frei { background: color-mix(in srgb, var(--flaeche) 45%, var(--bg)); cursor: default; }
-  .kbild { flex: 0 1 auto; width: 62%; height: 46%; max-height: 150px; min-height: 48px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; }
+  .kbild { flex: 0 1 auto; width: 62%; max-width: 190px; height: 46%; max-height: 150px; min-height: 48px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; }
   .klogo { width: 100%; height: 100%; object-fit: contain; }
   .kmono { display: grid; place-items: center; aspect-ratio: 1; height: 100%; font-family: var(--mono); font-size: 28px; color: var(--grau);
     border: 1px dashed var(--linie-stark); border-radius: var(--r); }

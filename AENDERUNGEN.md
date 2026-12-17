@@ -3,6 +3,10 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.8.2
+- Startseite: Konzerne werden gleichmäßig auf die Reihen verteilt und jede Reihe füllt die ganze Breite (z. B. 11 → 4 + 4 + 3) – keine leeren Felder mehr.
+- „Zuletzt bewegt“ zeigt auch dann Bewegungen, wenn zuletzt viel in der Verwaltung geändert wurde.
+
 ## 1.8.1
 - Startseite füllt jetzt den ganzen Bildschirm: Konzerne als Raster („Setzkasten“), das sich der Anzahl anpasst – nie scrollen, die letzte Reihe wird mit leeren Fächern aufgefüllt.
 - Rechte Spalte mit Hinweisen, „Zuletzt bewegt“, „Zuletzt gesucht“, „Unterwegs“ und für Kunden einer kurzen Anleitung.
