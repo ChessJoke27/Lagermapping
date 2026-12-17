@@ -689,9 +689,16 @@
     merken('lager3d-weg', m);
   }
 
+  let kein3d = $state(false);
+
   onMount(() => {
     uhr = new THREE.Clock();
-    renderer = new THREE.WebGLRenderer({ antialias: true });
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+    } catch {
+      kein3d = true; // z. B. ältere Macs: Fenster ohne WebGL 2
+      return;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     box.appendChild(renderer.domElement);
     kamera = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
@@ -749,7 +756,14 @@
   });
 </script>
 
-<div class="drei" class:vollbild bind:this={box} style="height: {vollbild ? '100%' : hoehe + 'px'}">
+{#if kein3d}
+  <div class="kein3d">
+    <b>Die 3D-Ansicht ist in diesem Fenster nicht verfügbar.</b>
+    <span>Dieses Gerät unterstützt hier kein WebGL 2. In Chrome, Edge oder Firefox funktioniert sie.</span>
+    <a class="knopf klein" href={location.href} target="_blank" rel="noopener">Im Browser öffnen</a>
+  </div>
+{/if}
+<div class="drei" class:vollbild class:aus={kein3d} bind:this={box} style="height: {vollbild ? '100%' : hoehe + 'px'}">
   <div class="leiste oben">
     <div class="gruppe" role="group" aria-label="Wände">
       <span>Wände</span>
@@ -812,4 +826,7 @@
     position: absolute; left: 10px; bottom: 8px; font-size: 12px; color: var(--grau);
     background: color-mix(in srgb, var(--flaeche) 92%, transparent); padding: 3px 8px; border-radius: var(--r-klein); pointer-events: none;
   }
+  .aus { display: none; }
+  .kein3d { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px; border: 1px dashed var(--linie); border-radius: var(--r); color: var(--grau); }
+  .kein3d b { color: var(--text); }
 </style>

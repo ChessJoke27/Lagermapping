@@ -25,7 +25,7 @@ from .netz import router as netz_router
 from .verwaltung import router as verwaltung_router
 from . import artikel as artikel_modul
 
-VERSION = "1.4.6"
+VERSION = "1.4.7"
 HOST = "127.0.0.1"
 PORT = 8765
 FRONTEND = db.BASIS / "frontend" / "dist"

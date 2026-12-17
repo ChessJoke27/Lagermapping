@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.4.7
+- Mac: Kann das Programmfenster keine 3D-Ansicht anzeigen (ältere macOS-Versionen), öffnet sich mITs Lager stattdessen automatisch als App-Fenster in Chrome bzw. Edge – dort funktioniert die 3D-Ansicht. Ist keiner der beiden installiert, erscheint ein Hinweis mit „Im Browser öffnen“.
+
 ## 1.4.6
 - Wenn GitHub nicht erreichbar ist, wird jetzt der genaue Grund angezeigt, und nach 10 Minuten automatisch erneut gesucht (z. B. wenn das Internet beim Start noch nicht bereit war).
 

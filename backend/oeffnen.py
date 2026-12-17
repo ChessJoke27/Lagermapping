@@ -67,12 +67,12 @@ def programm_fenster(vollbild: bool = False) -> bool:
         return False
 
 
-def lager_oeffnen(port: int = 8765, app_fenster: bool = True) -> None:
+def lager_oeffnen(port: int = 8765, app_fenster: bool = True, app_browser: Optional[bool] = None) -> None:
     """Bevorzugt das eigene Programmfenster, sonst ein App-Fenster im Browser, sonst den Browser."""
     if app_fenster and programm_fenster():
         return
     url = adresse(port)
-    browser = _app_browser() if app_fenster else None
+    browser = _app_browser() if (app_fenster if app_browser is None else app_browser) else None
     if browser:
         try:
             subprocess.Popen([browser, f"--app={url}", "--window-size=1440,920", "--no-first-run"],

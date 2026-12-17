@@ -17,7 +17,7 @@ import time
 import urllib.request
 
 from . import db
-from .oeffnen import lager_oeffnen
+from .oeffnen import _app_browser, lager_oeffnen
 
 TITEL = "mITs Lager"
 PORT = 8765
@@ -72,6 +72,12 @@ def main() -> None:
     if not _server_laeuft() and not _server_im_hintergrund():
         print("Die Lagerverwaltung konnte nicht gestartet werden.")
         sys.exit(1)
+    # Kann das eingebaute Fenster kein WebGL 2 (ältere macOS-Versionen), stattdessen ein App-Fenster
+    # in Chrome/Edge öffnen – dort läuft die 3D-Ansicht. Wird beim ersten Mal erkannt und gemerkt.
+    merker = db.DATEN_ORDNER / "fenster" / "ohne-webgl2"
+    if merker.exists() and _app_browser():
+        lager_oeffnen(PORT, app_fenster=False, app_browser=True)
+        return
     try:
         import webview
     except ImportError:
@@ -97,10 +103,22 @@ def main() -> None:
             pass
     webview.settings["ALLOW_DOWNLOADS"] = True                 # Excel-Export, Sicherungen
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # Druckseiten öffnen im Browser (dort drucken / PDF)
-    webview.create_window(
+    fenster = webview.create_window(
         TITEL, URL, width=1440, height=920, min_size=(900, 620), fullscreen=vollbild,
         text_select=True, zoomable=True, background_color="#f6f6f7",
     )
+
+    def webgl_pruefen() -> None:
+        try:
+            if fenster.evaluate_js("!!document.createElement('canvas').getContext('webgl2')") is False and _app_browser():
+                merker.parent.mkdir(parents=True, exist_ok=True)
+                merker.write_text("Dieses Programmfenster kann keine 3D-Ansicht (WebGL 2) – es wird Chrome/Edge benutzt.\n")
+                lager_oeffnen(PORT, app_fenster=False, app_browser=True)
+                fenster.destroy()
+        except Exception:
+            pass
+    fenster.events.loaded += webgl_pruefen
+
     speicher = db.DATEN_ORDNER / "fenster"  # merkt sich z. B. Hell/Dunkel
     speicher.mkdir(parents=True, exist_ok=True)
     symbol = db.BASIS / ("lager.ico" if sys.platform == "win32" else "frontend/dist/icon-512.png")
