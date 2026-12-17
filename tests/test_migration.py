@@ -24,3 +24,18 @@ def test_alte_datenbank_wird_umgestellt(tmp_path, monkeypatch):
     assert con.execute("SELECT name, rolle, pin_hash FROM benutzer").fetchall() == [("Chef", "chef", "abc")]
     assert con.execute("SELECT name FROM artikel").fetchall() == [("Scanner",)]
     assert con.execute("SELECT COUNT(*) FROM einstellung WHERE schluessel LIKE 'pin_%'").fetchone()[0] == 0
+
+
+def test_gruppe_wird_entfernt(client, chef, lager):
+    from backend import db
+    with db.verbindung() as con:
+        f = con.execute("SELECT id FROM fach LIMIT 1").fetchone()[0]
+        k = con.execute("INSERT INTO konzern(name, farbe) VALUES('Testkette','#123456')").lastrowid
+        con.execute("INSERT INTO geraet(konzern_id, fach_id, name, anzahl) VALUES(?,?,'[Gruppe] Epson Bondrucker, dm',2)", (k, f))
+        con.execute("INSERT INTO geraet(konzern_id, fach_id, name, anzahl) VALUES(?,?,'Waage',1)", (k, f))
+        con.execute("INSERT INTO geraet(konzern_id, fach_id, name, anzahl) VALUES(?,?,'[Gruppe] Waage',3)", (k, f))
+    db.migrieren()
+    with db.verbindung() as con:
+        namen = {r["name"]: r["anzahl"] for r in con.execute("SELECT name, anzahl FROM geraet WHERE konzern_id=?", (k,))}
+        assert namen == {"Epson Bondrucker, dm": 2, "Waage": 4}
+        assert not con.execute("SELECT 1 FROM artikel WHERE name LIKE '%[Gruppe]%'").fetchone()

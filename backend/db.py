@@ -8,6 +8,7 @@ dadurch bleiben vorhandene Daten bei Updates erhalten.
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -208,8 +209,45 @@ def migrieren() -> int:
             con.executescript(sql)
             con.execute(f"PRAGMA user_version = {nummer}")
             version = nummer
+        gruppe_entfernen(con)
         artikel_abgleichen(con)
         return version
+
+
+GRUPPE = re.compile(r"\s*\[gruppe\]\s*", re.IGNORECASE)
+
+
+def ohne_gruppe(name: str) -> str:
+    """„[Gruppe] Epson Bondrucker, dm“ → „Epson Bondrucker, dm“ (Kennzeichen für Sammelartikel aus Business Central)."""
+    return GRUPPE.sub(" ", name or "").strip()
+
+
+def gruppe_entfernen(con: sqlite3.Connection) -> None:
+    """Entfernt „[Gruppe]“ aus allen Gerätenamen. Gibt es den Namen ohne „[Gruppe]“ schon, wird zusammengeführt."""
+    for r in con.execute("SELECT * FROM geraet WHERE name LIKE '%[Gruppe]%'").fetchall():
+        neu = ohne_gruppe(r["name"])
+        da = con.execute("SELECT id FROM geraet WHERE konzern_id IS ? AND fach_id IS ? AND name=? COLLATE NOCASE AND id<>?",
+                         (r["konzern_id"], r["fach_id"], neu, r["id"])).fetchone()
+        if da:
+            con.execute("UPDATE geraet SET anzahl=anzahl+? WHERE id=?", (r["anzahl"], da["id"]))
+            con.execute("DELETE FROM geraet WHERE id=?", (r["id"],))
+        else:
+            con.execute("UPDATE geraet SET name=? WHERE id=?", (neu, r["id"]))
+    for r in con.execute("SELECT * FROM artikel WHERE name LIKE '%[Gruppe]%'").fetchall():
+        neu = ohne_gruppe(r["name"])
+        da = con.execute("SELECT * FROM artikel WHERE konzern_id IS ? AND name=? COLLATE NOCASE AND id<>?",
+                         (r["konzern_id"], neu, r["id"])).fetchone()
+        if da:  # leere Felder des vorhandenen Artikels ergänzen, Codes zusammenführen
+            codes = "\n".join(dict.fromkeys(c for c in (da["codes"] + "\n" + r["codes"]).splitlines() if c.strip()))
+            con.execute("""UPDATE artikel SET codes=?, beschreibung=COALESCE(NULLIF(beschreibung,''),?),
+                           bereich=COALESCE(NULLIF(bereich,''),?), piktogramm=COALESCE(NULLIF(piktogramm,''),?),
+                           bild=COALESCE(NULLIF(bild,''),?) WHERE id=?""",
+                        (codes, r["beschreibung"], r["bereich"], r["piktogramm"], r["bild"], da["id"]))
+            con.execute("DELETE FROM artikel WHERE id=?", (r["id"],))
+        else:
+            con.execute("UPDATE artikel SET name=? WHERE id=?", (neu, r["id"]))
+    for r in con.execute("SELECT id, name FROM unterwegs WHERE name LIKE '%[Gruppe]%'").fetchall():
+        con.execute("UPDATE unterwegs SET name=? WHERE id=?", (ohne_gruppe(r["name"]), r["id"]))
 
 
 def artikel_abgleichen(con: sqlite3.Connection) -> None:

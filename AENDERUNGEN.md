@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.4.3
+- „[Gruppe]“ wird aus allen Gerätenamen entfernt (kam aus dem Business-Central-Export). Auch bei künftigen BC-Abgleichen wird es automatisch weggelassen.
+
 ## 1.4.2
 - Mac: Die Update-Suche funktioniert jetzt auch, wenn Python ohne eigene Zertifikate installiert wurde („GitHub nicht erreichbar (URLError)“).
 

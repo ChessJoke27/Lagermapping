@@ -558,7 +558,7 @@ def bc_lesen(inhalt: bytes) -> List[dict]:
     erg = []
     for z in zeilen[1:]:
         hol = lambda f: z[index[f]] if f in index and index[f] < len(z) else None  # noqa: E731
-        name = " ".join(str(hol("name") or "").split())
+        name = db.ohne_gruppe(" ".join(str(hol("name") or "").split()))
         if not name:
             continue
         firma = str(hol("firma") or "").strip() or "Ohne Angabe"
