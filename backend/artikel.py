@@ -184,7 +184,7 @@ def logo_vorlagen_uebernehmen() -> None:
         r = con.execute("SELECT wert FROM einstellung WHERE schluessel='logo_vorlagen'").fetchone()
         erledigt = set(json.loads(r["wert"])) if r else set()
         for k in con.execute("SELECT id, name FROM konzern").fetchall():
-            vorlage = ordner / f"{k['name'].strip().lower()}.png"
+            vorlage = ordner / (re.sub(r"[^a-z0-9äöüß]", "", k["name"].lower()) + ".png")  # „flex|pos“ → flexpos.png
             ziel = db.LOGO_ORDNER / f"k{k['id']}.png"
             if vorlage.is_file() and vorlage.name not in erledigt:
                 if not ziel.exists():

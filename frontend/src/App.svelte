@@ -38,6 +38,24 @@
     else hinweise = [];
   });
 
+  // Zuletzt bewegt (nur für Angemeldete): Entnahmen, Einlagerungen, Umlagerungen …
+  let bewegt = $state([]);
+  $effect(() => {
+    void status;
+    if (admin.token) api('/api/admin/verlauf?grenze=40')
+      .then((v) => (bewegt = v.filter((e) => e.geraet && BEWEGUNG.test(e.aktion)).slice(0, 7))).catch(() => {});
+    else bewegt = [];
+  });
+  const BEWEGUNG = /^(Entn|Eingelagert|Umgelagert|Verbaut|Zurück)/;
+  const aktionKurz = (a) => (a.startsWith('Entnahme (Rückgabe') ? 'Mitgenommen' : a.startsWith('Entn') ? 'Entnommen' : a);
+  function zeitKurz(z) {
+    const d = new Date(z.replace(' ', 'T')), heute = new Date();
+    const tage = Math.round((new Date(heute.toDateString()) - new Date(d.toDateString())) / 864e5);
+    if (tage === 0) return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    if (tage === 1) return 'Gestern';
+    return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+  }
+
   // Zuletzt gesucht (nur auf diesem Gerät gemerkt)
   function zuletztLesen() { try { return JSON.parse(localStorage.getItem('lager.zuletzt') || '[]'); } catch { return []; } }
   let zuletzt = $state(zuletztLesen());
@@ -280,22 +298,6 @@
         </section>
       {/each}
     {:else}
-      {#if hinweise.length}
-        <div class="hinweise">
-          {#each hinweise as h (h.art)}
-            <button class="hinweis" onclick={() => { if (h.ziel !== 'unterwegs') { verwaltungStart = h.ziel; ansicht = 'verwaltung'; } else document.querySelector('.unterwegs')?.scrollIntoView({ behavior: 'smooth' }); }}>
-              <span class="hpunkt" data-art={h.art}></span>{h.text}<span class="hpfeil">›</span>
-            </button>
-          {/each}
-        </div>
-      {/if}
-      {#if zuletzt.length}
-        <div class="zuletzt">
-          <span class="grau">Zuletzt gesucht:</span>
-          {#each zuletzt as z (z)}<button class="chip" onclick={() => suchen(z)}>{z}</button>{/each}
-        </div>
-      {/if}
-      <Unterwegs />
       {#if status?.neu}
         <section class="neuanfang">
           <h2>Willkommen – das Lager ist noch leer</h2>
@@ -309,24 +311,76 @@
           <p class="grau klein">Oder neu anfangen: oben rechts auf „Verwaltung“, eine PIN festlegen und den Lagerplan anlegen.</p>
         </section>
       {/if}
-      <h2 class="abschnitt">Nach Konzern stöbern</h2>
-      {#if konzerne.filter((k) => k.stueck > 0).length === 0}
-        <p class="grau">Noch keine Geräte erfasst.{admin.token ? ' Oben auf „+ Gerät einlagern“ klicken.' : ''}</p>
-      {/if}
-      <div class="konzerne">
-        {#each konzerne.filter((k) => k.stueck > 0) as k (k.id)}
-          <button class="konzern" style="--farbe: {k.farbe}" onclick={() => suchen(k.name)}>
-            <span class="mitlogo">
+
+      <h2 class="abschnitt">Konzerne</h2>
+      {#if konzerne.length === 0}
+        <p class="grau">Noch keine Konzerne angelegt.</p>
+      {:else}
+        <!-- Alle Konzerne in einer Leiste, die immer genau die Breite füllt (bei vielen: seitlich schieben) -->
+        <div class="leiste" style="--n: {konzerne.length}">
+          {#each konzerne as k (k.id)}
+            <button class="kachel" class:leer={!k.stueck} disabled={!k.stueck} onclick={() => suchen(k.name)}
+              title={k.stueck ? `Alle Geräte von ${k.name} anzeigen` : `${k.name}: zurzeit nichts im Lager`}>
               {#if k.logo}<img class="klogo" src={k.logo} alt="" />
-              {:else}<span class="klogo kmono">{k.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>{/if}
-              <span class="text">
-                <span class="name">{k.name}</span>
-                <span class="info">{k.stueck} Geräte · {k.eintraege} Plätze</span>
-              </span>
-            </span>
-          </button>
-        {/each}
+              {:else}<span class="klogo kmono">{k.name.split(/[\s|]+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>{/if}
+              <span class="kname">{k.name}</span>
+              <span class="kinfo">{k.stueck ? `${k.stueck} Geräte · ${k.eintraege} Plätze` : 'leer'}</span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+
+      {#if !admin.token}
+        {#if zuletzt.length}
+          <h2 class="abschnitt">Zuletzt gesucht</h2>
+          <div class="zuletzt">
+            {#each zuletzt as z (z)}<button class="chip" onclick={() => suchen(z)}>{z}</button>{/each}
+          </div>
+        {/if}
+        <Unterwegs />
+      {:else}
+      <div class="unten">
+        <div>
+          {#if admin.token}
+            <h2 class="abschnitt">Zuletzt bewegt</h2>
+            {#if bewegt.length}
+              <div class="tafel">
+                {#each bewegt as b (b.id)}
+                  <div class="bzeile">
+                    <span class="bzeit">{zeitKurz(b.zeit)}</span>
+                    <span class="baktion">{aktionKurz(b.aktion)}</span>
+                    <span class="bgeraet">{b.anzahl > 1 ? `${b.anzahl} × ` : ''}{b.geraet}</span>
+                    <span class="bort">{[b.von, b.nach].filter(Boolean).join(' → ')}</span>
+                    <span class="bperson">{b.person}</span>
+                  </div>
+                {/each}
+              </div>
+            {:else}
+              <p class="grau">Noch keine Entnahmen oder Einlagerungen.</p>
+            {/if}
+          {/if}
+          <Unterwegs />
+        </div>
+        <aside>
+          {#if hinweise.length}
+            <h2 class="abschnitt">Hinweise</h2>
+            <div class="tafel">
+              {#each hinweise as h (h.art)}
+                <button class="hinweis" onclick={() => { if (h.ziel !== 'unterwegs') { verwaltungStart = h.ziel; ansicht = 'verwaltung'; } else document.querySelector('.unterwegs')?.scrollIntoView({ behavior: 'smooth' }); }}>
+                  <span class="hpunkt" data-art={h.art}></span><span>{h.text}</span><span class="hpfeil">›</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+          {#if zuletzt.length}
+            <h2 class="abschnitt">Zuletzt gesucht</h2>
+            <div class="zuletzt">
+              {#each zuletzt as z (z)}<button class="chip" onclick={() => suchen(z)}>{z}</button>{/each}
+            </div>
+          {/if}
+        </aside>
       </div>
+      {/if}
     {/if}
 
     {#if laedt}<p class="grau">Suche …</p>{/if}
@@ -415,21 +469,30 @@
   main.breit { max-width: 1400px; }
 
   .abschnitt { font-size: 12px; text-transform: uppercase; letter-spacing: .09em; color: var(--grau); margin: 36px 0 12px; font-weight: 600; }
-  .konzerne { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
-  .konzern {
-    text-align: left; padding: 26px 30px; border-radius: var(--r); cursor: pointer; color: var(--text);
-    background: var(--flaeche); border: 1px solid var(--linie); min-height: 150px;
-    display: flex; flex-direction: column; justify-content: center; gap: 6px; transition: border-color .12s, background .12s;
-  }
-  .konzern:hover { border-color: var(--grau); }
-  .konzern .name { font-size: 25px; font-weight: 600; letter-spacing: -.01em; }
-  .mitlogo { display: flex; align-items: center; gap: 28px; min-width: 0; }
-  .mitlogo .text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .klogo { flex: none; width: 124px; height: 92px; object-fit: contain; object-position: center; }
-  .glogo { width: 56px; height: 28px; object-fit: contain; object-position: left center; }
-  .konzern .info { color: var(--grau); font-size: 15px; }
-  .kmono { display: grid; place-items: center; font-family: var(--mono); font-size: 32px; color: var(--grau);
+  .leiste { display: grid; grid-template-columns: repeat(var(--n), minmax(136px, 1fr)); overflow-x: auto;
+    background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); }
+  .kachel { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px 10px 18px; font: inherit; color: var(--text);
+    background: none; border: 0; border-right: 1px solid var(--linie); cursor: pointer; transition: background .12s; min-width: 0; }
+  .kachel:last-child { border-right: 0; }
+  .kachel:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 4%, transparent); }
+  .kachel.leer { cursor: default; }
+  .kachel.leer > * { opacity: .4; }
+  .klogo { width: 96px; height: 62px; object-fit: contain; margin-bottom: 6px; }
+  .kmono { display: grid; place-items: center; width: 62px; font-family: var(--mono); font-size: 22px; color: var(--grau);
     border: 1px dashed var(--linie-stark); border-radius: var(--r); }
+  .kname { font-size: 16px; font-weight: 500; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kinfo { font-size: 12.5px; color: var(--grau); white-space: nowrap; }
+  .glogo { width: 56px; height: 28px; object-fit: contain; object-position: left center; }
+  .unten { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+  @media (max-width: 1000px) { .unten { grid-template-columns: 1fr; } }
+  .tafel { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); overflow: hidden; }
+  .bzeile { display: grid; grid-template-columns: 64px 104px minmax(0, 1fr) auto 90px; gap: 14px; align-items: center;
+    padding: 11px 16px; font-size: 14px; border-bottom: 1px solid var(--linie); }
+  .bzeile:last-child { border-bottom: 0; }
+  .bzeit, .bort, .bperson { color: var(--grau); }
+  .bperson { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bgeraet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .baktion { justify-self: start; font-size: 12px; border: 1px solid var(--linie); border-radius: var(--r-klein); padding: 1px 7px; color: var(--grau); }
 
   .ergebniskopf { display: flex; align-items: center; justify-content: space-between; margin: 24px 0 8px; gap: 16px; }
   .ergebniskopf p { margin: 0; color: var(--grau); font-size: 14px; }
@@ -467,14 +530,14 @@
   .meldung { display: flex; align-items: center; gap: 16px; }
   .meldeknopf { background: transparent; color: inherit; border: 1px solid currentColor; border-radius: var(--r); padding: 5px 11px; font-weight: 550; font-size: 13.5px; opacity: .9; cursor: pointer; white-space: nowrap; }
   @keyframes hoch { from { opacity: 0; transform: translate(-50%, 10px); } }
-  .hinweise { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 18px; }
   .hinweis { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; font-size: 14px; cursor: pointer;
-    color: var(--text); background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 10px 14px; }
-  .hinweis:hover { border-color: var(--grau); }
+    color: var(--text); background: none; border: 0; border-bottom: 1px solid var(--linie); padding: 12px 16px; }
+  .hinweis:last-child { border-bottom: 0; }
+  .hinweis:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
   .hpunkt { width: 8px; height: 8px; border-radius: 50%; background: #d97706; flex: none; }
   .hpunkt[data-art="nachbestellen"] { background: #dc2626; }
   .hpfeil { margin-left: auto; color: var(--grau); }
-  .zuletzt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 18px; font-size: 13px; }
+  .zuletzt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
   .chip { font: inherit; font-size: 13px; cursor: pointer; color: var(--text); background: var(--flaeche);
     border: 1px solid var(--linie); border-radius: 999px; padding: 4px 11px; }
   .chip:hover { border-color: var(--grau); }

@@ -3,6 +3,10 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.8.0
+- Neue Startseite: alle Konzerne in einer Leiste mit großen Logos (auch die, von denen gerade nichts im Lager ist), darunter „Zuletzt bewegt“ und rechts Hinweise und „Zuletzt gesucht“.
+- „Ohne Angabe“ heißt jetzt „flex|pos“.
+
 ## 1.7.0
 - Neues, ruhigeres Design: eigene Schrift (IBM Plex, läuft offline), Schriftzug „mITs Lager“, feine Linien statt Schatten und bunter Streifen.
 - Startseite: große Konzern-Kacheln mit großen Logos; die Fläche wird besser genutzt.

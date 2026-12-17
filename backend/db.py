@@ -210,6 +210,7 @@ def migrieren() -> int:
             con.execute(f"PRAGMA user_version = {nummer}")
             version = nummer
         gruppe_entfernen(con)
+        ohne_angabe_umbenennen(con)
         artikel_abgleichen(con)
         return version
 
@@ -220,6 +221,15 @@ GRUPPE = re.compile(r"\s*\[gruppe\]\s*", re.IGNORECASE)
 def ohne_gruppe(name: str) -> str:
     """„[Gruppe] Epson Bondrucker, dm“ → „Epson Bondrucker, dm“ (Kennzeichen für Sammelartikel aus Business Central)."""
     return GRUPPE.sub(" ", name or "").strip()
+
+
+def ohne_angabe_umbenennen(con: sqlite3.Connection) -> None:
+    """Einmalig: Konzern „Ohne Angabe“ heißt jetzt „flex|pos“ (wird nur einmal gemacht, danach frei änderbar)."""
+    if con.execute("SELECT 1 FROM einstellung WHERE schluessel='umbenannt_flexpos'").fetchone():
+        return
+    if not con.execute("SELECT 1 FROM konzern WHERE name='flex|pos' COLLATE NOCASE").fetchone():
+        con.execute("UPDATE konzern SET name='flex|pos' WHERE name='Ohne Angabe' COLLATE NOCASE")
+    con.execute("INSERT OR REPLACE INTO einstellung(schluessel, wert) VALUES('umbenannt_flexpos', '1')")
 
 
 def gruppe_entfernen(con: sqlite3.Connection) -> None:
