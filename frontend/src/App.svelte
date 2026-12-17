@@ -56,16 +56,22 @@
     return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
   }
 
+  // Darstellung der Startseite: Leiste (Standard), Raster oder Tabelle – wird auf diesem Gerät gemerkt
+  let startDesign = $state((() => { try { return localStorage.getItem('lager.startansicht') || 'leiste'; } catch { return 'leiste'; } })());
+  function designSetzen(d) { startDesign = d; try { localStorage.setItem('lager.startansicht', d); } catch {} }
+  const kuerzel = (n) => n.split(/[\s|]+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  // Erst die mit Bestand, dann die leeren – jeweils alphabetisch
+  let sortiert = $derived([...konzerne].sort((a, b) => (!a.stueck - !b.stueck) || a.name.localeCompare(b.name, 'de', { sensitivity: 'base' })));
+  let gesamtStueck = $derived(konzerne.reduce((s, k) => s + k.stueck, 0));
+
   // Konzerne gleichmäßig auf Reihen verteilen; jede Reihe füllt die volle Breite (z. B. 11 → 4 + 4 + 3).
   // So bleibt nie eine Lücke, egal wie viele Konzerne es sind – und gescrollt wird auch nicht.
   let reihen = $derived.by(() => {
     const n = konzerne.length;
     if (!n) return [];
-    const max = n <= 4 ? n : n <= 12 ? 4 : n <= 20 ? 5 : 6;
+    const max = startDesign === 'leiste' ? Math.min(n, 10) : n <= 4 ? n : n <= 12 ? 4 : n <= 20 ? 5 : 6;
     const r = Math.ceil(n / max), basis = Math.floor(n / r), mehr = n % r;
     const aus = []; let i = 0;
-    // Erst die mit Bestand, dann die leeren – jeweils alphabetisch
-    const sortiert = [...konzerne].sort((a, b) => (!a.stueck - !b.stueck) || a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }));
     for (let z = 0; z < r; z++) { const m = basis + (z < mehr ? 1 : 0); aus.push(sortiert.slice(i, i + m)); i += m; }
     return aus;
   });
@@ -275,7 +281,7 @@
   </div>
 {/if}
 
-<main class:breit={ansicht === 'verwaltung'} class:startseite={ansicht === 'suche' && !ergebnis && !status?.neu}>
+<main class:breit={ansicht === 'verwaltung'} class:startseite={ansicht === 'suche' && !ergebnis && !status?.neu && startDesign !== 'leiste'}>
   {#if ansicht === 'verwaltung' && admin.token}
     {#key verwaltungStart}<Verwaltung start={verwaltungStart} />{/key}
   {:else}
@@ -326,72 +332,115 @@
         </section>
       {/if}
 
-      <!-- Startseite füllt den Bildschirm: links alle Konzerne als „Setzkasten“ (passt sich an, nie scrollen,
-           freie Fächer füllen die letzte Reihe), rechts eine Spalte mit Hinweisen, Bewegungen und Suchen -->
-      <div class="start">
-        <section class="kasten">
-          {#each reihen as reihe, ri (ri)}
-          <div class="kreihe">
-          {#each reihe as k (k.id)}
-            <button class="kachel" class:leer={!k.stueck} disabled={!k.stueck} onclick={() => suchen(k.name)}
-              title={k.stueck ? `Alle Geräte von ${k.name} anzeigen` : `${k.name}: zurzeit nichts im Lager`}>
-              <span class="kbild">
-                {#if k.logo}<img class="klogo" src={k.logo} alt="" />
-                {:else}<span class="kmono">{k.name.split(/[\s|]+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>{/if}
-              </span>
-              <span class="kname">{k.name}</span>
-              <span class="kinfo">{k.stueck ? `${k.stueck} Geräte · ${k.eintraege} Plätze` : 'zurzeit leer'}</span>
-            </button>
-          {/each}
+      {#snippet hinweisListe()}
+        {#if hinweise.length}
+          <h2 class="abschnitt">Hinweise</h2>
+          <div class="tafel">
+            {#each hinweise as h (h.art)}
+              <button class="hinweis" onclick={() => { if (h.ziel !== 'unterwegs') { verwaltungStart = h.ziel; ansicht = 'verwaltung'; } else document.querySelector('.unterwegs')?.scrollIntoView({ behavior: 'smooth' }); }}>
+                <span class="hpunkt" data-art={h.art}></span><span>{h.text}</span><span class="hpfeil">›</span>
+              </button>
+            {/each}
           </div>
+        {/if}
+      {/snippet}
+      {#snippet bewegtListe()}
+        {#if admin.token}
+          <h2 class="abschnitt">Zuletzt bewegt</h2>
+          {#if bewegt.length}
+            <div class="tafel">
+              {#each bewegt as b (b.id)}
+                <div class="bzeile">
+                  <div class="boben"><span class="baktion">{aktionKurz(b.aktion)}</span><span class="bzeit">{zeitKurz(b.zeit)}{b.person ? ` · ${b.person}` : ''}</span></div>
+                  <div class="bgeraet">{b.anzahl > 1 ? `${b.anzahl} × ` : ''}{b.geraet}</div>
+                  {#if b.von || b.nach}<div class="bort">{[b.von, b.nach].filter(Boolean).join(' → ')}</div>{/if}
+                </div>
+              {/each}
+            </div>
+          {:else}
+            <p class="grau">Noch keine Entnahmen oder Einlagerungen.</p>
+          {/if}
+        {/if}
+      {/snippet}
+      {#snippet zuletztListe()}
+        {#if zuletzt.length}
+          <h2 class="abschnitt">Zuletzt gesucht</h2>
+          <div class="zuletzt">
+            {#each zuletzt as z (z)}<button class="chip" onclick={() => suchen(z)}>{z}</button>{/each}
+          </div>
+        {/if}
+      {/snippet}
+      {#snippet hilfe()}
+        {#if !admin.token}
+          <h2 class="abschnitt">So geht's</h2>
+          <ol class="hilfe tafel">
+            <li><b>Gerät suchen</b> – Namen eintippen oder den Barcode scannen.</li>
+            <li><b>Platz ablesen</b> – Regal und Fach werden im Lagerplan rot gezeigt, mit Weg vom Eingang.</li>
+            <li><b>Entnehmen</b> – im Gerät auf „Gerät entnehmen“ tippen, damit der Bestand stimmt.</li>
+          </ol>
+        {/if}
+      {/snippet}
+      {#snippet kachel(k)}
+        <button class="kachel" class:leer={!k.stueck} disabled={!k.stueck} onclick={() => suchen(k.name)}
+          title={k.stueck ? `Alle Geräte von ${k.name} anzeigen` : `${k.name}: zurzeit nichts im Lager`}>
+          <span class="kbild">
+            {#if k.logo}<img class="klogo" src={k.logo} alt="" />
+            {:else}<span class="kmono">{kuerzel(k.name)}</span>{/if}
+          </span>
+          <span class="kname">{k.name}</span>
+          <span class="kinfo">{k.stueck ? `${k.stueck} Geräte · ${k.eintraege} Plätze` : 'zurzeit leer'}</span>
+        </button>
+      {/snippet}
+
+      <div class="startkopf">
+        <h2 class="abschnitt">Konzerne</h2>
+        <div class="umschalter" role="group" aria-label="Darstellung der Konzerne">
+          {#each [['leiste', 'Leiste'], ['raster', 'Raster'], ['tabelle', 'Tabelle']] as [wert, text] (wert)}
+            <button class:an={startDesign === wert} onclick={() => designSetzen(wert)}>{text}</button>
+          {/each}
+        </div>
+      </div>
+
+      {#if startDesign === 'leiste'}
+        <!-- Entwurf C: Logo-Leiste über die volle Breite, darunter Bewegungen und Infos -->
+        <section class="kasten leiste">
+          {#each reihen as reihe, ri (ri)}
+            <div class="kreihe">{#each reihe as k (k.id)}{@render kachel(k)}{/each}</div>
           {/each}
           {#if konzerne.length === 0}<p class="grau kleer">Noch keine Konzerne angelegt.</p>{/if}
         </section>
-
-        <aside class="seite">
-          {#if hinweise.length}
-            <h2 class="abschnitt">Hinweise</h2>
-            <div class="tafel">
-              {#each hinweise as h (h.art)}
-                <button class="hinweis" onclick={() => { if (h.ziel !== 'unterwegs') { verwaltungStart = h.ziel; ansicht = 'verwaltung'; } else document.querySelector('.unterwegs')?.scrollIntoView({ behavior: 'smooth' }); }}>
-                  <span class="hpunkt" data-art={h.art}></span><span>{h.text}</span><span class="hpfeil">›</span>
+        <div class="unten">
+          <div>{@render bewegtListe()}{@render hilfe()}</div>
+          <aside>{@render hinweisListe()}{@render zuletztListe()}<Unterwegs /></aside>
+        </div>
+      {:else}
+        <!-- Raster (füllt den Bildschirm) oder Tabelle mit Anteil am Lager – rechts eine Spalte mit Infos -->
+        <div class="start">
+          {#if startDesign === 'raster'}
+            <section class="kasten">
+              {#each reihen as reihe, ri (ri)}
+                <div class="kreihe">{#each reihe as k (k.id)}{@render kachel(k)}{/each}</div>
+              {/each}
+              {#if konzerne.length === 0}<p class="grau kleer">Noch keine Konzerne angelegt.</p>{/if}
+            </section>
+          {:else}
+            <section class="ktabelle tafel">
+              <div class="tzeile tkopf"><span></span><span>Konzern</span><span class="rechts">Geräte</span><span class="rechts">Plätze</span><span>Anteil am Lager</span></div>
+              {#each sortiert as k (k.id)}
+                <button class="tzeile" class:leer={!k.stueck} disabled={!k.stueck} onclick={() => suchen(k.name)}>
+                  <span class="tlogo">{#if k.logo}<img src={k.logo} alt="" />{:else}<span class="kmono">{kuerzel(k.name)}</span>{/if}</span>
+                  <span class="tname">{k.name}</span>
+                  <span class="rechts">{k.stueck || '–'}</span>
+                  <span class="rechts grau">{k.eintraege || '–'}</span>
+                  <span class="balken"><i style="width: {gesamtStueck ? (k.stueck / gesamtStueck) * 100 : 0}%"></i><small>{gesamtStueck && k.stueck ? Math.round((k.stueck / gesamtStueck) * 100) + ' %' : ''}</small></span>
                 </button>
               {/each}
-            </div>
+              <div class="tzeile tsumme"><span></span><span>Gesamt</span><span class="rechts">{gesamtStueck}</span><span class="rechts grau">{konzerne.reduce((s, k) => s + k.eintraege, 0)}</span><span></span></div>
+            </section>
           {/if}
-          {#if admin.token}
-            <h2 class="abschnitt">Zuletzt bewegt</h2>
-            {#if bewegt.length}
-              <div class="tafel">
-                {#each bewegt as b (b.id)}
-                  <div class="bzeile">
-                    <div class="boben"><span class="baktion">{aktionKurz(b.aktion)}</span><span class="bzeit">{zeitKurz(b.zeit)}{b.person ? ` · ${b.person}` : ''}</span></div>
-                    <div class="bgeraet">{b.anzahl > 1 ? `${b.anzahl} × ` : ''}{b.geraet}</div>
-                    {#if b.von || b.nach}<div class="bort">{[b.von, b.nach].filter(Boolean).join(' → ')}</div>{/if}
-                  </div>
-                {/each}
-              </div>
-            {:else}
-              <p class="grau">Noch keine Entnahmen oder Einlagerungen.</p>
-            {/if}
-          {/if}
-          {#if zuletzt.length}
-            <h2 class="abschnitt">Zuletzt gesucht</h2>
-            <div class="zuletzt">
-              {#each zuletzt as z (z)}<button class="chip" onclick={() => suchen(z)}>{z}</button>{/each}
-            </div>
-          {/if}
-          <Unterwegs />
-          {#if !admin.token}
-            <h2 class="abschnitt">So geht's</h2>
-            <ol class="hilfe tafel">
-              <li><b>Gerät suchen</b> – Namen eintippen oder den Barcode scannen.</li>
-              <li><b>Platz ablesen</b> – Regal und Fach werden im Lagerplan rot gezeigt, mit Weg vom Eingang.</li>
-              <li><b>Entnehmen</b> – im Gerät auf „Gerät entnehmen“ tippen, damit der Bestand stimmt.</li>
-            </ol>
-          {/if}
-        </aside>
-      </div>
+          <aside class="seite">{@render hinweisListe()}{@render bewegtListe()}{@render zuletztListe()}<Unterwegs />{@render hilfe()}</aside>
+        </div>
+      {/if}
     {/if}
 
     {#if laedt}<p class="grau">Suche …</p>{/if}
@@ -481,7 +530,7 @@
 
   .abschnitt { font-size: 12px; text-transform: uppercase; letter-spacing: .09em; color: var(--grau); margin: 36px 0 12px; font-weight: 600; }
   main.startseite { display: flex; flex-direction: column; min-height: calc(100vh - 61px); box-sizing: border-box; max-width: 1600px; }
-  .start { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; margin-top: 22px; min-height: 0; }
+  .start { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; margin-top: 12px; min-height: 0; }
   .kasten { display: flex; flex-direction: column; gap: 1px; background: var(--linie); border: 1px solid var(--linie);
     border-radius: var(--r); overflow: hidden; align-self: stretch; }
   .kreihe { flex: 1 1 0; display: flex; gap: 1px; min-height: 150px; }
@@ -501,6 +550,39 @@
   .seite { min-height: 0; overflow: auto; }
   .seite > .abschnitt:first-child { margin-top: 0; }
   .seite :global(.unterwegs) { margin-top: 28px; }
+  .startkopf { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 22px; }
+  .startkopf .abschnitt { margin: 0; }
+  .umschalter { display: inline-flex; border: 1px solid var(--linie); border-radius: var(--r); overflow: hidden; }
+  .umschalter button { font: inherit; font-size: 12.5px; padding: 4px 12px; background: none; border: 0; color: var(--grau); cursor: pointer; }
+  .umschalter button + button { border-left: 1px solid var(--linie); }
+  .umschalter button.an { background: var(--dunkel); color: var(--auf-dunkel); }
+  .kasten.leiste { margin-top: 12px; }
+  .kasten.leiste .kreihe { min-height: 0; flex: none; }
+  .kasten.leiste .kachel { padding: 22px 8px 16px; }
+  .kasten.leiste .kbild { width: 90px; height: 60px; min-height: 0; margin-bottom: 4px; }
+  .kasten.leiste .kname { font-size: 15.5px; }
+  .kasten.leiste .kinfo { font-size: 12px; }
+  .kasten.leiste .kmono { font-size: 20px; }
+  .unten { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+  .unten aside :global(.unterwegs) { margin-top: 28px; }
+  @media (max-width: 1000px) { .unten { grid-template-columns: 1fr; } }
+  .ktabelle { align-self: start; }
+  .tzeile { display: grid; grid-template-columns: 88px minmax(0, 1.2fr) 90px 80px minmax(0, 1.6fr); gap: 18px; align-items: center;
+    width: 100%; padding: 12px 20px; font: inherit; font-size: 15px; color: var(--text); text-align: left;
+    background: none; border: 0; border-bottom: 1px solid var(--linie); cursor: pointer; }
+  button.tzeile:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 4%, transparent); }
+  .tzeile.leer { cursor: default; }
+  .tzeile.leer > * { opacity: .4; }
+  .tkopf { cursor: default; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--grau); font-weight: 600; padding: 10px 20px; }
+  .tsumme { cursor: default; border-bottom: 0; font-weight: 600; }
+  .tlogo { height: 40px; display: flex; align-items: center; justify-content: center; }
+  .tlogo img { width: 100%; height: 100%; object-fit: contain; }
+  .tlogo .kmono { height: 38px; font-size: 14px; }
+  .tname { font-size: 16.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rechts { text-align: right; }
+  .balken { display: flex; align-items: center; gap: 10px; }
+  .balken i { display: block; height: 6px; border-radius: 3px; background: var(--akzent); min-width: 0; }
+  .balken small { color: var(--grau); font-size: 12px; }
   .glogo { width: 56px; height: 28px; object-fit: contain; object-position: left center; }
   @media (max-width: 1000px) { .start { grid-template-columns: 1fr; } main.startseite { min-height: 0; } }
   .hilfe { margin: 0; padding: 6px 16px 6px 34px; font-size: 14px; line-height: 1.5; }
