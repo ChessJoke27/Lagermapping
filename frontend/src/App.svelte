@@ -64,7 +64,9 @@
     const max = n <= 4 ? n : n <= 12 ? 4 : n <= 20 ? 5 : 6;
     const r = Math.ceil(n / max), basis = Math.floor(n / r), mehr = n % r;
     const aus = []; let i = 0;
-    for (let z = 0; z < r; z++) { const m = basis + (z < mehr ? 1 : 0); aus.push(konzerne.slice(i, i + m)); i += m; }
+    // Erst die mit Bestand, dann die leeren – jeweils alphabetisch
+    const sortiert = [...konzerne].sort((a, b) => (!a.stueck - !b.stueck) || a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }));
+    for (let z = 0; z < r; z++) { const m = basis + (z < mehr ? 1 : 0); aus.push(sortiert.slice(i, i + m)); i += m; }
     return aus;
   });
 
