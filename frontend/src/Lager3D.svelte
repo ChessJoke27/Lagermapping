@@ -681,13 +681,18 @@
   }
 
   let kein3d = $state(false);
+  let wechselt = $state(false);
 
   onMount(() => {
     uhr = new THREE.Clock();
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true });
     } catch {
-      kein3d = true; // z. B. ältere Macs: Fenster ohne WebGL 2
+      kein3d = true; // z. B. ältere Macs: Programmfenster ohne WebGL
+      // Im eigenen Programmfenster: automatisch in Chrome/Edge bzw. den Browser wechseln (dort läuft 3D)
+      const wechseln = () => window.pywebview?.api?.ohne_3d?.().then(() => (wechselt = true)).catch(() => {});
+      if (window.pywebview?.api) wechseln();
+      else window.addEventListener('pywebviewready', wechseln, { once: true });
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -749,7 +754,8 @@
 
 {#if kein3d}
   <div class="kein3d">
-    <b>Die 3D-Ansicht ist in diesem Fenster nicht verfügbar.</b>
+    {#if wechselt}<b>Das Lager wird jetzt im Browser geöffnet – dort funktioniert die 3D-Ansicht.</b>{:else}
+    <b>Die 3D-Ansicht ist in diesem Fenster nicht verfügbar.</b>{/if}
     <span>Dieses Gerät unterstützt hier kein WebGL. In Chrome, Edge oder Firefox funktioniert sie.</span>
     <a class="knopf klein" href={location.href} target="_blank" rel="noopener">Im Browser öffnen</a>
   </div>

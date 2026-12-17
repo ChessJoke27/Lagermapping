@@ -104,22 +104,21 @@ def main() -> None:
             pass
     webview.settings["ALLOW_DOWNLOADS"] = True                 # Excel-Export, Sicherungen
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # Druckseiten öffnen im Browser (dort drucken / PDF)
+    class Schnittstelle:
+        """Wird von der Seite aufgerufen (window.pywebview.api), wenn die 3D-Ansicht hier nicht läuft."""
+
+        def ohne_3d(self) -> str:
+            merker.parent.mkdir(parents=True, exist_ok=True)
+            merker.write_text("Dieses Programmfenster kann keine 3D-Ansicht (kein WebGL) – es wird Chrome/Edge bzw. der Standardbrowser benutzt.\n")
+            lager_oeffnen(PORT, app_fenster=False, app_browser=True)
+            import threading
+            threading.Timer(1.5, fenster.destroy).start()
+            return "ok"
+
     fenster = webview.create_window(
         TITEL, URL, width=1440, height=920, min_size=(900, 620), fullscreen=vollbild,
-        text_select=True, zoomable=True, background_color="#f6f6f7",
+        text_select=True, zoomable=True, background_color="#f6f6f7", js_api=Schnittstelle(),
     )
-
-    def webgl_pruefen() -> None:
-        try:
-            ok = fenster.evaluate_js("document.createElement('canvas').getContext('webgl') ? 'ja' : 'nein'")
-            if ok == "nein":  # (Mac liefert true/false teils als 1/0 – darum Text)
-                merker.parent.mkdir(parents=True, exist_ok=True)
-                merker.write_text("Dieses Programmfenster kann keine 3D-Ansicht (kein WebGL) – es wird Chrome/Edge bzw. der Standardbrowser benutzt.\n")
-                lager_oeffnen(PORT, app_fenster=False, app_browser=True)
-                fenster.destroy()
-        except Exception:
-            pass
-    fenster.events.loaded += webgl_pruefen
 
     speicher = db.DATEN_ORDNER / "fenster"  # merkt sich z. B. Hell/Dunkel
     speicher.mkdir(parents=True, exist_ok=True)
