@@ -90,3 +90,18 @@ def test_umbenennen_nimmt_stammdaten_mit(client, lager):
     client.put(f"/api/admin/geraete/{gid}", json={"konzern_id": lager["lidl"], "name": "Scanner neu", "anzahl": 1},
                headers=lager["chef"])
     assert client.get(f"/api/geraete/{gid}").json()["artikel"]["beschreibung"] == "Handscanner"
+
+
+def test_suche_genauer_treffer_zuerst(client, chef, lager):
+    from backend import db
+    with db.verbindung() as con:
+        f = con.execute("SELECT id FROM fach LIMIT 1").fetchone()[0]
+        k = con.execute("INSERT INTO konzern(name, farbe) VALUES('Lidl2','#123456')").lastrowid
+        for n in ["ADF-Schale f. MX622adhe, Lidl", "Belichtung f. Lexmark MX622adhe, Lidl",
+                  "Laser Drucker MX622adhe, Lidl", "Zubehör Laser Drucker MX622adhe"]:
+            con.execute("INSERT INTO geraet(konzern_id, fach_id, name, anzahl) VALUES(?,?,?,1)", (k, f, n))
+    g = client.get("/api/suche", params={"q": "Laser Drucker MX622adhe, Lidl"}).json()["gruppen"]
+    namen = [t["name"] for t in g[0]["treffer"]]
+    assert namen[0] == "Laser Drucker MX622adhe, Lidl"
+    g = client.get("/api/suche", params={"q": "mx622"}).json()["gruppen"]
+    assert len(g[0]["treffer"]) == 4

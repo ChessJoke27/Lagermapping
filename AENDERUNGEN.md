@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.5.4
+- Suche: Das Gerät, dessen Name genau dem Suchbegriff entspricht, steht jetzt ganz oben – danach Namen, die so beginnen, dann weitere Treffer.
+
 ## 1.5.3
 - Mac: Kann das Programmfenster gar keine 3D-Ansicht darstellen, wechselt mITs Lager beim ersten Öffnen der 3D-Ansicht automatisch in Chrome/Edge (als Programmfenster ohne Adresszeile) bzw. in den Browser und startet ab dann immer dort.
 

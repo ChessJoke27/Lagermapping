@@ -27,7 +27,7 @@ from .netz import router as netz_router
 from .verwaltung import router as verwaltung_router
 from . import artikel as artikel_modul
 
-VERSION = "1.5.3"
+VERSION = "1.5.4"
 HOST = "127.0.0.1"
 PORT = 8765
 FRONTEND = db.BASIS / "frontend" / "dist"
@@ -358,7 +358,9 @@ def suche(q: str = Query("", max_length=100)) -> dict:
 
     gruppen: Dict[int, dict] = {}
     anzahl = 0
+    q_n = " ".join(tokens)
     for row in rows:
+        rang = 0
         if tokens:
             ft = fach_text(row)
             heu = " ".join([row["name"], row["konzern_name"], "regal " + row["regal_name"],
@@ -366,14 +368,34 @@ def suche(q: str = Query("", max_length=100)) -> dict:
             heu_n = _norm(heu)
             if not all(t in heu_n for t in tokens):
                 continue
+            rang = _rang(" ".join(_woerter(row["name"])), q_n, tokens)
         g = gruppen.setdefault(row["konzern_id"], {
             "konzern": {"id": row["konzern_id"], "name": row["konzern_name"], "farbe": row["konzern_farbe"], "logo": logo_url(row["konzern_id"])},
             "treffer": [],
         })
-        g["treffer"].append(_treffer(row))
+        g["treffer"].append((rang, _treffer(row)))
         anzahl += 1
 
-    return {"anzahl": anzahl, "gruppen": sorted(gruppen.values(), key=lambda g: _norm(g["konzern"]["name"]))}
+    # Beste Treffer zuerst: genau der gesuchte Name, dann Name beginnt so, dann alle Wörter im Namen, …
+    for g in gruppen.values():
+        g["treffer"].sort(key=lambda rt: rt[0])  # stabil: sonst bleibt die gewohnte Reihenfolge
+        g["rang"] = g["treffer"][0][0]
+        g["treffer"] = [t for _, t in g["treffer"]]
+    ergebnis = sorted(gruppen.values(), key=lambda g: (g.pop("rang"), _norm(g["konzern"]["name"])))
+    return {"anzahl": anzahl, "gruppen": ergebnis}
+
+
+def _rang(name_n: str, q_n: str, tokens: List[str]) -> int:
+    if name_n == q_n:
+        return 0
+    if name_n.startswith(q_n):
+        return 1
+    worte = name_n.split()
+    if all(any(w.startswith(t) for w in worte) for t in tokens):
+        return 2
+    if all(t in name_n for t in tokens):
+        return 3
+    return 4  # nur über Beschreibung, Codes, Regal o. Ä. gefunden
 
 
 # ---------------------------------------------------------------- Oberfläche
