@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 1.5.2
+- Lagerplan: Ein Regal unter einer Werkbank oder einem Tisch gilt nicht mehr als Überschneidung – der Hinweis verschwindet.
+
 ## 1.5.1
 - Die 3D-Ansicht funktioniert jetzt auch im Programmfenster älterer Macs (läuft nun auch ohne WebGL 2). Der Umweg über den Browser ist nur noch nötig, wenn gar kein 3D möglich ist.
 

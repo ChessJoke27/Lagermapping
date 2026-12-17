@@ -283,13 +283,20 @@
     return { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) };
   }
 
+  // Unter Werkbänken und Tischen darf ein Regal stehen (kein Hinweis „Überschneidet sich“).
+  const UNTERFAHRBAR = new Set(['werkbank', 'tisch']);
+  function darunterErlaubt(a, b) {
+    const unten = (x, y) => x.art === 'regal' && y.art === 'element' && UNTERFAHRBAR.has(y.o.typ);
+    return unten(a, b) || unten(b, a);
+  }
+
   let probleme = $derived.by(() => {
     const p = new Map();
     const add = (k, t) => p.set(k, [...(p.get(k) ?? []), t]);
     for (let i = 0; i < bloecke.length; i++) {
       for (let j = i + 1; j < bloecke.length; j++) {
         const a = bloecke[i], b = bloecke[j];
-        if (schneiden(rechteck(a.o), rechteck(b.o))) {
+        if (schneiden(rechteck(a.o), rechteck(b.o)) && !darunterErlaubt(a, b)) {
           add(schluessel(a.art, a.o.id), `Überschneidet sich mit ${anzeigeName(b.art, b.o)}.`);
           add(schluessel(b.art, b.o.id), `Überschneidet sich mit ${anzeigeName(a.art, a.o)}.`);
         }
