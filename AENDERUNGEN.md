@@ -3,6 +3,13 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.0.0
+- Neu: „Scannen: Raus / Rein“ (oben, nur mit PIN) für Geräte mit Seriennummer.
+  Raus: Seriennummer scannen → Gerät ist raus (bei unbekannter Seriennummer zusätzlich die Gerätenummer).
+  Rein: Gerätenummer + Seriennummer scannen → dasselbe Gerät kommt an seinen alten Platz zurück; ein anderes Gerät ist entweder ein neues für den Bestand oder ein Altgerät für den Versand an flex|pos.
+- Neu: Reiter „Versand“ – Versandregal festlegen (Chef), Altgeräte nach dem Verschicken mit „Versendet“ abhaken, Übersicht „Gerade raus“.
+- Unbekannte Gerätenummern werden beim gewählten Gerät gemerkt.
+
 ## 1.9.1
 - Startseite: nur noch „Raster“ (Standard) und „Tabelle“ zum Umschalten; die Leisten-Ansicht ist wieder entfernt.
 

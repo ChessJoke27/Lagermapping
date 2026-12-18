@@ -33,6 +33,10 @@ def hinweise() -> list:
         grenze = (datetime.datetime.now() - datetime.timedelta(days=UNTERWEGS_TAGE)).strftime("%Y-%m-%d %H:%M:%S")
         alt = con.execute("SELECT COUNT(*) FROM unterwegs WHERE zeit < ?", (grenze,)).fetchone()[0]
         r = con.execute("SELECT wert FROM einstellung WHERE schluessel='backup_ordner'").fetchone()
+        versand = con.execute("SELECT COUNT(*) FROM einzelgeraet WHERE status='versand'").fetchone()[0]
+    if versand:
+        erg.append({"art": "versand", "text": f"{versand} Gerät{'e' if versand > 1 else ''} im Versandregal (an flex|pos schicken)",
+                    "ziel": "versand"})
     if alt:
         erg.append({"art": "unterwegs", "text": f"{alt} Gerät{'e' if alt > 1 else ''} seit über {UNTERWEGS_TAGE} Tagen unterwegs",
                     "ziel": "unterwegs"})

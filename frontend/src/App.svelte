@@ -1,4 +1,5 @@
 <script>
+  import ScanStation from './ScanStation.svelte';
   import { onMount } from 'svelte';
   import Suchzeile from './Suchzeile.svelte';
   import Treffer from './Treffer.svelte';
@@ -29,6 +30,7 @@
     } else updateNeu = null;
   });
   let detailId = $state(null);
+  let scanOffen = $state(false);
   let detailStart = $state(null);    // 'entnahme' nach Barcode-Scan: gleich „1 Stück entnehmen“
   let hinweise = $state([]);          // nur für Chefs: Mindestbestand, lange unterwegs, Sicherung
 
@@ -248,6 +250,7 @@
       </div>
     {/if}
     {#if admin.token}
+      <button class="knopf kopfknopf" onclick={() => (scanOffen = true)} title="Gerät mit Seriennummer raus- oder reinbuchen">Scannen: Raus / Rein</button>
       <button class="knopf kopfknopf primaer" onclick={() => (einlagernOffen = true)}>+ Gerät einlagern</button>
       {#if ansicht === 'suche'}
         <button class="knopf kopfknopf" onclick={() => { verwaltungStart = null; ansicht = 'verwaltung'; }}>Lagerplan & Verwaltung</button>
@@ -452,6 +455,12 @@
 
 {#if pinOffen}
   <PinDialog onschliessen={() => (pinOffen = false)} />
+{/if}
+
+{#if scanOffen && admin.token}
+  <Modal titel="Scannen" onschliessen={() => (scanOffen = false)}>
+    <ScanStation />
+  </Modal>
 {/if}
 
 {#if einlagernOffen && admin.token}

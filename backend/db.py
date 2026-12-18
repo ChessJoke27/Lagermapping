@@ -174,6 +174,20 @@ MIGRATIONEN = [
     WHERE h.schluessel = 'pin_hash' AND s.schluessel = 'pin_salz';
     DELETE FROM einstellung WHERE schluessel IN ('pin_hash', 'pin_salz');
     """,
+    # v6: Einzelne Geräte mit Seriennummer (raus aus dem Lager / zurück / Versand an flex|pos)
+    """
+    CREATE TABLE einzelgeraet (
+        id            INTEGER PRIMARY KEY,
+        seriennummer  TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        konzern_id    INTEGER NOT NULL REFERENCES konzern(id),
+        name          TEXT NOT NULL,
+        status        TEXT NOT NULL CHECK (status IN ('lager', 'raus', 'versand', 'versendet')),
+        fach_id       INTEGER REFERENCES fach(id) ON DELETE SET NULL,   -- wo es jetzt liegt (Lager/Versandregal)
+        letzter_fach  INTEGER REFERENCES fach(id) ON DELETE SET NULL,   -- wo es vor dem Rausgeben lag
+        geaendert     TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+    CREATE INDEX einzelgeraet_status ON einzelgeraet(status);
+    """,
 ]
 
 BILDER_ORDNER = DATEN_ORDNER / "bilder"

@@ -1,0 +1,254 @@
+"""Einzelne Geräte per Scan raus- und zurückbuchen (Seriennummer + Gerätenummer).
+
+Ablauf im Lager:
+- Raus: Seriennummer scannen → das Gerät ist raus (wohin, spielt keine Rolle). Ist die Seriennummer noch
+  unbekannt, wird zusätzlich die Gerätenummer gescannt; dann wird ein Stück dieses Geräts aus dem Bestand genommen.
+- Rein: Gerätenummer + Seriennummer scannen.
+  · Dasselbe Gerät kommt zurück (Seriennummer war „raus“) → wieder in den Bestand, an den alten Platz.
+  · Ein anderes Gerät (z. B. das alte aus der Filiale) → Frage: neues Gerät für den Bestand oder Versand?
+    Versand = zurück an flex|pos, es kommt ins Versandregal und zählt nicht zum Bestand.
+- Versandregal: dort wird mit „Versendet“ abgehakt, sobald es verschickt ist (bleibt im Verlauf).
+"""
+from __future__ import annotations
+
+from typing import List, Literal, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from . import db
+from .artikel import code_norm, codes_liste
+from .verwaltung import angemeldet, fach_kurz, konzern_name, nur_chef, protokoll, zusammenfuehren
+
+router = APIRouter(prefix="/api/admin/scan", dependencies=[Depends(angemeldet)])
+chef = APIRouter(prefix="/api/admin/scan", dependencies=[Depends(nur_chef)])
+
+
+def _sn(s: str) -> str:
+    return " ".join((s or "").split()).strip()
+
+
+def _einzel(con, sn: str):
+    return con.execute("SELECT * FROM einzelgeraet WHERE seriennummer = ?", (_sn(sn),)).fetchone()
+
+
+def _beschreiben(con, e) -> dict:
+    return {
+        "id": e["id"], "seriennummer": e["seriennummer"], "status": e["status"], "name": e["name"],
+        "konzern_id": e["konzern_id"], "konzern": konzern_name(con, e["konzern_id"]),
+        "fach_id": e["fach_id"], "fach": fach_kurz(con, e["fach_id"]) if e["fach_id"] else None,
+        "letzter_fach_id": e["letzter_fach"], "letzter_fach": fach_kurz(con, e["letzter_fach"]) if e["letzter_fach"] else None,
+        "geaendert": e["geaendert"],
+    }
+
+
+def _artikel_zu_code(con, code: str) -> List[dict]:
+    """Welche Geräte passen zu einer gescannten Gerätenummer?"""
+    c = code_norm(code)
+    if not c:
+        return []
+    erg = []
+    for r in con.execute("SELECT a.konzern_id, a.name, k.name AS konzern, a.codes FROM artikel a "
+                         "JOIN konzern k ON k.id=a.konzern_id WHERE a.codes <> ''"):
+        if c in codes_liste(r["codes"]):
+            erg.append({"konzern_id": r["konzern_id"], "name": r["name"], "konzern": r["konzern"]})
+    return erg
+
+
+def _code_merken(con, konzern_id: int, name: str, code: str) -> None:
+    """Unbekannte Gerätenummer beim ausgewählten Gerät hinterlegen – beim nächsten Mal wird es erkannt."""
+    c = code_norm(code)
+    if not c:
+        return
+    r = con.execute("SELECT id, codes FROM artikel WHERE konzern_id=? AND name=? COLLATE NOCASE", (konzern_id, name)).fetchone()
+    if r and c not in codes_liste(r["codes"]):
+        neu = (r["codes"] + "\n" + c).strip()
+        con.execute("UPDATE artikel SET codes=? WHERE id=?", (neu, r["id"]))
+
+
+def versand_fach(con) -> Optional[int]:
+    r = con.execute("SELECT wert FROM einstellung WHERE schluessel='versand_regal'").fetchone()
+    if not r or not r[0]:
+        return None
+    f = con.execute("SELECT id FROM fach WHERE regal_id=? ORDER BY ebene, spalte LIMIT 1", (int(r[0]),)).fetchone()
+    return f[0] if f else None
+
+
+# ---------------------------------------------------------------- Nachsehen
+
+@router.get("/pruefen")
+def pruefen(sn: str = Query("", max_length=200), code: str = Query("", max_length=300)) -> dict:
+    """Was ist über Seriennummer/Gerätenummer bekannt? Grundlage für die Fragen im Scan-Fenster."""
+    with db.verbindung() as con:
+        e = _einzel(con, sn) if _sn(sn) else None
+        erg = {"einzel": _beschreiben(con, e) if e else None,
+               "artikel": _artikel_zu_code(con, code) if code.strip() else [],
+               "versand_fach": None}
+        vf = versand_fach(con)
+        if vf:
+            erg["versand_fach"] = fach_kurz(con, vf)
+        # Wo liegt dieses Gerät schon? (für „Raus“ ohne bekannte Seriennummer und „neues Gerät“)
+        geraet = (e["konzern_id"], e["name"]) if e else ((erg["artikel"][0]["konzern_id"], erg["artikel"][0]["name"])
+                                                          if len(erg["artikel"]) == 1 else None)
+        if geraet:
+            erg["plaetze"] = [{"fach_id": r["fach_id"], "fach": fach_kurz(con, r["fach_id"]), "anzahl": r["anzahl"]}
+                              for r in con.execute("SELECT fach_id, anzahl FROM geraet WHERE konzern_id=? AND name=? "
+                                                   "COLLATE NOCASE AND anzahl>0 ORDER BY anzahl DESC", geraet)]
+    return erg
+
+
+# ---------------------------------------------------------------- Raus
+
+class Raus(BaseModel):
+    seriennummer: str = Field(..., min_length=1, max_length=200)
+    konzern_id: Optional[int] = None   # nur nötig, wenn die Seriennummer unbekannt ist
+    name: Optional[str] = None
+    code: str = ""                     # gescannte Gerätenummer (wird beim Gerät gemerkt)
+    fach_id: Optional[int] = None      # aus welchem Fach (sonst das mit dem meisten Bestand)
+
+
+@router.post("/raus")
+def raus(d: Raus) -> dict:
+    sn = _sn(d.seriennummer)
+    with db.verbindung() as con:
+        e = _einzel(con, sn)
+        if e and e["status"] == "raus":
+            raise HTTPException(409, f"Dieses Gerät ist schon raus (seit {e['geaendert'][:16]}).")
+        if e and e["status"] in ("versand", "versendet"):
+            raise HTTPException(409, "Dieses Gerät ist für den Versand an flex|pos vorgesehen und kann nicht rausgegeben werden.")
+        konzern_id, name = (e["konzern_id"], e["name"]) if e else (d.konzern_id, (d.name or "").strip())
+        if not konzern_id or not name:
+            raise HTTPException(400, "Seriennummer unbekannt – bitte die Gerätenummer scannen oder das Gerät auswählen.")
+        if not e and d.code:
+            _code_merken(con, konzern_id, name, d.code)
+        # Aus welchem Fach? Bekanntes Gerät: sein Fach. Sonst gewähltes oder das mit dem meisten Bestand.
+        fach = (e["fach_id"] if e else None) or d.fach_id
+        zeile = None
+        if fach:
+            zeile = con.execute("SELECT id, fach_id, anzahl FROM geraet WHERE konzern_id=? AND name=? COLLATE NOCASE "
+                                "AND fach_id=? AND anzahl>0", (konzern_id, name, fach)).fetchone()
+        if not zeile:
+            zeile = con.execute("SELECT id, fach_id, anzahl FROM geraet WHERE konzern_id=? AND name=? COLLATE NOCASE "
+                                "AND anzahl>0 ORDER BY anzahl DESC LIMIT 1", (konzern_id, name)).fetchone()
+        if not zeile:
+            raise HTTPException(409, f"„{name}“ ist laut Bestand nicht im Lager.")
+        if zeile["anzahl"] <= 1:
+            con.execute("DELETE FROM geraet WHERE id=?", (zeile["id"],))
+        else:
+            con.execute("UPDATE geraet SET anzahl=anzahl-1, geaendert=datetime('now','localtime') WHERE id=?", (zeile["id"],))
+        if e:
+            con.execute("UPDATE einzelgeraet SET status='raus', letzter_fach=?, fach_id=NULL, "
+                        "geaendert=datetime('now','localtime') WHERE id=?", (zeile["fach_id"], e["id"]))
+        else:
+            con.execute("INSERT INTO einzelgeraet (seriennummer, konzern_id, name, status, letzter_fach) VALUES (?,?,?,?,?)",
+                        (sn, konzern_id, name, "raus", zeile["fach_id"]))
+        platz = fach_kurz(con, zeile["fach_id"])
+        protokoll(con, "Rausgegeben", geraet=f"{name} (SN {sn})", konzern=konzern_name(con, konzern_id), von=platz, anzahl=1)
+    return {"ok": True, "name": name, "fach": platz}
+
+
+# ---------------------------------------------------------------- Rein
+
+class Rein(BaseModel):
+    seriennummer: str = Field(..., min_length=1, max_length=200)
+    ziel: Literal["zurueck", "neu", "versand"]
+    konzern_id: Optional[int] = None
+    name: Optional[str] = None
+    code: str = ""
+    fach_id: Optional[int] = None      # bei „neu“ bzw. wenn ein anderer Platz gewünscht ist
+
+
+@router.post("/rein")
+def rein(d: Rein) -> dict:
+    sn = _sn(d.seriennummer)
+    with db.verbindung() as con:
+        e = _einzel(con, sn)
+        if e and e["status"] == "lager":
+            raise HTTPException(409, f"Dieses Gerät ist laut Programm schon im Lager ({fach_kurz(con, e['fach_id']) if e['fach_id'] else '?'}).")
+        if e and e["status"] == "versand":
+            raise HTTPException(409, "Dieses Gerät liegt bereits im Versandregal.")
+        if e:
+            konzern_id, name = e["konzern_id"], e["name"]
+        else:
+            konzern_id, name = d.konzern_id, (d.name or "").strip()
+            if not konzern_id or not name:
+                raise HTTPException(400, "Bitte die Gerätenummer scannen oder das Gerät auswählen.")
+            if d.code:
+                _code_merken(con, konzern_id, name, d.code)
+        knz = konzern_name(con, konzern_id)
+
+        if d.ziel == "versand":
+            vf = versand_fach(con)
+            if not vf:
+                raise HTTPException(409, "Es ist noch kein Versandregal festgelegt (Verwaltung → Versand).")
+            werte = (konzern_id, name, vf)
+            if e:
+                con.execute("UPDATE einzelgeraet SET status='versand', fach_id=?, geaendert=datetime('now','localtime') "
+                            "WHERE id=?", (vf, e["id"]))
+            else:
+                con.execute("INSERT INTO einzelgeraet (seriennummer, konzern_id, name, status, fach_id) VALUES (?,?,?,?,?)",
+                            (sn, *werte[:2], "versand", vf))
+            platz = fach_kurz(con, vf)
+            protokoll(con, "In Versand (an flex|pos)", geraet=f"{name} (SN {sn})", konzern=knz, nach=platz, anzahl=1)
+            return {"ok": True, "name": name, "fach": platz, "versand": True}
+
+        # zurück in den Bestand: alter Platz (gleiches Gerät) oder gewählter Platz (neues Gerät)
+        fach = d.fach_id or (e["letzter_fach"] if e else None)
+        if not fach:
+            r = con.execute("SELECT fach_id FROM geraet WHERE konzern_id=? AND name=? COLLATE NOCASE AND anzahl>0 "
+                            "ORDER BY anzahl DESC LIMIT 1", (konzern_id, name)).fetchone()
+            fach = r[0] if r else None
+        if not fach:
+            raise HTTPException(400, "Bitte ein Fach wählen, in das das Gerät kommt.")
+        zusammenfuehren(con, konzern_id, fach, name, 1)
+        if e:
+            con.execute("UPDATE einzelgeraet SET status='lager', fach_id=?, geaendert=datetime('now','localtime') "
+                        "WHERE id=?", (fach, e["id"]))
+        else:
+            con.execute("INSERT INTO einzelgeraet (seriennummer, konzern_id, name, status, fach_id) VALUES (?,?,?,?,?)",
+                        (sn, konzern_id, name, "lager", fach))
+        platz = fach_kurz(con, fach)
+        protokoll(con, "Zurückgebracht" if d.ziel == "zurueck" else "Eingelagert", geraet=f"{name} (SN {sn})",
+                  konzern=knz, nach=platz, anzahl=1)
+    return {"ok": True, "name": name, "fach": platz, "versand": False}
+
+
+# ---------------------------------------------------------------- Versand
+
+@router.get("/versand")
+def versand_liste() -> dict:
+    with db.verbindung() as con:
+        r = con.execute("SELECT wert FROM einstellung WHERE schluessel='versand_regal'").fetchone()
+        liste = [_beschreiben(con, e) for e in con.execute(
+            "SELECT * FROM einzelgeraet WHERE status='versand' ORDER BY geaendert")]
+        raus = [_beschreiben(con, e) for e in con.execute(
+            "SELECT * FROM einzelgeraet WHERE status='raus' ORDER BY geaendert DESC")]
+        regale = [dict(x) for x in con.execute("SELECT id, name FROM regal ORDER BY name")]
+    return {"regal_id": int(r[0]) if r and r[0] else None, "regale": regale, "versand": liste, "raus": raus}
+
+
+@router.post("/versand/{eid}/versendet")
+def versendet(eid: int) -> dict:
+    with db.verbindung() as con:
+        e = con.execute("SELECT * FROM einzelgeraet WHERE id=? AND status='versand'", (eid,)).fetchone()
+        if not e:
+            raise HTTPException(404, "Nicht im Versandregal.")
+        con.execute("UPDATE einzelgeraet SET status='versendet', fach_id=NULL, geaendert=datetime('now','localtime') "
+                    "WHERE id=?", (eid,))
+        protokoll(con, "Versendet an flex|pos", geraet=f"{e['name']} (SN {e['seriennummer']})",
+                  konzern=konzern_name(con, e["konzern_id"]), anzahl=1)
+    return {"ok": True}
+
+
+class VersandRegal(BaseModel):
+    regal_id: Optional[int] = None
+
+
+@chef.post("/versandregal")
+def versandregal_setzen(d: VersandRegal) -> dict:
+    with db.verbindung() as con:
+        if d.regal_id and not con.execute("SELECT 1 FROM regal WHERE id=?", (d.regal_id,)).fetchone():
+            raise HTTPException(404, "Regal nicht gefunden.")
+        con.execute("INSERT OR REPLACE INTO einstellung(schluessel, wert) VALUES('versand_regal', ?)",
+                    (str(d.regal_id or ""),))
+    return {"ok": True}

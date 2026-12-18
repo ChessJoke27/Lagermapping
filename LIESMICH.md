@@ -124,6 +124,16 @@ Ohne Autostart von Hand starten: `start_mac.command`.
 - **Excel & Backup**: Bestand als Excel herunterladen, viele Geräte per Excel-Vorlage
   einlagern (mit Vorschau und Prüfung), Sicherungen ansehen, herunterladen und wiederherstellen.
 
+## Geräte mit Seriennummer: Raus / Rein / Versand
+Oben „Scannen: Raus / Rein“ (nur angemeldet).
+- **Raus:** Seriennummer scannen → „Gerät ist raus“. Ist die Seriennummer neu, zusätzlich die Gerätenummer
+  scannen (oder das Gerät auswählen); ein Stück wird aus dem Bestand genommen.
+- **Rein:** Gerätenummer und Seriennummer scannen.
+  Dasselbe Gerät wie rausgegeben → zurück an den alten Platz (das Programm sagt, in welches Fach).
+  Anderes Gerät → „Neues Gerät → Bestand“ oder „Altgerät → Versand“ (kommt ins Versandregal, zählt nicht zum Bestand).
+- **Versand:** Unter Verwaltung → Versand legt der Chef das Versandregal fest. Verschickte Geräte dort mit
+  „Versendet“ abhaken – sie bleiben im Verlauf.
+
 ## Updates
 Das Programm schaut einmal am Tag auf GitHub nach, ob es eine neue Version gibt. Ist eine da, sieht der
 **Chef** oben einen Hinweis; unter **Verwaltung → Updates** stehen die Neuerungen und der Knopf

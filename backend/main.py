@@ -27,7 +27,7 @@ from .netz import router as netz_router
 from .verwaltung import router as verwaltung_router
 from . import artikel as artikel_modul
 
-VERSION = "1.9.1"
+VERSION = "2.0.0"
 HOST = "127.0.0.1"
 PORT = 8765
 FRONTEND = db.BASIS / "frontend" / "dist"
@@ -78,6 +78,9 @@ from .aktualisieren import router as update_router
 from .aufraeumen import router as aufraeumen_router  # noqa: E402
 app.include_router(update_router)
 app.include_router(aufraeumen_router)
+from .scan import router as scan_router, chef as scan_chef  # noqa: E402
+app.include_router(scan_router)
+app.include_router(scan_chef)
 
 
 @app.middleware("http")
