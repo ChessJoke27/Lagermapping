@@ -18,9 +18,10 @@
   let fertig = $state(null);                 // Ergebnis zum Anzeigen
   let snFeld, codeFeld;
   let regale = $state([]);
+  let lagerplan = $state(null);
   let andererPlatz = $state(false);         // Fach selbst wählen statt Vorschlag/alter Platz
   let versandRegalWahl = $state('');
-  api('/api/regale').then((l) => (regale = l.regale)).catch(() => {});
+  api('/api/regale').then((l) => { regale = l.regale; lagerplan = l; }).catch(() => {});
   const fachName = (id) => {
     for (const r of regale) { const f = r.faecherliste.find((x) => x.id === id); if (f) return `${r.name}-F${f.ebene}` + (r.faecher > 1 ? `-A${f.spalte}` : ''); }
     return '';
@@ -148,8 +149,8 @@
       {#if bekanntImLager && modus === 'rein'}
         <div class="geraet"><span class="grau">Gerät</span><b>{info.einzel.name}</b><span class="grau">liegt in {info.einzel.fach}</span></div>
         <p>Dieses Gerät ist schon im Lager. In ein anderes Fach umlagern?</p>
-        {#if regale.length}<FachWahl {regale} bind:wert={fachId} aktuell={info.einzel.fach_id} />{/if}
-        <div class="knoepfe">
+        {#if regale.length}<FachWahl {regale} raum={lagerplan?.raum} elemente={lagerplan?.elemente ?? []} bind:wert={fachId} aktuell={info.einzel.fach_id} />{/if}
+        <div class="knoepfe fertigleiste">
           <button class="knopf haupt gross" disabled={arbeitet || !fachId || fachId === info.einzel.fach_id} onclick={umlagern}>
             {fachId && fachId !== info.einzel.fach_id ? `Nach ${fachName(fachId)} umlagern` : 'Neues Fach wählen'}</button>
         </div>
@@ -183,22 +184,22 @@
             <div class="knoepfe"><button class="knopf haupt gross" disabled={arbeitet} onclick={() => ausfuehren()}>Gerät ist raus</button></div>
           {:else if gleichesZurueck}
             <p>Das ist <b>dasselbe Gerät</b>, das rausgegeben wurde{info.einzel.letzter_fach ? ` (vorher ${info.einzel.letzter_fach})` : ''}.</p>
-            <div class="knoepfe">
-              <button class="knopf haupt gross" disabled={arbeitet || !fachId} onclick={() => ausfuehren('zurueck')}>
-                Zurück ins Lager → {fachName(fachId) || 'Fach wählen'}</button>
-              <button class="knopf gross" disabled={arbeitet || !info.versand_fach} onclick={() => ausfuehren('versand')}>Defekt → Versand</button>
-            </div>
             <div class="platz">
               <span>Vorausgewählt ist der alte Platz – zum Ändern einfach ein anderes Regal und Fach wählen:</span>
-              {#if regale.length}<FachWahl {regale} bind:wert={fachId} />{/if}
+              {#if regale.length}<FachWahl {regale} raum={lagerplan?.raum} elemente={lagerplan?.elemente ?? []} bind:wert={fachId} />{/if}
+            </div>
+            <div class="knoepfe fertigleiste">
+              <button class="knopf haupt gross" disabled={arbeitet || !fachId} onclick={() => ausfuehren('zurueck')}>
+                ✓ Fertig: zurück nach {fachName(fachId) || '…'}</button>
+              <button class="knopf gross" disabled={arbeitet || !info.versand_fach} onclick={() => ausfuehren('versand')}>Defekt → Versand</button>
             </div>
           {:else}
             <p><b>Anderes Gerät.</b> Ist das ein neues Gerät für den Bestand – oder ein altes, das an flex|pos zurückgeht?</p>
             <div class="knoepfe">
-              <button class="knopf haupt gross" disabled={arbeitet || !fachId} onclick={() => ausfuehren('neu')}>Neues Gerät → {fachName(fachId) || 'Fach wählen'}</button>
               <button class="knopf gross" disabled={arbeitet || !info.versand_fach} onclick={() => ausfuehren('versand')}>
                 Altgerät → Versand{info.versand_fach ? ` (${info.versand_fach})` : ''}</button>
             </div>
+            <p class="grau">Neues Gerät für den Bestand? Dann unten Regal und Fach wählen und bestätigen.</p>
             <div class="platz">
               <span>Platz für „Neues Gerät“ – jedes Regal und Fach ist wählbar{plaetze.length ? ', Vorschläge:' : ':'}</span>
               {#if plaetze.length}
@@ -208,7 +209,11 @@
                   {/each}
                 </div>
               {/if}
-              {#if regale.length}<FachWahl {regale} bind:wert={fachId} />{/if}
+              {#if regale.length}<FachWahl {regale} raum={lagerplan?.raum} elemente={lagerplan?.elemente ?? []} bind:wert={fachId} />{/if}
+            </div>
+            <div class="knoepfe fertigleiste">
+              <button class="knopf haupt gross" disabled={arbeitet || !fachId} onclick={() => ausfuehren('neu')}>
+                ✓ Fertig: neues Gerät nach {fachName(fachId) || '…'}</button>
             </div>
           {/if}
           {#if modus === 'rein' && !info.versand_fach}
@@ -256,4 +261,6 @@
   .platz { gap: 10px; }
   .vorschlaege { display: flex; flex-wrap: wrap; gap: 6px; }
   .vorschlaege .an { background: var(--dunkel); color: var(--auf-dunkel); border-color: var(--dunkel); }
+  .fertigleiste { position: sticky; bottom: -20px; z-index: 5; background: var(--flaeche); padding: 12px 0 14px;
+    border-top: 1px solid var(--linie); margin-bottom: -6px; }
 </style>

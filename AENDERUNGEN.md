@@ -3,6 +3,11 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.0.5
+- Fachauswahl: Das gewählte Fach ist jetzt grün mit „✓ ausgewählt“ (rot sah nach Fehler aus).
+- Scan-Fenster: Der Knopf „✓ Fertig“ steht immer sichtbar unten – auch wenn man in der Regalauswahl nach unten gescrollt hat.
+- Beim Fach-Wählen im Scan-Fenster: Grundriss von oben zum Anklicken der Regale und 3D-Ansicht mit dem gewählten Fach.
+
 ## 2.0.4
 - Scan-Fenster: breiter und ohne seitliches Scrollen.
 
