@@ -1,9 +1,9 @@
-"""Einzelne Geräte per Scan raus- und zurückbuchen (Seriennummer + Gerätenummer).
+"""Einzelne Geräte per Scan raus- und zurückbuchen (Seriennummer + Teilenummer).
 
 Ablauf im Lager:
 - Raus: Seriennummer scannen → das Gerät ist raus (wohin, spielt keine Rolle). Ist die Seriennummer noch
-  unbekannt, wird zusätzlich die Gerätenummer gescannt; dann wird ein Stück dieses Geräts aus dem Bestand genommen.
-- Rein: Gerätenummer + Seriennummer scannen.
+  unbekannt, wird zusätzlich die Teilenummer gescannt; dann wird ein Stück dieses Geräts aus dem Bestand genommen.
+- Rein: Teilenummer + Seriennummer scannen.
   · Dasselbe Gerät kommt zurück (Seriennummer war „raus“) → wieder in den Bestand, an den alten Platz.
   · Ein anderes Gerät (z. B. das alte aus der Filiale) → Frage: neues Gerät für den Bestand oder Versand?
     Versand = zurück an flex|pos, es kommt ins Versandregal und zählt nicht zum Bestand.
@@ -43,7 +43,7 @@ def _beschreiben(con, e) -> dict:
 
 
 def _artikel_zu_code(con, code: str) -> List[dict]:
-    """Welche Geräte passen zu einer gescannten Gerätenummer?"""
+    """Welche Geräte passen zu einer gescannten Teilenummer?"""
     c = code_norm(code)
     if not c:
         return []
@@ -56,7 +56,7 @@ def _artikel_zu_code(con, code: str) -> List[dict]:
 
 
 def _code_merken(con, konzern_id: int, name: str, code: str) -> None:
-    """Unbekannte Gerätenummer beim ausgewählten Gerät hinterlegen – beim nächsten Mal wird es erkannt."""
+    """Unbekannte Teilenummer beim ausgewählten Gerät hinterlegen – beim nächsten Mal wird es erkannt."""
     c = code_norm(code)
     if not c:
         return
@@ -78,7 +78,7 @@ def versand_fach(con) -> Optional[int]:
 
 @router.get("/pruefen")
 def pruefen(sn: str = Query("", max_length=200), code: str = Query("", max_length=300)) -> dict:
-    """Was ist über Seriennummer/Gerätenummer bekannt? Grundlage für die Fragen im Scan-Fenster."""
+    """Was ist über Seriennummer/Teilenummer bekannt? Grundlage für die Fragen im Scan-Fenster."""
     with db.verbindung() as con:
         e = _einzel(con, sn) if _sn(sn) else None
         erg = {"einzel": _beschreiben(con, e) if e else None,
@@ -103,7 +103,7 @@ class Raus(BaseModel):
     seriennummer: str = Field(..., min_length=1, max_length=200)
     konzern_id: Optional[int] = None   # nur nötig, wenn die Seriennummer unbekannt ist
     name: Optional[str] = None
-    code: str = ""                     # gescannte Gerätenummer (wird beim Gerät gemerkt)
+    code: str = ""                     # gescannte Teilenummer (wird beim Gerät gemerkt)
     fach_id: Optional[int] = None      # aus welchem Fach (sonst das mit dem meisten Bestand)
 
 
@@ -118,7 +118,7 @@ def raus(d: Raus) -> dict:
             raise HTTPException(409, "Dieses Gerät ist für den Versand an flex|pos vorgesehen und kann nicht rausgegeben werden.")
         konzern_id, name = (e["konzern_id"], e["name"]) if e else (d.konzern_id, (d.name or "").strip())
         if not konzern_id or not name:
-            raise HTTPException(400, "Seriennummer unbekannt – bitte die Gerätenummer scannen oder das Gerät auswählen.")
+            raise HTTPException(400, "Seriennummer unbekannt – bitte die Teilenummer scannen oder das Gerät auswählen.")
         if not e and d.code:
             _code_merken(con, konzern_id, name, d.code)
         # Aus welchem Fach? Bekanntes Gerät: sein Fach. Sonst gewähltes oder das mit dem meisten Bestand.
@@ -172,7 +172,7 @@ def rein(d: Rein) -> dict:
         else:
             konzern_id, name = d.konzern_id, (d.name or "").strip()
             if not konzern_id or not name:
-                raise HTTPException(400, "Bitte die Gerätenummer scannen oder das Gerät auswählen.")
+                raise HTTPException(400, "Bitte die Teilenummer scannen oder das Gerät auswählen.")
             if d.code:
                 _code_merken(con, konzern_id, name, d.code)
         knz = konzern_name(con, konzern_id)

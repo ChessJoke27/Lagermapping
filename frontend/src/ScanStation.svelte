@@ -1,5 +1,5 @@
 <script>
-  // Geräte per Scan raus- und zurückbuchen: Gerätenummer + Seriennummer.
+  // Geräte per Scan raus- und zurückbuchen: Teilenummer + Seriennummer.
   import { onMount, tick } from 'svelte';
   import { api, melden, geaendert, istChef } from './zustand.svelte.js';
   import FachWahl from './FachWahl.svelte';
@@ -127,8 +127,8 @@
   {:else}
     <div class="felder">
       {#if modus === 'rein'}
-        <label>Gerätenummer
-          <input class="txt" bind:this={codeFeld} bind:value={code} placeholder="Barcode des Gerätetyps scannen"
+        <label>Teilenummer
+          <input class="txt" bind:this={codeFeld} bind:value={code} placeholder="Teilenummer scannen"
             onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), weiter('code'))} />
         </label>
       {/if}
@@ -137,8 +137,8 @@
           onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), weiter('sn'))} />
       </label>
       {#if modus === 'raus' && info && !info.einzel}
-        <label>Gerätenummer <span class="grau">(Seriennummer ist noch unbekannt)</span>
-          <input class="txt" bind:this={codeFeld} bind:value={code} placeholder="Barcode des Gerätetyps scannen"
+        <label>Teilenummer <span class="grau">(Seriennummer ist noch unbekannt)</span>
+          <input class="txt" bind:this={codeFeld} bind:value={code} placeholder="Teilenummer scannen"
             onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), pruefen())} />
         </label>
       {/if}
@@ -165,10 +165,10 @@
         {:else if sn.trim() && (modus === 'rein' ? true : code.trim() || info.artikel.length !== 1)}
           <div class="auswahl">
             {#if info.artikel.length > 1}
-              <p class="grau">Diese Gerätenummer passt zu mehreren Geräten:</p>
+              <p class="grau">Diese Teilenummer passt zu mehreren Geräten:</p>
               {#each info.artikel as a (a.konzern_id + a.name)}<button class="knopf" onclick={() => waehlen({ ...a, konzern: { name: a.konzern } })}>{a.name} · {a.konzern}</button>{/each}
             {:else}
-              <p class="grau">{code.trim() ? 'Gerätenummer unbekannt' : 'Seriennummer unbekannt'} – bitte das Gerät auswählen (die Gerätenummer wird dann gemerkt):</p>
+              <p class="grau">{code.trim() ? 'Teilenummer unbekannt' : 'Seriennummer unbekannt'} – bitte das Gerät auswählen (die Teilenummer wird dann gemerkt):</p>
             {/if}
             <input class="txt" bind:value={suche} oninput={geraetSuchen} placeholder="Gerät suchen, z. B. TM-T88" />
             {#each treffer as a (a.id)}<button class="treffer" onclick={() => waehlen(a)}>{a.name} <span class="grau">· {a.konzern?.name}</span></button>{/each}

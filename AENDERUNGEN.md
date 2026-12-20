@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.0.2
+- Scannen: „Gerätenummer“ heißt jetzt „Teilenummer“.
+
 ## 2.0.1
 - Scannen „Rein“: Beim Zurückbringen und bei neuen Geräten lässt sich jetzt ein beliebiges anderes Fach wählen („Anderen Platz wählen“).
 - Scannen „Rein“ bei einem Gerät, das schon im Lager liegt: bietet „Umlagern“ in ein anderes Fach an.

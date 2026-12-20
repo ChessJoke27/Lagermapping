@@ -19,7 +19,7 @@ def _bestand(name="Bondrucker TM-T88"):
 
 def test_raus_und_zurueck(client, chef, lager):
     k, f1, _ = _vorbereiten(client, chef)
-    # unbekannte Seriennummer: Gerätenummer bestimmt das Gerät
+    # unbekannte Seriennummer: Teilenummer bestimmt das Gerät
     p = client.get("/api/admin/scan/pruefen", params={"sn": "SN-1", "code": "4012345678901"}, headers=chef).json()
     assert p["einzel"] is None and p["artikel"][0]["name"] == "Bondrucker TM-T88"
     r = client.post("/api/admin/scan/raus", json={"seriennummer": "SN-1", "konzern_id": k, "name": "Bondrucker TM-T88"}, headers=chef)
@@ -30,7 +30,7 @@ def test_raus_und_zurueck(client, chef, lager):
     assert p["einzel"]["status"] == "raus" and p["einzel"]["letzter_fach_id"] == f1
     r = client.post("/api/admin/scan/rein", json={"seriennummer": "SN-1", "ziel": "zurueck"}, headers=chef).json()
     assert r["fach"] and _bestand() == 3
-    # jetzt ist es bekannt: Raus ohne Gerätenummer
+    # jetzt ist es bekannt: Raus ohne Teilenummer
     assert client.post("/api/admin/scan/raus", json={"seriennummer": "SN-1"}, headers=chef).status_code == 200
 
 
@@ -48,7 +48,7 @@ def test_altgeraet_in_versand(client, chef, lager):
     assert any(h["art"] == "versand" for h in client.get("/api/admin/hinweise", headers=chef).json())
     client.post(f"/api/admin/scan/versand/{v['versand'][0]['id']}/versendet", headers=chef)
     assert client.get("/api/admin/scan/versand", headers=chef).json()["versand"] == []
-    # Gerätenummer wurde gemerkt
+    # Teilenummer wurde gemerkt
     assert client.get("/api/admin/scan/pruefen", params={"code": "999"}, headers=chef).json()["artikel"][0]["name"] == "Bondrucker TM-T88"
 
 

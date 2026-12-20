@@ -126,9 +126,9 @@ Ohne Autostart von Hand starten: `start_mac.command`.
 
 ## Geräte mit Seriennummer: Raus / Rein / Versand
 Oben „Scannen: Raus / Rein“ (nur angemeldet).
-- **Raus:** Seriennummer scannen → „Gerät ist raus“. Ist die Seriennummer neu, zusätzlich die Gerätenummer
+- **Raus:** Seriennummer scannen → „Gerät ist raus“. Ist die Seriennummer neu, zusätzlich die Teilenummer
   scannen (oder das Gerät auswählen); ein Stück wird aus dem Bestand genommen.
-- **Rein:** Gerätenummer und Seriennummer scannen.
+- **Rein:** Teilenummer und Seriennummer scannen.
   Dasselbe Gerät wie rausgegeben → zurück an den alten Platz (das Programm sagt, in welches Fach).
   Anderes Gerät → „Neues Gerät → Bestand“ oder „Altgerät → Versand“ (kommt ins Versandregal, zählt nicht zum Bestand).
 - **Versand:** Unter Verwaltung → Versand legt der Chef das Versandregal fest. Verschickte Geräte dort mit
