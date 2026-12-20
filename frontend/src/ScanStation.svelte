@@ -231,7 +231,7 @@
 </div>
 
 <style>
-  .scan { display: flex; flex-direction: column; gap: 16px; min-width: min(560px, 80vw); padding: 4px 20px 20px; }
+  .scan { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   .umschalter { display: flex; border: 1px solid var(--linie); border-radius: var(--r); overflow: hidden; }
   .umschalter button { flex: 1; font: inherit; font-size: 14px; padding: 10px; background: none; border: 0; color: var(--grau); cursor: pointer; }
   .umschalter button + button { border-left: 1px solid var(--linie); }

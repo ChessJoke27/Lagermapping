@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.0.4
+- Scan-Fenster: breiter und ohne seitliches Scrollen.
+
 ## 2.0.3
 - Scannen „Rein“: Alle Regale und Fächer stehen direkt zur Auswahl (Vorschläge nur noch als Abkürzung). Statt „leeres Fach“ heißt es „noch nichts drin“.
 

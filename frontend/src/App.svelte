@@ -458,7 +458,7 @@
 {/if}
 
 {#if scanOffen && admin.token}
-  <Modal titel="Scannen" onschliessen={() => (scanOffen = false)}>
+  <Modal titel="Scannen" mittel onschliessen={() => (scanOffen = false)}>
     <ScanStation />
   </Modal>
 {/if}

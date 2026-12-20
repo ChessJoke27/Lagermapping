@@ -6,7 +6,7 @@
 <script>
   // Dialogfenster über der Seite. Schließt mit Esc oder Klick daneben.
   import { onMount } from 'svelte';
-  let { titel = '', breit = false, onschliessen, children, fuss } = $props();
+  let { titel = '', breit = false, mittel = false, onschliessen, children, fuss } = $props();
   const ich = {};
 
   onMount(() => {
@@ -25,7 +25,7 @@
 <svelte:window onkeydown={taste} />
 
 <div class="hintergrund" role="presentation" onmousedown={(e) => e.target === e.currentTarget && onschliessen?.()}>
-  <div class="fenster" class:breit role="dialog" aria-modal="true" aria-label={titel}>
+  <div class="fenster" class:breit class:mittel role="dialog" aria-modal="true" aria-label={titel}>
     <div class="kopf">
       <h2>{titel}</h2>
       {#if onschliessen}
@@ -47,6 +47,7 @@
     display: flex; flex-direction: column; box-shadow: var(--schatten-gross); border: 1px solid var(--linie);
   }
   .fenster.breit { width: min(1400px, 100%); }
+  .fenster.mittel { width: min(780px, 100%); }
   .kopf { display: flex; align-items: center; justify-content: space-between; padding: 16px 22px 12px; gap: 12px; border-bottom: 1px solid var(--linie); }
   h2 { margin: 0; font-size: 17px; font-weight: 600; }
   .zu {
