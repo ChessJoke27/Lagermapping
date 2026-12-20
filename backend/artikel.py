@@ -151,7 +151,7 @@ def platz(konzern_id: int, name: str = "", bereich: str = "") -> list:
             dazu(r[0], "Fach dieses Konzerns", 2)
         for r in con.execute("SELECT f.id FROM fach f JOIN regal r ON r.id=f.regal_id WHERE f.id NOT IN "
                              "(SELECT fach_id FROM geraet WHERE anzahl>0) ORDER BY r.name, f.ebene LIMIT 3"):
-            dazu(r[0], "leeres Fach", 3)
+            dazu(r[0], "noch nichts drin", 3)
     return sorted(vorschlaege.values(), key=lambda v: (v["rang"], v["eintraege"]))[:6]
 
 

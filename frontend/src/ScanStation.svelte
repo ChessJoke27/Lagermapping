@@ -187,9 +187,11 @@
               <button class="knopf haupt gross" disabled={arbeitet || !fachId} onclick={() => ausfuehren('zurueck')}>
                 Zurück ins Lager → {fachName(fachId) || 'Fach wählen'}</button>
               <button class="knopf gross" disabled={arbeitet || !info.versand_fach} onclick={() => ausfuehren('versand')}>Defekt → Versand</button>
-              <button class="knopf gross" onclick={() => (andererPlatz = !andererPlatz)}>{andererPlatz ? 'Platz-Auswahl schließen' : 'Anderen Platz wählen'}</button>
             </div>
-            {#if andererPlatz && regale.length}<FachWahl {regale} bind:wert={fachId} />{/if}
+            <div class="platz">
+              <span>Vorausgewählt ist der alte Platz – zum Ändern einfach ein anderes Regal und Fach wählen:</span>
+              {#if regale.length}<FachWahl {regale} bind:wert={fachId} />{/if}
+            </div>
           {:else}
             <p><b>Anderes Gerät.</b> Ist das ein neues Gerät für den Bestand – oder ein altes, das an flex|pos zurückgeht?</p>
             <div class="knoepfe">
@@ -198,12 +200,15 @@
                 Altgerät → Versand{info.versand_fach ? ` (${info.versand_fach})` : ''}</button>
             </div>
             <div class="platz">
-              <span>Platz für „Neues Gerät“:</span>
-              {#if plaetze.length && !andererPlatz}
-                <select bind:value={fachId}>{#each plaetze as p (p.fach_id)}<option value={p.fach_id}>{p.fach} – {p.grund}</option>{/each}</select>
+              <span>Platz für „Neues Gerät“ – jedes Regal und Fach ist wählbar{plaetze.length ? ', Vorschläge:' : ':'}</span>
+              {#if plaetze.length}
+                <div class="vorschlaege">
+                  {#each plaetze as p (p.fach_id)}
+                    <button class="knopf klein" class:an={fachId === p.fach_id} onclick={() => (fachId = p.fach_id)} title={p.grund}>{p.fach} · {p.grund}</button>
+                  {/each}
+                </div>
               {/if}
-              <button class="knopf klein" onclick={() => (andererPlatz = !andererPlatz)}>{andererPlatz ? 'Vorschläge zeigen' : 'Anderen Platz wählen'}</button>
-              {#if (andererPlatz || !plaetze.length) && regale.length}<FachWahl {regale} bind:wert={fachId} />{/if}
+              {#if regale.length}<FachWahl {regale} bind:wert={fachId} />{/if}
             </div>
           {/if}
           {#if modus === 'rein' && !info.versand_fach}
@@ -248,4 +253,7 @@
   .ergebnis.versand { border-left-color: #d97706; }
   .ergebnis b { font-size: 18px; }
   p { margin: 0; }
+  .platz { gap: 10px; }
+  .vorschlaege { display: flex; flex-wrap: wrap; gap: 6px; }
+  .vorschlaege .an { background: var(--dunkel); color: var(--auf-dunkel); border-color: var(--dunkel); }
 </style>
