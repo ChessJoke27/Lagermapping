@@ -3,6 +3,11 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.2.0
+- Fächer werden jetzt so gezählt wie im Lager: Das oberste Fach ist die Fläche oben auf dem Regal (bei 5 Fächern: 1–4 im Regal, 5 oben drauf). Das gilt für 3D-Ansicht, Weg, Fachauswahl und Anzeige („Fach 5 – oben auf dem Regal“).
+- Scannen „Rein“: „Neues Gerät anlegen“ ist sofort da – ohne vorher suchen zu müssen.
+- Fachauswahl im Scan-Fenster: ohne 3D-Ansicht, nur noch der Grundriss zum Anklicken.
+
 ## 2.1.0
 - „Konzern“ heißt jetzt überall „Firma“ (Startseite, Verwaltung, Suche, Drucken, Excel-Vorlagen, Meldungen). Ältere Excel-Tabellen mit der Spalte „Konzern“ werden weiter verstanden.
 

@@ -192,9 +192,9 @@
             <input class="txt" bind:value={suche} oninput={geraetSuchen} placeholder="Gerät suchen, z. B. TM-T88"
               onkeydown={(e) => e.key === 'Enter' && treffer.length && (e.preventDefault(), waehlen(treffer[0]))} />
             {#each treffer as a (a.id)}<button class="treffer" onclick={() => waehlen(a)}>{a.name} <span class="grau">· {a.konzern?.name}</span><span class="nehmen">Auswählen ›</span></button>{/each}
-            {#if gesucht && modus === 'rein'}
+            {#if modus === 'rein'}
               <div class="neugeraet">
-                <span>{treffer.length ? 'Nicht dabei? ' : 'Kein Gerät gefunden. '}Neues Gerät anlegen:</span>
+                <span>{gesucht && !treffer.length ? 'Kein Gerät gefunden. ' : 'Oder gleich '}neues Gerät anlegen (Name und Firma):</span>
                 <div class="knoepfe">
                   <input class="txt" bind:value={neuName} placeholder="Name, z. B. Mouse USB" />
                   <select bind:value={neuKonzern}><option value={null}>Firma wählen …</option>{#each konzerne as k (k.id)}<option value={k.id}>{k.name}</option>{/each}</select>

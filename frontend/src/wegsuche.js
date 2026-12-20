@@ -195,8 +195,10 @@ export function wegPlanen({ raum, regale, elemente, ziel }) {
   const breite = Number(regal.breite), tiefe = Number(regal.tiefe);
   const lx = -breite / 2 + (Number(ziel.spalte) - 0.5) * (breite / Number(regal.faecher));
   const fach = [ax.mx + ax.u[0] * lx, ax.my + ax.u[1] * lx];
-  const fachH = Number(regal.hoehe) / Number(regal.ebenen);
-  const griffHoehe = fachH * (Number(ziel.ebene) - 0.5);
+  const innen = Number(regal.ebenen) > 1 ? Number(regal.ebenen) - 1 : 1;
+  const fachH = Number(regal.hoehe) / innen;
+  const obenAuf = Number(regal.ebenen) > 1 && Number(ziel.ebene) === Number(regal.ebenen);
+  const griffHoehe = obenAuf ? Number(regal.hoehe) + 15 : fachH * (Number(ziel.ebene) - 0.5);
 
   // Standpunkte vor dem Regal (bei Durchgangsregalen auch dahinter)
   const seiten = [1];

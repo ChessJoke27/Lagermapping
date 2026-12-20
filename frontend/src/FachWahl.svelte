@@ -1,9 +1,7 @@
 <script>
   // Fach auswählen: erst Regal, dann das Fach in einer Vorderansicht des Regals.
-  import Lager3D from './Lager3D.svelte';
   // raum/elemente optional: dann gibt es einen Grundriss zum Anklicken und eine 3D-Vorschau
   let { regale, wert = $bindable(null), aktuell = null, raum = null, elemente = [] } = $props();
-  let zeige3d = $state(true);
 
   // Grundriss: Regale von oben, so wie im Lagerplan
   function masse(r) {
@@ -17,10 +15,6 @@
     for (const r of regale) { const m = masse(r); x0 = Math.min(x0, +r.x); y0 = Math.min(y0, +r.y); x1 = Math.max(x1, +r.x + m.w); y1 = Math.max(y1, +r.y + m.t); }
     const rand = 40;
     return `${x0 - rand} ${y0 - rand} ${x1 - x0 + 2 * rand} ${y1 - y0 + 2 * rand}`;
-  });
-  let gewaehltesFach = $derived.by(() => {
-    for (const r of regale) { const f = r.faecherliste.find((x) => x.id === wert); if (f) return { regal_id: r.id, ebene: f.ebene, spalte: f.spalte }; }
-    return null;
   });
 
   let regalId = $state(null);
@@ -71,11 +65,7 @@
       </svg>
       <div class="planfuss">
         <span>Grundriss von oben – Regal anklicken</span>
-        <button type="button" class="knopf klein" onclick={() => (zeige3d = !zeige3d)}>{zeige3d ? '3D ausblenden' : '3D-Ansicht zeigen'}</button>
       </div>
-      {#if zeige3d}
-        <div class="drei"><Lager3D {raum} {regale} {elemente} ziel={gewaehltesFach} markiert={regalId} hoehe={300} /></div>
-      {/if}
     </div>
   {/if}
 
@@ -91,9 +81,9 @@
       {#each zeilen as z (z.ebene)}
         <span class="ebene">F{z.ebene}</span>
         {#each z.faecher as f (f.id)}
-          <button type="button" class="fach" class:an={f.id === wert} class:aktuell={f.id === aktuell}
+          <button type="button" class="fach" class:an={f.id === wert} class:aktuell={f.id === aktuell} class:oben={regal.ebenen > 1 && f.ebene === regal.ebenen}
             disabled={f.id === aktuell} onclick={() => (wert = f.id)}>
-            <span class="nr">{f.id === wert ? '✓ ' : ''}Fach {f.ebene}{regal.faecher > 1 ? ` · Abschnitt ${f.spalte}` : ''}</span>
+            <span class="nr">{f.id === wert ? '✓ ' : ''}Fach {f.ebene}{regal.ebenen > 1 && f.ebene === regal.ebenen ? ' · oben auf dem Regal' : ''}{regal.faecher > 1 ? ` · Abschnitt ${f.spalte}` : ''}</span>
             <span class="bel">
               {#if f.id === wert}ausgewählt
               {:else if f.id === aktuell}liegt hier
@@ -102,6 +92,9 @@
             </span>
           </button>
         {/each}
+        {#if regal.ebenen > 1 && z.ebene === regal.ebenen}
+          <span></span><span class="dach" style="grid-column: span {regal.faecher}">▲ oben auf dem Regal · darunter im Regal ▼</span>
+        {/if}
       {/each}
       <span></span>
       <span class="boden" style="grid-column: span {regal.faecher}">Boden · Fächer von unten gezählt · Abschnitte von links (von vorne gesehen)</span>
@@ -135,7 +128,9 @@
   .pregal text { fill: var(--text); text-anchor: middle; dominant-baseline: central; font-weight: 600; pointer-events: none; }
   .pregal.an text { fill: #fff; }
   .planfuss { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--grau); margin-top: 6px; }
-  .drei { margin-top: 8px; border-radius: var(--r); overflow: hidden; }
+  .dach { font-size: 11px; color: var(--grau); text-align: center; border-top: 4px solid var(--linie-stark); padding-top: 3px; }
+  .fach.oben { border-style: dashed; background: transparent; }
+  .fach.oben.an { background: color-mix(in srgb, #16a34a 16%, var(--flaeche)); }
   .fach.aktuell { background: repeating-linear-gradient(45deg, var(--hell), var(--hell) 6px, var(--linie) 6px, var(--linie) 12px); cursor: not-allowed; }
   .nr { font-weight: 600; font-size: 14px; }
   .bel { font-size: 12px; color: var(--grau); }

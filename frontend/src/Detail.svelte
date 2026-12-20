@@ -127,7 +127,7 @@
           <span class="label">Hier liegt es</span>
           <div class="ortschild">
             <span class="regal">Regal {g.regal.name}</span>
-            <span>Fach <b>{g.fach.ebene}</b> von unten</span>
+            <span>Fach <b>{g.fach.ebene}</b> {g.regal.ebenen > 1 && g.fach.ebene === g.regal.ebenen ? '– oben auf dem Regal' : 'von unten'}</span>
             {#if g.regal.faecher > 1}<span>Abschnitt <b>{g.fach.spalte}</b> von links</span>{/if}
           </div>
           {#if g.regal.beschreibung}<p class="beschr">Regal steht: {g.regal.beschreibung}</p>{/if}

@@ -29,7 +29,7 @@
   <div class="ort">
     <div class="platz">
       <span class="regal">{treffer.regal.name}</span>
-      <span class="teil">Fach <b>{treffer.fach.ebene}</b> von unten</span>
+      <span class="teil">Fach <b>{treffer.fach.ebene}</b> {treffer.regal.ebenen > 1 && treffer.fach.ebene === treffer.regal.ebenen ? '– oben auf dem Regal' : 'von unten'}</span>
       {#if treffer.regal.faecher > 1}
         <span class="teil">Abschnitt <b>{treffer.fach.spalte}</b> von links</span>
       {/if}

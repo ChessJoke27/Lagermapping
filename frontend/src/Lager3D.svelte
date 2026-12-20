@@ -8,6 +8,7 @@
   import * as THREE from 'three';
   import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
   import { ui } from './zustand.svelte.js';
+  import { obenDrauf, innenFaecher } from './fachlage.js';
   import { TYPEN, istWand, wandPunkt, wandLaenge, scharnierAmAnfang, schwenkRichtung } from './elementtypen.js';
 
   let {
@@ -99,8 +100,10 @@
       m.position.set(sx * (w / 2 - p / 2), h / 2, sz * (t / 2 - p / 2));
       g.add(m);
     }
-    for (let e = 0; e <= r.ebenen; e++) {
-      const y = e === 0 ? 0.06 : (h / r.ebenen) * e;
+    // Fächer 1 … n-1 im Regal, Fach n oben auf dem Regal (oberstes Brett = Dach)
+    const innen = innenFaecher(r);
+    for (let e = 0; e <= innen; e++) {
+      const y = e === 0 ? 0.06 : (h / innen) * e;
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.025, t), matBrett);
       m.position.set(0, y, 0);
       g.add(m);
@@ -119,12 +122,14 @@
     }
 
     if (istZiel && ziel) {
-      const fw = w / r.faecher, fh = h / r.ebenen;
+      const fw = w / r.faecher, fh = h / innen;
+      const oben = obenDrauf(r, ziel.ebene);
+      const hoch = oben ? Math.min(0.45, fh * 0.8) : fh * 0.82;
       const fach = new THREE.Mesh(
-        new THREE.BoxGeometry(fw * 0.9, fh * 0.82, t * 0.9),
+        new THREE.BoxGeometry(fw * 0.9, hoch, t * 0.9),
         new THREE.MeshStandardMaterial({ color: ROT, emissive: ROT, emissiveIntensity: .5, transparent: true, opacity: .85 }),
       );
-      fach.position.set(-w / 2 + fw * (ziel.spalte - 0.5), fh * (ziel.ebene - 1) + fh / 2 + 0.02, 0.02);
+      fach.position.set(-w / 2 + fw * (ziel.spalte - 0.5), oben ? h + hoch / 2 + 0.02 : fh * (ziel.ebene - 1) + fh / 2 + 0.02, 0.02);
       g.add(fach);
       const kante = new THREE.LineSegments(new THREE.EdgesGeometry(fach.geometry), new THREE.LineBasicMaterial({ color: 0x7f1d1d }));
       kante.position.copy(fach.position);
