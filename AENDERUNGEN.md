@@ -3,6 +3,11 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.0.6
+- Scannen geht jetzt auch ohne Seriennummer (z. B. Maus): nur Teilenummer scannen, Anzahl angeben, Fach wählen, „✓ Fertig“. Auch „Raus“ geht ohne Seriennummer.
+- Unbekanntes Gerät: Wird es in der Suche nicht gefunden, kann es direkt als neues Gerät (Name + Konzern) angelegt werden. Die Teilenummer wird gemerkt.
+- Knopf „Weiter“ nach dem Scannen und „Auswählen ›“ bei den Suchtreffern, damit immer klar ist, was als Nächstes zu drücken ist.
+
 ## 2.0.5
 - Fachauswahl: Das gewählte Fach ist jetzt grün mit „✓ ausgewählt“ (rot sah nach Fehler aus).
 - Scan-Fenster: Der Knopf „✓ Fertig“ steht immer sichtbar unten – auch wenn man in der Regalauswahl nach unten gescrollt hat.

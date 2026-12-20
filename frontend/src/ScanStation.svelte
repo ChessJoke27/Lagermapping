@@ -18,6 +18,12 @@
   let fertig = $state(null);                 // Ergebnis zum Anzeigen
   let snFeld, codeFeld;
   let regale = $state([]);
+  let konzerne = $state([]);
+  let menge = $state(1);                    // nur ohne Seriennummer
+  let neuName = $state('');                 // ganz neues Gerät anlegen
+  let neuKonzern = $state(null);
+  let gesucht = $state(false);
+  api('/api/konzerne').then((k) => (konzerne = k)).catch(() => {});
   let lagerplan = $state(null);
   let andererPlatz = $state(false);         // Fach selbst wählen statt Vorschlag/alter Platz
   let versandRegalWahl = $state('');
@@ -31,7 +37,7 @@
   onMount(() => fokus(modus === 'raus' ? snFeld : codeFeld));
 
   function neu(m = modus) {
-    modus = m; sn = ''; code = ''; info = null; wahl = null; suche = ''; treffer = []; fachId = null; plaetze = []; fertig = null; andererPlatz = false;
+    modus = m; sn = ''; code = ''; info = null; wahl = null; suche = ''; treffer = []; fachId = null; plaetze = []; fertig = null; andererPlatz = false; menge = 1; neuName = ''; neuKonzern = null; gesucht = false;
     fokus(m === 'raus' ? snFeld : codeFeld);
   }
 
@@ -78,8 +84,17 @@
   async function geraetSuchen() {
     clearTimeout(geraeteSuche);
     geraeteSuche = setTimeout(async () => {
-      treffer = suche.trim().length >= 2 ? (await api(`/api/admin/artikel?q=${encodeURIComponent(suche)}&grenze=12`)) : [];
+      const q = suche.trim().replace(/,/g, ' ');
+      treffer = q.length >= 2 ? (await api(`/api/admin/artikel?q=${encodeURIComponent(q)}&grenze=12`)) : [];
+      gesucht = q.length >= 2;
+      if (!neuName || neuName === letzterVorschlag) { neuName = suche.trim(); letzterVorschlag = neuName; }
     }, 200);
+  }
+  let letzterVorschlag = '';
+  async function neuesGeraet() {
+    const k = konzerne.find((x) => x.id === Number(neuKonzern));
+    await waehlen({ konzern_id: k.id, name: neuName.trim(), konzern: { name: k.name } });
+    wahl.neu = true;
   }
   async function waehlen(a) {
     wahl = { konzern_id: a.konzern_id, name: a.name, konzern: a.konzern?.name ?? '' };
@@ -90,7 +105,7 @@
   async function ausfuehren(ziel) {
     arbeitet = true;
     try {
-      const body = { seriennummer: sn.trim(), code: code.trim(), konzern_id: wahl?.konzern_id, name: wahl?.name };
+      const body = { seriennummer: sn.trim(), code: code.trim(), konzern_id: wahl?.konzern_id, name: wahl?.name, anzahl: sn.trim() ? 1 : Number(menge) || 1 };
       let r;
       if (modus === 'raus') r = await api('/api/admin/scan/raus', { method: 'POST', body });
       else r = await api('/api/admin/scan/rein', { method: 'POST', body: { ...body, ziel, fach_id: ziel === 'versand' ? null : fachId } });
@@ -119,7 +134,7 @@
       {:else if fertig.versand}
         <b>Bitte ins Versandregal legen: {fertig.fach}</b><span>{fertig.name} geht zurück an flex|pos.</span>
       {:else}
-        <b>Bitte ins Regal legen: {fertig.fach}</b><span>{fertig.name} ist wieder im Bestand.</span>
+        <b>Bitte ins Regal legen: {fertig.fach}</b><span>{fertig.anzahl > 1 ? `${fertig.anzahl} × ` : ''}{fertig.name} ist im Bestand.</span>
       {/if}
     </div>
     <div class="knoepfe">
@@ -133,17 +148,20 @@
             onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), weiter('code'))} />
         </label>
       {/if}
-      <label>Seriennummer
+      <label>Seriennummer <span class="grau">(falls vorhanden – sonst leer lassen)</span>
         <input class="txt" bind:this={snFeld} bind:value={sn} placeholder="Seriennummer scannen"
           onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), weiter('sn'))} />
       </label>
-      {#if modus === 'raus' && info && !info.einzel}
-        <label>Teilenummer <span class="grau">(Seriennummer ist noch unbekannt)</span>
+      {#if modus === 'raus' && (!sn.trim() || (info && !info.einzel))}
+        <label>Teilenummer <span class="grau">{sn.trim() ? '(Seriennummer ist noch unbekannt)' : '(für Geräte ohne Seriennummer)'}</span>
           <input class="txt" bind:this={codeFeld} bind:value={code} placeholder="Teilenummer scannen"
             onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), pruefen())} />
         </label>
       {/if}
     </div>
+    {#if !info && (code.trim() || sn.trim())}
+      <div class="knoepfe"><button class="knopf haupt" onclick={pruefen}>Weiter{!sn.trim() ? ' ohne Seriennummer' : ''}</button></div>
+    {/if}
 
     {#if info}
       {#if bekanntImLager && modus === 'rein'}
@@ -163,7 +181,7 @@
         {#if wahl}
           <div class="geraet"><span class="grau">Gerät</span><b>{wahl.name}</b><span class="grau">{wahl.konzern}</span>
             {#if !info.einzel}<button class="knopf klein" onclick={() => (wahl = null)}>Anderes wählen</button>{/if}</div>
-        {:else if sn.trim() && (modus === 'rein' ? true : code.trim() || info.artikel.length !== 1)}
+        {:else if sn.trim() || code.trim()}
           <div class="auswahl">
             {#if info.artikel.length > 1}
               <p class="grau">Diese Teilenummer passt zu mehreren Geräten:</p>
@@ -171,17 +189,28 @@
             {:else}
               <p class="grau">{code.trim() ? 'Teilenummer unbekannt' : 'Seriennummer unbekannt'} – bitte das Gerät auswählen (die Teilenummer wird dann gemerkt):</p>
             {/if}
-            <input class="txt" bind:value={suche} oninput={geraetSuchen} placeholder="Gerät suchen, z. B. TM-T88" />
-            {#each treffer as a (a.id)}<button class="treffer" onclick={() => waehlen(a)}>{a.name} <span class="grau">· {a.konzern?.name}</span></button>{/each}
+            <input class="txt" bind:value={suche} oninput={geraetSuchen} placeholder="Gerät suchen, z. B. TM-T88"
+              onkeydown={(e) => e.key === 'Enter' && treffer.length && (e.preventDefault(), waehlen(treffer[0]))} />
+            {#each treffer as a (a.id)}<button class="treffer" onclick={() => waehlen(a)}>{a.name} <span class="grau">· {a.konzern?.name}</span><span class="nehmen">Auswählen ›</span></button>{/each}
+            {#if gesucht && modus === 'rein'}
+              <div class="neugeraet">
+                <span>{treffer.length ? 'Nicht dabei? ' : 'Kein Gerät gefunden. '}Neues Gerät anlegen:</span>
+                <div class="knoepfe">
+                  <input class="txt" bind:value={neuName} placeholder="Name, z. B. Mouse USB" />
+                  <select bind:value={neuKonzern}><option value={null}>Konzern wählen …</option>{#each konzerne as k (k.id)}<option value={k.id}>{k.name}</option>{/each}</select>
+                  <button class="knopf haupt" disabled={!neuName.trim() || !neuKonzern} onclick={neuesGeraet}>Anlegen</button>
+                </div>
+              </div>
+            {/if}
           </div>
         {/if}
 
-        {#if wahl && sn.trim()}
+        {#if wahl && (sn.trim() || code.trim())}
           {#if modus === 'raus'}
             {#if info.einzel?.fach || info.plaetze?.length}
               <p class="grau">Wird aus {info.einzel?.fach ?? info.plaetze[0].fach} genommen.</p>
             {/if}
-            <div class="knoepfe"><button class="knopf haupt gross" disabled={arbeitet} onclick={() => ausfuehren()}>Gerät ist raus</button></div>
+            <div class="knoepfe fertigleiste"><button class="knopf haupt gross" disabled={arbeitet} onclick={() => ausfuehren()}>✓ Fertig: Gerät ist raus</button></div>
           {:else if gleichesZurueck}
             <p>Das ist <b>dasselbe Gerät</b>, das rausgegeben wurde{info.einzel.letzter_fach ? ` (vorher ${info.einzel.letzter_fach})` : ''}.</p>
             <div class="platz">
@@ -195,11 +224,16 @@
             </div>
           {:else}
             <p><b>Anderes Gerät.</b> Ist das ein neues Gerät für den Bestand – oder ein altes, das an flex|pos zurückgeht?</p>
-            <div class="knoepfe">
-              <button class="knopf gross" disabled={arbeitet || !info.versand_fach} onclick={() => ausfuehren('versand')}>
-                Altgerät → Versand{info.versand_fach ? ` (${info.versand_fach})` : ''}</button>
-            </div>
-            <p class="grau">Neues Gerät für den Bestand? Dann unten Regal und Fach wählen und bestätigen.</p>
+            {#if sn.trim()}
+              <div class="knoepfe">
+                <button class="knopf gross" disabled={arbeitet || !info.versand_fach} onclick={() => ausfuehren('versand')}>
+                  Altgerät → Versand{info.versand_fach ? ` (${info.versand_fach})` : ''}</button>
+              </div>
+              <p class="grau">Neues Gerät für den Bestand? Dann unten Regal und Fach wählen und bestätigen.</p>
+            {:else}
+              <label class="menge">Anzahl <input class="txt" type="number" min="1" max="999" bind:value={menge} /></label>
+              <p class="grau">Ohne Seriennummer wird nur die Stückzahl gezählt. Regal und Fach wählen und bestätigen.</p>
+            {/if}
             <div class="platz">
               <span>Platz für „Neues Gerät“ – jedes Regal und Fach ist wählbar{plaetze.length ? ', Vorschläge:' : ':'}</span>
               {#if plaetze.length}
@@ -213,10 +247,10 @@
             </div>
             <div class="knoepfe fertigleiste">
               <button class="knopf haupt gross" disabled={arbeitet || !fachId} onclick={() => ausfuehren('neu')}>
-                ✓ Fertig: neues Gerät nach {fachName(fachId) || '…'}</button>
+                ✓ Fertig: {sn.trim() ? 'neues Gerät' : `${menge} Stück`} nach {fachName(fachId) || '…'}</button>
             </div>
           {/if}
-          {#if modus === 'rein' && !info.versand_fach}
+          {#if modus === 'rein' && !info.versand_fach && sn.trim()}
             {#if istChef()}
               <div class="platz">
                 <span>„Versand“ ist gesperrt, weil noch kein Versandregal festgelegt ist. Jetzt festlegen:</span>
@@ -263,4 +297,10 @@
   .vorschlaege .an { background: var(--dunkel); color: var(--auf-dunkel); border-color: var(--dunkel); }
   .fertigleiste { position: sticky; bottom: -20px; z-index: 5; background: var(--flaeche); padding: 12px 0 14px;
     border-top: 1px solid var(--linie); margin-bottom: -6px; }
+  .treffer { display: flex; gap: 8px; align-items: center; }
+  .treffer .nehmen { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--text); }
+  .neugeraet { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--linie); font-size: 13px; color: var(--grau); }
+  .neugeraet .txt { flex: 1; min-width: 180px; }
+  .menge { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+  .menge .txt { width: 90px; }
 </style>

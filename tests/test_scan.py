@@ -69,3 +69,15 @@ def test_anderer_platz_und_umlagern(client, chef, lager):
     with db.verbindung() as con:
         assert con.execute("SELECT anzahl FROM geraet WHERE fach_id=? AND name='Bondrucker TM-T88'", (f1,)).fetchone()[0] == 3
     assert _bestand() == 3
+
+
+def test_ohne_seriennummer(client, chef, lager):
+    k, f1, _ = _vorbereiten(client, chef)
+    # ganz neues Gerät nur mit Teilenummer, 2 Stück
+    r = client.post("/api/admin/scan/rein", json={"ziel": "neu", "konzern_id": k, "name": "Mouse USB",
+                                                   "code": "1770-041287", "fach_id": f1, "anzahl": 2}, headers=chef)
+    assert r.status_code == 200 and _bestand("Mouse USB") == 2
+    assert client.get("/api/admin/scan/pruefen", params={"code": "1770-041287"}, headers=chef).json()["artikel"][0]["name"] == "Mouse USB"
+    # raus ohne Seriennummer
+    assert client.post("/api/admin/scan/raus", json={"konzern_id": k, "name": "Mouse USB"}, headers=chef).status_code == 200
+    assert _bestand("Mouse USB") == 1

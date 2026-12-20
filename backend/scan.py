@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from . import db
 from .artikel import code_norm, codes_liste
-from .verwaltung import angemeldet, fach_kurz, konzern_name, nur_chef, protokoll, zusammenfuehren
+from .verwaltung import angemeldet, artikel_sichern, fach_kurz, konzern_name, nur_chef, protokoll, zusammenfuehren
 
 router = APIRouter(prefix="/api/admin/scan", dependencies=[Depends(angemeldet)])
 chef = APIRouter(prefix="/api/admin/scan", dependencies=[Depends(nur_chef)])
@@ -60,6 +60,7 @@ def _code_merken(con, konzern_id: int, name: str, code: str) -> None:
     c = code_norm(code)
     if not c:
         return
+    artikel_sichern(con, konzern_id, name)  # neues Gerät: Stammdaten anlegen, damit die Teilenummer einen Platz hat
     r = con.execute("SELECT id, codes FROM artikel WHERE konzern_id=? AND name=? COLLATE NOCASE", (konzern_id, name)).fetchone()
     if r and c not in codes_liste(r["codes"]):
         neu = (r["codes"] + "\n" + c).strip()
@@ -100,7 +101,7 @@ def pruefen(sn: str = Query("", max_length=200), code: str = Query("", max_lengt
 # ---------------------------------------------------------------- Raus
 
 class Raus(BaseModel):
-    seriennummer: str = Field(..., min_length=1, max_length=200)
+    seriennummer: str = Field("", max_length=200)   # leer: Gerät ohne Seriennummer (nur Teilenummer)
     konzern_id: Optional[int] = None   # nur nötig, wenn die Seriennummer unbekannt ist
     name: Optional[str] = None
     code: str = ""                     # gescannte Teilenummer (wird beim Gerät gemerkt)
@@ -111,7 +112,7 @@ class Raus(BaseModel):
 def raus(d: Raus) -> dict:
     sn = _sn(d.seriennummer)
     with db.verbindung() as con:
-        e = _einzel(con, sn)
+        e = _einzel(con, sn) if sn else None
         if e and e["status"] == "raus":
             raise HTTPException(409, f"Dieses Gerät ist schon raus (seit {e['geaendert'][:16]}).")
         if e and e["status"] in ("versand", "versendet"):
@@ -139,6 +140,10 @@ def raus(d: Raus) -> dict:
         if e:
             con.execute("UPDATE einzelgeraet SET status='raus', letzter_fach=?, fach_id=NULL, "
                         "geaendert=datetime('now','localtime') WHERE id=?", (zeile["fach_id"], e["id"]))
+        elif not sn:
+            platz = fach_kurz(con, zeile["fach_id"])
+            protokoll(con, "Entnommen", geraet=name, konzern=konzern_name(con, konzern_id), von=platz, anzahl=1)
+            return {"ok": True, "name": name, "fach": platz}
         else:
             con.execute("INSERT INTO einzelgeraet (seriennummer, konzern_id, name, status, letzter_fach) VALUES (?,?,?,?,?)",
                         (sn, konzern_id, name, "raus", zeile["fach_id"]))
@@ -150,8 +155,9 @@ def raus(d: Raus) -> dict:
 # ---------------------------------------------------------------- Rein
 
 class Rein(BaseModel):
-    seriennummer: str = Field(..., min_length=1, max_length=200)
+    seriennummer: str = Field("", max_length=200)   # leer: Gerät ohne Seriennummer (z. B. Maus) – zählt nur die Stückzahl
     ziel: Literal["zurueck", "neu", "versand"]
+    anzahl: int = Field(1, ge=1, le=999)
     konzern_id: Optional[int] = None
     name: Optional[str] = None
     code: str = ""
@@ -161,6 +167,8 @@ class Rein(BaseModel):
 @router.post("/rein")
 def rein(d: Rein) -> dict:
     sn = _sn(d.seriennummer)
+    if not sn:
+        return _rein_ohne_sn(d)
     with db.verbindung() as con:
         e = _einzel(con, sn)
         if e and e["status"] == "lager":
@@ -211,6 +219,24 @@ def rein(d: Rein) -> dict:
         protokoll(con, "Zurückgebracht" if d.ziel == "zurueck" else "Eingelagert", geraet=f"{name} (SN {sn})",
                   konzern=knz, nach=platz, anzahl=1)
     return {"ok": True, "name": name, "fach": platz, "versand": False}
+
+
+def _rein_ohne_sn(d: Rein) -> dict:
+    name = (d.name or "").strip()
+    if d.ziel != "neu":
+        raise HTTPException(400, "Ohne Seriennummer kann ein Gerät nur als neues Gerät eingelagert werden.")
+    if not d.konzern_id or not name:
+        raise HTTPException(400, "Bitte das Gerät auswählen.")
+    if not d.fach_id:
+        raise HTTPException(400, "Bitte ein Fach wählen, in das das Gerät kommt.")
+    with db.verbindung() as con:
+        knz = konzern_name(con, d.konzern_id)
+        zusammenfuehren(con, d.konzern_id, d.fach_id, name, d.anzahl)
+        if d.code:
+            _code_merken(con, d.konzern_id, name, d.code)
+        platz = fach_kurz(con, d.fach_id)
+        protokoll(con, "Eingelagert", geraet=name, konzern=knz, nach=platz, anzahl=d.anzahl)
+    return {"ok": True, "name": name, "fach": platz, "versand": False, "anzahl": d.anzahl}
 
 
 # ---------------------------------------------------------------- Umlagern (Gerät liegt schon im Lager)
