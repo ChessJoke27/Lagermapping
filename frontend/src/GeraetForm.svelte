@@ -1,5 +1,5 @@
 <script>
-  // Gerät einlagern (neu) oder bearbeiten. Beim Einlagern bleiben Konzern und Fach nach dem
+  // Gerät einlagern (neu) oder bearbeiten. Beim Einlagern bleiben Firma und Fach nach dem
   // Speichern stehen, damit man mehrere Geräte hintereinander ins selbe Fach legen kann.
   import { onMount } from 'svelte';
   import { api, aktion, melden, geaendert } from './zustand.svelte.js';
@@ -23,7 +23,7 @@
   let namensFeld;
   let vTimer;
 
-  // Platzvorschläge, sobald Konzern (und evtl. Name) feststehen
+  // Platzvorschläge, sobald Firma (und evtl. Name) feststehen
   $effect(() => {
     if (!neu || !konzernId) { vorschlaege = []; return; }
     const n = name.trim();
@@ -41,7 +41,7 @@
   onMount(laden);
 
   let fehlt = $derived(
-    !konzernId ? 'Bitte einen Konzern wählen.' :
+    !konzernId ? 'Bitte eine Firma wählen.' :
     !name.trim() ? 'Bitte den Gerätenamen eingeben.' :
     !(anzahl >= 1) ? 'Die Anzahl muss mindestens 1 sein.' :
     neu && !fachId ? 'Bitte ein Fach wählen.' : ''
@@ -90,7 +90,7 @@
 
 <form onsubmit={(e) => { e.preventDefault(); speichern(); }}>
   <div class="feld">
-    <span>Konzern</span>
+    <span>Firma</span>
     <div class="wahl">
       {#each konzerne as k (k.id)}
         <button type="button" class:an={k.id === konzernId} onclick={() => (konzernId = k.id)}>
@@ -98,7 +98,7 @@
         </button>
       {/each}
       {#if neuerKonzern === null}
-        <button type="button" class="plus" onclick={() => (neuerKonzern = '')}>+ Neuer Konzern</button>
+        <button type="button" class="plus" onclick={() => (neuerKonzern = '')}>+ Neue Firma</button>
       {/if}
     </div>
     {#if neuerKonzern !== null}
@@ -156,7 +156,7 @@
     <div class="zuletzt">
       <b>Gerade eingelagert:</b>
       {#each zuletzt as z}<span>{z.anzahl} × {z.name}</span>{/each}
-      <small>Konzern und Fach bleiben gewählt – einfach das nächste Gerät eintippen.</small>
+      <small>Firma und Fach bleiben gewählt – einfach das nächste Gerät eintippen.</small>
     </div>
   {/if}
 

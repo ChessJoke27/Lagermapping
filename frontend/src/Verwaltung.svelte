@@ -1,5 +1,5 @@
 <script>
-  // Verwaltungsbereich (nur mit PIN): Lagerplan, Konzerne, Verlauf, PIN ändern.
+  // Verwaltungsbereich (nur mit PIN): Lagerplan, Firmen, Verlauf, PIN ändern.
   import { onMount } from 'svelte';
   import Lagerplan from './Lagerplan.svelte';
   import Drucken from './Drucken.svelte';
@@ -19,7 +19,7 @@
   let { start = null } = $props();
   let reiter = $state(start ?? (istChef() ? 'lagerplan' : 'artikel'));
 
-  // ---- Konzerne
+  // ---- Firmen
   let konzerne = $state([]);
   let neuName = $state('');
   async function konzerneLaden() { konzerne = (await api('/api/konzerne')).map((k) => ({ ...k, _name: k.name, _farbe: k.farbe })); }
@@ -30,7 +30,7 @@
     }
   }
   async function konzernLoeschen(k) {
-    if (!(await bestaetigen(`Konzern ${k.name} wirklich löschen?`, 'Löschen'))) return;
+    if (!(await bestaetigen(`Firma ${k.name} wirklich löschen?`, 'Löschen'))) return;
     if (await aktion(`/api/admin/konzerne/${k.id}`, { method: 'DELETE' })) { melden(`${k.name} gelöscht.`); geaendert(); konzerneLaden(); }
   }
   async function konzernNeu() {
@@ -105,7 +105,7 @@
   // [id, Text, nur für Chef]
   const ALLE_REITER = [['lagerplan', 'Lagerplan', true], ['artikel', 'Artikel', false], ['nachbestellen', 'Nachbestellen', false],
     ['inventur', 'Inventur', false], ['aufraeumen', 'Aufräumen', true], ['versand', 'Versand', false], ['verlauf', 'Verlauf', false], ['drucken', 'Drucken & Etiketten', false],
-    ['konzerne', 'Konzerne', true], ['daten', 'Excel & Backup', false], ['benutzer', 'Benutzer', true],
+    ['konzerne', 'Firmen', true], ['daten', 'Excel & Backup', false], ['benutzer', 'Benutzer', true],
     ['tablet', 'Tablet / iPad', true], ['updates', 'Updates', true], ['pin', 'Meine PIN', false]];
   let REITER = $derived(ALLE_REITER.filter(([, , chef]) => !chef || istChef()));
   const AKTION_FARBE = { Entnahme: '#15803d', 'Entnahme (Rückgabe möglich)': '#15803d', Eingelagert: '#1d4ed8', Umgelagert: '#ca8a04',
@@ -154,14 +154,14 @@
       </tbody>
     </table>
     <form class="neu" onsubmit={(e) => { e.preventDefault(); konzernNeu(); }}>
-      <input class="txt" bind:value={neuName} placeholder="Neuer Konzern, z. B. Netto" maxlength="60" />
+      <input class="txt" bind:value={neuName} placeholder="Neue Firma, z. B. Netto" maxlength="60" />
       <button class="knopf haupt" disabled={!neuName.trim()}>+ Anlegen</button>
     </form>
   </div>
 {:else if reiter === 'verlauf'}
   <div class="karte">
     <div class="vfilter">
-      <input class="txt such" bind:value={verlaufSuche} placeholder="Verlauf durchsuchen (Gerät, Konzern, Person, Regal …)"
+      <input class="txt such" bind:value={verlaufSuche} placeholder="Verlauf durchsuchen (Gerät, Firma, Person, Regal …)"
         oninput={() => { clearTimeout(vTimer); vTimer = setTimeout(verlaufLaden, 200); }} />
       <label class="datum"><span>von</span><input type="date" class="txt" bind:value={verlaufVon} onchange={verlaufLaden} /></label>
       <label class="datum"><span>bis</span><input type="date" class="txt" bind:value={verlaufBis} onchange={verlaufLaden} /></label>
@@ -179,7 +179,7 @@
       <p class="grau">Keine Einträge.</p>
     {:else}
       <table>
-        <thead><tr><th>Wann</th><th>Was</th><th>Gerät</th><th>Konzern</th><th>Anzahl</th><th>Von → Nach</th><th>Wer</th></tr></thead>
+        <thead><tr><th>Wann</th><th>Was</th><th>Gerät</th><th>Firma</th><th>Anzahl</th><th>Von → Nach</th><th>Wer</th></tr></thead>
         <tbody>
           {#each verlauf as v (v.id)}
             <tr>

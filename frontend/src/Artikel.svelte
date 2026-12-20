@@ -42,7 +42,7 @@
     <label class="haken"><input type="checkbox" bind:checked={nurBestand} /> nur mit Bestand</label>
   </div>
   <div class="wahl">
-    <button class:an={!konzernId} onclick={() => (konzernId = null)}>Alle Konzerne</button>
+    <button class:an={!konzernId} onclick={() => (konzernId = null)}>Alle Firmen</button>
     {#each konzerne as k (k.id)}
       <button class:an={konzernId === k.id} onclick={() => (konzernId = k.id)}><i style="background:{k.farbe}"></i>{k.name}</button>
     {/each}

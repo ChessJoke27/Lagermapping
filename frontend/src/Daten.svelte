@@ -19,7 +19,7 @@
     try { bc = await bcSenden('/api/admin/bc/pruefen'); } catch (e) { melden(e.message, 'fehler'); } finally { bcArbeitet = false; }
   }
   async function bcStammdaten() {
-    if (!(await bestaetigen('„Was ist das?“, Bereich, Mindest- und Sollbestand aus der Liste übernehmen?\n\nMengen im Lager werden dabei NICHT verändert. Fehlende Konzerne und Artikel werden angelegt.', 'Übernehmen', false))) return;
+    if (!(await bestaetigen('„Was ist das?“, Bereich, Mindest- und Sollbestand aus der Liste übernehmen?\n\nMengen im Lager werden dabei NICHT verändert. Fehlende Firmen und Artikel werden angelegt.', 'Übernehmen', false))) return;
     bcArbeitet = true;
     try {
       const d = await bcSenden('/api/admin/bc/stammdaten');
@@ -124,8 +124,8 @@
 
   async function neuBeginnen(was) {
     const text = was === 'geraete'
-      ? 'Alle Geräte aus dem Lager löschen?\n\nRegale, Lagerplan, Türen und Konzerne bleiben erhalten. Vorher wird automatisch eine Sicherung angelegt.'
-      : 'Wirklich ALLES löschen – Geräte, Regale, Lagerplan, Türen, Hindernisse, Konzerne und Verlauf?\n\nNur die PIN bleibt. Vorher wird automatisch eine Sicherung angelegt, die man unten wiederherstellen kann.';
+      ? 'Alle Geräte aus dem Lager löschen?\n\nRegale, Lagerplan, Türen und Firmen bleiben erhalten. Vorher wird automatisch eine Sicherung angelegt.'
+      : 'Wirklich ALLES löschen – Geräte, Regale, Lagerplan, Türen, Hindernisse, Firmen und Verlauf?\n\nNur die PIN bleibt. Vorher wird automatisch eine Sicherung angelegt, die man unten wiederherstellen kann.';
     if (!(await bestaetigen(text, was === 'geraete' ? 'Alle Geräte löschen' : 'Alles löschen'))) return;
     const r = await aktion('/api/admin/zuruecksetzen', { method: 'POST', body: { was } });
     if (r) { melden('Erledigt – das Lager ist leer. Die Sicherung steht unten in der Liste.'); geaendert(); backupsLaden(); }
@@ -138,7 +138,7 @@
 <div class="karten">
   <section class="karte">
     <h3>Excel-Export</h3>
-    <p class="grau">Kompletter Bestand als Excel-Datei (Blätter: Bestand, Regale, Verlauf) – z. B. zum Weitergeben an einen Konzern.</p>
+    <p class="grau">Kompletter Bestand als Excel-Datei (Blätter: Bestand, Regale, Verlauf) – z. B. zum Weitergeben an eine Firma.</p>
     <button class="knopf haupt" onclick={() => herunterladen('/api/admin/excel/export')}>Bestand als Excel herunterladen</button>
   </section>
 
@@ -155,18 +155,18 @@
     </div>
     {#if bc}
       <p><b>{bc.zeilen}</b> Zeilen gelesen · <b>{bc.abweichungen.length}</b> Mengen weichen ab · <b>{bc.nicht_eingelagert.length}</b> laut Liste vorhanden, aber nicht im Programm
-        {#if bc.neue_konzerne.length} · neue Konzerne: {bc.neue_konzerne.join(', ')}{/if}</p>
+        {#if bc.neue_konzerne.length} · neue Firmen: {bc.neue_konzerne.join(', ')}{/if}</p>
       {#if bc.abweichungen.length}
         <details open>
           <summary>Abweichende Mengen</summary>
-          <table class="bc"><thead><tr><th>Konzern</th><th>Artikel</th><th>Liste</th><th>Programm</th></tr></thead>
+          <table class="bc"><thead><tr><th>Firma</th><th>Artikel</th><th>Liste</th><th>Programm</th></tr></thead>
             <tbody>{#each bc.abweichungen as z}<tr><td>{z.firma}</td><td>{z.name}</td><td class="z">{z.bestand}</td><td class="z">{z.im_programm}</td></tr>{/each}</tbody></table>
         </details>
       {/if}
       {#if bc.nicht_eingelagert.length}
         <details>
           <summary>Laut Liste vorhanden, aber noch nicht eingelagert ({bc.nicht_eingelagert.length})</summary>
-          <table class="bc"><thead><tr><th>Konzern</th><th>Artikel</th><th>Liste</th></tr></thead>
+          <table class="bc"><thead><tr><th>Firma</th><th>Artikel</th><th>Liste</th></tr></thead>
             <tbody>{#each bc.nicht_eingelagert as z}<tr><td>{z.firma}</td><td>{z.name}</td><td class="z">{z.bestand}</td></tr>{/each}</tbody></table>
         </details>
       {/if}
@@ -177,7 +177,7 @@
   {#if istChef()}
   <section class="karte">
     <h3>Excel-Import</h3>
-    <p class="grau">Viele Geräte auf einmal einlagern. Spalten: Konzern, Gerät, Anzahl, Regal, Fach (von unten), Abschnitt (nur bei unterteilten Fächern), Notiz. Die Regale müssen im Lagerplan schon angelegt sein.</p>
+    <p class="grau">Viele Geräte auf einmal einlagern. Spalten: Firma, Gerät, Anzahl, Regal, Fach (von unten), Abschnitt (nur bei unterteilten Fächern), Notiz. Die Regale müssen im Lagerplan schon angelegt sein.</p>
     <button class="knopf klein" onclick={() => herunterladen('/api/admin/excel/vorlage')}>Leere Vorlage herunterladen</button>
     <input bind:this={dateiFeld} type="file" accept=".xlsx" onchange={(e) => { datei = e.currentTarget.files[0] ?? null; vorschau = null; if (datei) hochladen(false); }} />
   </section>
@@ -187,7 +187,7 @@
       <h3>Vorschau: {vorschau.gueltig} gültige Zeilen{vorschau.fehlerhaft ? `, ${vorschau.fehlerhaft} mit Fehlern` : ''}</h3>
       <div class="tabelle">
         <table>
-          <thead><tr><th>Zeile</th><th>Konzern</th><th>Gerät</th><th>Anzahl</th><th>Platz</th><th>Prüfung</th></tr></thead>
+          <thead><tr><th>Zeile</th><th>Firma</th><th>Gerät</th><th>Anzahl</th><th>Platz</th><th>Prüfung</th></tr></thead>
           <tbody>
             {#each vorschau.zeilen as z (z.zeile)}
               <tr class:fehler={z.fehler}>

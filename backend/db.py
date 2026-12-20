@@ -53,7 +53,7 @@ MIGRATIONEN = [
         UNIQUE (regal_id, ebene, spalte)
     );
 
-    -- Ein Bestandseintrag: Gerät X von Konzern Y liegt n-mal in Fach Z.
+    -- Ein Bestandseintrag: Gerät X von Firma Y liegt n-mal in Fach Z.
     CREATE TABLE geraet (
         id         INTEGER PRIMARY KEY,
         konzern_id INTEGER NOT NULL REFERENCES konzern(id),
@@ -126,7 +126,7 @@ MIGRATIONEN = [
     """,
     # Version 5: Artikel-Stammdaten, Geräte unterwegs (Rückgabe), Benutzer mit eigener PIN
     """
-    -- Stammdaten je Gerät und Konzern – unabhängig davon, in wie vielen Fächern es liegt.
+    -- Stammdaten je Gerät und Firma – unabhängig davon, in wie vielen Fächern es liegt.
     -- Verknüpft mit geraet über (konzern_id, name). Bleibt auch bei Bestand 0 erhalten
     -- (für Nachbestellen und die Autovervollständigung).
     CREATE TABLE artikel (
@@ -158,7 +158,7 @@ MIGRATIONEN = [
     );
 
     -- Jede Person hat eine eigene PIN. Rolle 'chef' darf alles, 'mitarbeiter' alles außer
-    -- Lagerplan, Konzerne, Benutzer, Tablet-Zugang und Sicherungen/Zurücksetzen.
+    -- Lagerplan, Firmen, Benutzer, Tablet-Zugang und Sicherungen/Zurücksetzen.
     CREATE TABLE benutzer (
         id       INTEGER PRIMARY KEY,
         name     TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -238,7 +238,7 @@ def ohne_gruppe(name: str) -> str:
 
 
 def ohne_angabe_umbenennen(con: sqlite3.Connection) -> None:
-    """Einmalig: Konzern „Ohne Angabe“ heißt jetzt „flex|pos“ (wird nur einmal gemacht, danach frei änderbar)."""
+    """Einmalig: Firma „Ohne Angabe“ heißt jetzt „flex|pos“ (wird nur einmal gemacht, danach frei änderbar)."""
     if con.execute("SELECT 1 FROM einstellung WHERE schluessel='umbenannt_flexpos'").fetchone():
         return
     if not con.execute("SELECT 1 FROM konzern WHERE name='flex|pos' COLLATE NOCASE").fetchone():

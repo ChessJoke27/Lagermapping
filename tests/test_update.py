@@ -41,7 +41,7 @@ def test_update_ablauf(client, chef, tmp_path, monkeypatch):
 
     antworten = {
         "/tags": json.dumps([{"name": "v9.9.0"}, {"name": "v10.0.0"}, {"name": "test"}]).encode(),
-        "AENDERUNGEN.md": "# Änderungen\n\n## 10.0.0\n- Logos für Konzerne\n\n## 1.0.0\n- uralt\n".encode(),
+        "AENDERUNGEN.md": "# Änderungen\n\n## 10.0.0\n- Logos für Firmen\n\n## 1.0.0\n- uralt\n".encode(),
         "/zipball/v10.0.0": github_zip("10.0.0"),
     }
     monkeypatch.setattr(aktualisieren, "_holen", lambda url, zeit=20: next(v for k, v in antworten.items() if k in url))

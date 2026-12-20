@@ -197,7 +197,7 @@
                 <span>{treffer.length ? 'Nicht dabei? ' : 'Kein Gerät gefunden. '}Neues Gerät anlegen:</span>
                 <div class="knoepfe">
                   <input class="txt" bind:value={neuName} placeholder="Name, z. B. Mouse USB" />
-                  <select bind:value={neuKonzern}><option value={null}>Konzern wählen …</option>{#each konzerne as k (k.id)}<option value={k.id}>{k.name}</option>{/each}</select>
+                  <select bind:value={neuKonzern}><option value={null}>Firma wählen …</option>{#each konzerne as k (k.id)}<option value={k.id}>{k.name}</option>{/each}</select>
                   <button class="knopf haupt" disabled={!neuName.trim() || !neuKonzern} onclick={neuesGeraet}>Anlegen</button>
                 </div>
               </div>

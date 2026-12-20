@@ -1,6 +1,6 @@
 # Lagerverwaltung – „Wo liegt was?“  (Version 1.2)
 
-Lokale App für das Gerätelager: zeigt für jeden Konzern, in welchem Regal und in welchem Fach
+Lokale App für das Gerätelager: zeigt für jede Firma, in welchem Regal und in welchem Fach
 (Boden, von unten gezählt) ein Gerät liegt und wie viele es sind, mit einer 3D-Ansicht, in der das Fach
 rot markiert ist.
 Die App läuft nur auf diesem Rechner (127.0.0.1:8765). Von außen, auch aus dem Firmennetz,
@@ -63,7 +63,7 @@ Ohne Autostart von Hand starten: `start_mac.command`.
 ## Bedienung
 
 **Kunden (ohne PIN)**
-- Gerät, Konzern oder Regal in die Suchzeile tippen. Es werden nur Geräte vorgeschlagen,
+- Gerät, Firma oder Regal in die Suchzeile tippen. Es werden nur Geräte vorgeschlagen,
   die gerade im Lager liegen. Gesucht wird auch in „Was ist das?“ (z. B. „Netzwerkkabel grau“)
   und in hinterlegten Codes.
 - **Barcode-Scanner** (USB oder Bluetooth, arbeitet wie eine Tastatur): einfach scannen, egal wo man
@@ -78,9 +78,9 @@ Ohne Autostart von Hand starten: `start_mac.command`.
 **Verwaltung (🔒 oben rechts, mit eigener PIN)**
 - Beim allerersten Mal wird die PIN des Benutzers „Chef“ festgelegt. Unter **„Benutzer“** bekommt jede
   Person eine eigene PIN – im Verlauf steht dann, wer was gemacht hat. **Chef** darf alles,
-  **Mitarbeiter** alles außer Lagerplan, Konzerne, Benutzer, Tablet-Zugang und Sicherungen.
+  **Mitarbeiter** alles außer Lagerplan, Firmen, Benutzer, Tablet-Zugang und Sicherungen.
 - Angemeldet ist der Kopf dunkelrot. Nach 10 Minuten ohne Eingabe wird automatisch abgemeldet.
-- **+ Gerät einlagern**: Konzern, Gerät, Anzahl und Fach wählen. Konzern und Fach bleiben
+- **+ Gerät einlagern**: Firma, Gerät, Anzahl und Fach wählen. Firma und Fach bleiben
   danach gewählt, so lassen sich viele Geräte schnell hintereinander erfassen.
 - Im Treffer: **Umlagern** (auch einen Teil), **Bearbeiten**, **Löschen**.
 - **Lagerplan**: Raumgröße eintragen, Regale anlegen, im Grundriss verschieben, Maße, Fächer,
@@ -111,12 +111,12 @@ Ohne Autostart von Hand starten: `start_mac.command`.
 - **Nachbestellen**: Artikel unter Mindestbestand (rot) bzw. unter Sollbestand (gelb).
 - **Inventur**: Regal für Regal zählen, Abweichungen übernehmen (steht im Verlauf).
 - Beim Einlagern schlägt das Programm passende Fächer vor („liegt hier schon“, „hier liegt Scanner
-  vom selben Konzern“, „leeres Fach“).
-- **Konzerne**: Namen, Farben und Logos verwalten. Fürs Logo auf das Logo-Feld klicken: Bild-Datei wählen,
+  von derselben Firma“, „leeres Fach“).
+- **Firmen**: Namen, Farben und Logos verwalten. Fürs Logo auf das Logo-Feld klicken: Bild-Datei wählen,
   Bild hineinziehen oder im Internet beim Logo Rechtsklick → „Bildadresse kopieren“ und einfügen.
   Logos gehören zu den Lagerdaten (Ordner `daten/logos`) und wandern im Lagerpaket mit.
 - **Verlauf**: wer wann was entnommen, eingelagert, umgelagert oder gelöscht hat.
-- **Drucken & Etiketten**: Bestandsliste je Konzern (mit Kästchen zum Abhaken), **Einräumliste je Regal**,
+- **Drucken & Etiketten**: Bestandsliste je Firma (mit Kästchen zum Abhaken), **Einräumliste je Regal**,
   große Regalschilder (A4 quer) und Fachetiketten für gängige A4-Etikettenbögen – auf Wunsch mit QR-Code.
 - **Abgleich mit Business Central** (unter „Excel & Backup“): die BC-Bestandsliste hochladen → das Programm
   zeigt abweichende Mengen und übernimmt auf Wunsch Beschreibung, Bereich, Mindest- und Sollbestand.

@@ -1,7 +1,7 @@
 """Aufräumen und Hinweise für den Chef.
 
 - Hinweise auf der Startseite: Artikel unter Mindestbestand, lange unterwegs, Sicherung auf externem Speicher
-- Geräte vielen auf einmal einem anderen Konzern zuordnen (z. B. aus „Ohne Angabe“)
+- Geräte vielen auf einmal einer anderen Firma zuordnen (z. B. aus „Ohne Angabe“)
 - Dasselbe Gerät liegt verstreut in mehreren Fächern → in einem Fach zusammenlegen
 """
 from __future__ import annotations
@@ -54,7 +54,7 @@ def hinweise() -> list:
     return erg
 
 
-# ---------------------------------------------------------------- Konzern zuordnen
+# ---------------------------------------------------------------- Firma zuordnen
 
 @router.get("/aufraeumen/konzern/{kid}")
 def geraete_eines_konzerns(kid: int) -> list:
@@ -75,7 +75,7 @@ class Umzug(BaseModel):
 @router.post("/aufraeumen/konzern")
 def konzern_zuordnen(d: Umzug) -> dict:
     if d.von == d.nach:
-        raise HTTPException(400, "Bitte einen anderen Konzern wählen.")
+        raise HTTPException(400, "Bitte eine andere Firma wählen.")
     with db.verbindung() as con:
         von, nach = konzern_name(con, d.von), konzern_name(con, d.nach)
         bewegt = 0
@@ -102,7 +102,7 @@ def konzern_zuordnen(d: Umzug) -> dict:
                     con.execute("UPDATE artikel SET konzern_id=? WHERE id=?", (d.nach, alt["id"]))
             con.execute("UPDATE unterwegs SET konzern_id=? WHERE konzern_id=? AND name=? COLLATE NOCASE",
                         (d.nach, d.von, name))
-        protokoll(con, "Konzern geändert", geraet=f"{len(d.namen)} Geräte", konzern=nach, von=von, nach=nach)
+        protokoll(con, "Firma geändert", geraet=f"{len(d.namen)} Geräte", konzern=nach, von=von, nach=nach)
     return {"ok": True, "plaetze": bewegt}
 
 

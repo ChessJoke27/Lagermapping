@@ -1,4 +1,4 @@
-"""Druckseiten (A4): Bestandsliste je Konzern, Regalschilder, Fachetiketten.
+"""Druckseiten (A4): Bestandsliste je Firma, Regalschilder, Fachetiketten.
 
 Die Seiten öffnen sich in einem neuen Browser-Tab und werden dort mit „Drucken“
 (oder Strg/Cmd + P) ausgedruckt. Nur mit Anmeldung (Token im Link).
@@ -141,7 +141,7 @@ def liste(konzerne: str = Query("alle"), nach: str = Query("konzern")) -> HTMLRe
       .fuss { color: #64748b; font-size: 11px; }
       @media screen { section { max-width: 900px; margin: 0 auto; border-bottom: 2px dashed #cbd5e1; } }
     """
-    return _seite("Bestandsliste", css, "".join(teile), "Jeder Konzern beginnt auf einer neuen Seite.")
+    return _seite("Bestandsliste", css, "".join(teile), "Jede Firma beginnt auf einer neuen Seite.")
 
 
 def _einraeumliste(rows) -> HTMLResponse:
@@ -169,7 +169,7 @@ def _einraeumliste(rows) -> HTMLResponse:
           <h1>Regal {escape(regal)}</h1>
           <p class="info">{', '.join(escape(k) for k in konz)} · {len(eintraege)} Posten · {sum(e['anzahl'] for e in eintraege)} Teile · Stand {heute}</p>
           <table>
-            <thead><tr><th>Fach</th><th>Konzern</th><th>Gerät</th><th>Anzahl</th><th>erledigt</th></tr></thead>
+            <thead><tr><th>Fach</th><th>Firma</th><th>Gerät</th><th>Anzahl</th><th>erledigt</th></tr></thead>
             <tbody>{''.join(zeilen)}</tbody>
           </table>
           <p class="fuss">Oberstes Fach zuerst – so wie man vor dem Regal steht. Fach 1 = unten.</p>
@@ -231,7 +231,7 @@ def verlauf_drucken(q: str = "", von: str = "", bis: str = "") -> HTMLResponse:
       <h1>Verlauf</h1>
       <p class="info">{len(zeilen)} Einträge · {' · '.join(filter_) or 'alle Einträge'} · Stand {heute}</p>
       <table>
-        <thead><tr><th>Wann</th><th>Was</th><th>Gerät</th><th>Konzern</th><th>Anz.</th><th>Von → Nach</th><th>Wer</th></tr></thead>
+        <thead><tr><th>Wann</th><th>Was</th><th>Gerät</th><th>Firma</th><th>Anz.</th><th>Von → Nach</th><th>Wer</th></tr></thead>
         <tbody>{rows or '<tr><td colspan=7>Keine Einträge.</td></tr>'}</tbody>
       </table>
     </section>"""

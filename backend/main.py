@@ -27,7 +27,7 @@ from .netz import router as netz_router
 from .verwaltung import router as verwaltung_router
 from . import artikel as artikel_modul
 
-VERSION = "2.0.6"
+VERSION = "2.1.0"
 HOST = "127.0.0.1"
 PORT = 8765
 FRONTEND = db.BASIS / "frontend" / "dist"
@@ -312,7 +312,7 @@ def geraetenamen() -> list:
 
 @app.get("/api/vorschlaege")
 def vorschlaege(q: str = Query("", max_length=100)) -> list:
-    """Autovervollständigung: nur Geräte, die gerade im Lager liegen, plus Konzerne."""
+    """Autovervollständigung: nur Geräte, die gerade im Lager liegen, plus Firmen."""
     eingabe = _norm(q).strip()
     if not eingabe:
         return []
@@ -358,7 +358,7 @@ def vorschlaege(q: str = Query("", max_length=100)) -> list:
 
 @app.get("/api/suche")
 def suche(q: str = Query("", max_length=100)) -> dict:
-    """Volltextsuche über Gerätename, Konzern, Regal und Fach. Ergebnis nach Konzern gruppiert.
+    """Volltextsuche über Gerätename, Firma, Regal und Fach. Ergebnis nach Firma gruppiert.
     Findet sie nichts, wird mit kleinen Tippfehlern gesucht („Lexmrk“ → „Lexmark“)."""
     tokens = _woerter(q)
     with db.verbindung() as con:

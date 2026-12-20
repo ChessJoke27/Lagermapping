@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api/admin", dependencies=[Depends(angemeldet)])
 
 BACKUP_ORDNER = db.DATEN_ORDNER / "backups"
 BEHALTEN = 30
-SPALTEN = ["Konzern", "Gerät", "Anzahl", "Regal", "Fach", "Abschnitt", "Notiz"]  # Fach = von unten, Abschnitt = von links
+SPALTEN = ["Firma", "Gerät", "Anzahl", "Regal", "Fach", "Abschnitt", "Notiz"]  # Fach = von unten, Abschnitt = von links
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -302,7 +302,7 @@ def _mappe_bestand():
                         r["hoehe"], r["x"], r["y"], r["drehung"]])
 
         ws3 = wb.create_sheet("Verlauf")
-        ws3.append(["Zeit", "Aktion", "Gerät", "Konzern", "Von", "Nach", "Anzahl", "Wer"])
+        ws3.append(["Zeit", "Aktion", "Gerät", "Firma", "Von", "Nach", "Anzahl", "Wer"])
         for v in con.execute("SELECT * FROM verlauf ORDER BY id DESC"):
             ws3.append([v["zeit"], v["aktion"], v["geraet"], v["konzern"], v["von"], v["nach"], v["anzahl"], v["person"]])
 
@@ -344,7 +344,7 @@ def excel_vorlage() -> Response:
     hilfe = wb.create_sheet("Hilfe")
     for zeile in [
         ["So füllen Sie die Tabelle aus:"],
-        ["Konzern", "Name des Konzerns. Neue Konzerne werden automatisch angelegt."],
+        ["Firma", "Name der Firma. Neue Firmen werden automatisch angelegt."],
         ["Gerät", "Gerätebezeichnung, z. B. Bondrucker Epson TM-T88VI"],
         ["Anzahl", "Ganze Zahl ab 1"],
         ["Regal", "Regalname genau wie im Lagerplan, z. B. R1 (das Regal muss schon existieren)"],
@@ -387,13 +387,15 @@ def _import_pruefen(inhalt: bytes) -> List[dict]:
     kopf = [str(z or "").strip().lower().replace("ä", "ae") for z in zeilen[0]]
     # Ältere Tabellen hatten „Ebene“ (von unten) und „Fach“ (von links) – die werden weiter verstanden.
     alt = "ebene" in kopf
-    zuordnung = {"Konzern": "konzern", "Gerät": "geraet", "Anzahl": "anzahl", "Regal": "regal", "Notiz": "notiz",
+    zuordnung = {"Firma": "konzern", "Gerät": "geraet", "Anzahl": "anzahl", "Regal": "regal", "Notiz": "notiz",
                  "Fach": "ebene" if alt else "fach", "Abschnitt": "fach" if alt else "abschnitt"}
     index = {}
     for name, schluessel in zuordnung.items():
         if schluessel in kopf:
             index[name] = kopf.index(schluessel)
-    fehlend = [n for n in ("Konzern", "Gerät", "Anzahl", "Regal", "Fach") if n not in index]
+    if "Firma" not in index and "firma" in kopf:  # neue Vorlagen heißen „Firma“, ältere „Konzern“
+        index["Firma"] = kopf.index("firma")
+    fehlend = [n for n in ("Firma", "Gerät", "Anzahl", "Regal", "Fach") if n not in index]
     if fehlend:
         raise HTTPException(400, "In der ersten Zeile fehlen die Spalten: " + ", ".join(fehlend)
                             + ". Am besten die Vorlage verwenden.")
@@ -411,14 +413,14 @@ def _import_pruefen(inhalt: bytes) -> List[dict]:
         if all(v is None or str(v).strip() == "" for v in werte.values()):
             continue
         fehler = []
-        konzern = str(werte["Konzern"] or "").strip()
+        konzern = str(werte["Firma"] or "").strip()
         geraet = " ".join(str(werte["Gerät"] or "").split())
         anzahl = _zahl(werte["Anzahl"])
         regal_name = str(werte["Regal"] or "").strip()
         ebene = _zahl(werte["Fach"])
         fach = _zahl(werte["Abschnitt"]) or 1
         if not konzern:
-            fehler.append("Konzern fehlt")
+            fehler.append("Firma fehlt")
         if not geraet:
             fehler.append("Gerät fehlt")
         if anzahl is None or anzahl < 1:

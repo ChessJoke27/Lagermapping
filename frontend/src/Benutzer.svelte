@@ -36,7 +36,7 @@
 <div class="karte">
   <p class="grau">Jede Person meldet sich mit der eigenen PIN an. Im Verlauf steht dann, wer etwas eingelagert, umgelagert oder geändert hat.
     <b>Chef</b> darf alles. <b>Mitarbeiter</b> darf Geräte einlagern, umlagern, bearbeiten, Inventur machen und drucken – aber nicht den Lagerplan,
-    Konzerne, Benutzer, Tablet-Zugang und Sicherungen ändern. Kunden brauchen keine PIN: Suchen, Entnehmen und Zurückbringen geht ohne.</p>
+    Firmen, Benutzer, Tablet-Zugang und Sicherungen ändern. Kunden brauchen keine PIN: Suchen, Entnehmen und Zurückbringen geht ohne.</p>
   <table>
     <thead><tr><th>Name</th><th>Rolle</th><th>Status</th><th></th></tr></thead>
     <tbody>

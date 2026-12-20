@@ -1,4 +1,4 @@
-"""Schreibende Funktionen: PIN-Anmeldung, Geräte, Umlagern, Entnahme, Regale, Konzerne, Verlauf.
+"""Schreibende Funktionen: PIN-Anmeldung, Geräte, Umlagern, Entnahme, Regale, Firmen, Verlauf.
 
 Alles unter /api/admin/... braucht eine gültige Anmeldung (PIN). Nur die Entnahme
 ist ohne PIN möglich, damit Kunden selbst austragen können, was sie mitnehmen.
@@ -62,19 +62,19 @@ def geraet_laden(con: sqlite3.Connection, gid: int) -> sqlite3.Row:
 def konzern_name(con: sqlite3.Connection, kid: int) -> str:
     r = con.execute("SELECT name FROM konzern WHERE id = ?", (kid,)).fetchone()
     if not r:
-        raise HTTPException(404, "Konzern nicht gefunden.")
+        raise HTTPException(404, "Firma nicht gefunden.")
     return r[0]
 
 
 def artikel_sichern(con: sqlite3.Connection, konzern_id: int, name: str) -> int:
-    """Stammdatensatz (Artikel) zu Konzern + Gerätename anlegen, falls es ihn noch nicht gibt."""
+    """Stammdatensatz (Artikel) zu Firma + Gerätename anlegen, falls es ihn noch nicht gibt."""
     con.execute("INSERT OR IGNORE INTO artikel (konzern_id, name) VALUES (?, ?)", (konzern_id, name))
     return con.execute("SELECT id FROM artikel WHERE konzern_id=? AND name=?", (konzern_id, name)).fetchone()[0]
 
 
 def zusammenfuehren(con: sqlite3.Connection, konzern_id: int, fach_id: int, name: str,
                     anzahl: int, notiz: str = "", ausser: Optional[int] = None) -> int:
-    """Gleiches Gerät vom gleichen Konzern im gleichen Fach wird zusammengezählt statt doppelt geführt."""
+    """Gleiches Gerät von der gleichen Firma im gleichen Fach wird zusammengezählt statt doppelt geführt."""
     artikel_sichern(con, konzern_id, name)
     vorhanden = con.execute(
         "SELECT id FROM geraet WHERE konzern_id = ? AND fach_id = ? AND name = ? COLLATE NOCASE AND id IS NOT ?",
@@ -370,7 +370,7 @@ class Umlagern(BaseModel):
 
 
 admin = APIRouter(prefix="/api/admin", dependencies=[Depends(angemeldet)])
-chef = APIRouter(prefix="/api/admin", dependencies=[Depends(nur_chef)])  # Lagerplan, Konzerne, Zurücksetzen
+chef = APIRouter(prefix="/api/admin", dependencies=[Depends(nur_chef)])  # Lagerplan, Firmen, Zurücksetzen
 
 
 @admin.post("/geraete")
@@ -407,7 +407,7 @@ def geraet_aendern(gid: int, d: GeraetAendern) -> dict:
         if alt["name"] != name:
             aenderungen.append(f"Name: {alt['name']} → {name}")
         if alt["konzern_id"] != d.konzern_id:
-            aenderungen.append(f"Konzern: {alt['konzern_name']} → {kname}")
+            aenderungen.append(f"Firma: {alt['konzern_name']} → {kname}")
         if alt["anzahl"] != d.anzahl:
             aenderungen.append(f"Anzahl: {alt['anzahl']} → {d.anzahl}")
         if aenderungen:
@@ -460,7 +460,7 @@ def geraet_loeschen(gid: int) -> dict:
     return {"ok": True}
 
 
-# ================================================================ Konzerne (PIN)
+# ================================================================ Firmen (PIN)
 
 class KonzernDaten(BaseModel):
     name: str = Field(..., min_length=1, max_length=60)
@@ -473,8 +473,8 @@ def konzern_neu(d: KonzernDaten) -> dict:
         try:
             cur = con.execute("INSERT INTO konzern (name, farbe) VALUES (?, ?)", (d.name.strip(), d.farbe))
         except sqlite3.IntegrityError:
-            raise HTTPException(409, f"Den Konzern „{d.name}“ gibt es schon.")
-        protokoll(con, "Konzern angelegt", konzern=d.name.strip())
+            raise HTTPException(409, f"Die Firma „{d.name}“ gibt es schon.")
+        protokoll(con, "Firma angelegt", konzern=d.name.strip())
     return {"id": cur.lastrowid}
 
 
@@ -485,9 +485,9 @@ def konzern_aendern(kid: int, d: KonzernDaten) -> dict:
         try:
             con.execute("UPDATE konzern SET name=?, farbe=? WHERE id=?", (d.name.strip(), d.farbe, kid))
         except sqlite3.IntegrityError:
-            raise HTTPException(409, f"Den Konzern „{d.name}“ gibt es schon.")
+            raise HTTPException(409, f"Die Firma „{d.name}“ gibt es schon.")
         if alt != d.name.strip():
-            protokoll(con, "Konzern umbenannt", konzern=d.name.strip(), von=alt, nach=d.name.strip())
+            protokoll(con, "Firma umbenannt", konzern=d.name.strip(), von=alt, nach=d.name.strip())
     return {"ok": True}
 
 
@@ -500,7 +500,7 @@ def konzern_loeschen(kid: int) -> dict:
             raise HTTPException(409, f"{name} hat noch {n} Lagerplätze mit Geräten. Erst diese löschen oder umbuchen.")
         con.execute("DELETE FROM konzern WHERE id=?", (kid,))
         (db.LOGO_ORDNER / f"k{kid}.png").unlink(missing_ok=True)
-        protokoll(con, "Konzern gelöscht", konzern=name)
+        protokoll(con, "Firma gelöscht", konzern=name)
     return {"ok": True}
 
 
@@ -953,7 +953,7 @@ def verlauf_excel(q: str = "", von: str = "", bis: str = ""):
     wb = Workbook()
     ws = wb.active
     ws.title = "Verlauf"
-    kopf = ["Datum", "Uhrzeit", "Aktion", "Gerät", "Konzern", "Anzahl", "Von", "Nach", "Wer"]
+    kopf = ["Datum", "Uhrzeit", "Aktion", "Gerät", "Firma", "Anzahl", "Von", "Nach", "Wer"]
     ws.append(kopf)
     for z in zeilen:
         datum, _, uhr = (z["zeit"] or "").partition(" ")

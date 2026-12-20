@@ -1,5 +1,5 @@
 <script>
-  // Aufräumen: Geräte einem Konzern zuordnen (z. B. aus „Ohne Angabe“) und verstreute Geräte zusammenlegen.
+  // Aufräumen: Geräte einer Firma zuordnen (z. B. aus „Ohne Angabe“) und verstreute Geräte zusammenlegen.
   import { onMount } from 'svelte';
   import { api, melden, bestaetigen, geaendert } from './zustand.svelte.js';
 
@@ -65,8 +65,8 @@
 </script>
 
 <section class="karte">
-  <h2>Geräte einem Konzern zuordnen</h2>
-  <p class="grau">Zum Beispiel alles aus „Ohne Angabe“ dem richtigen Konzern geben. Mehrere Geräte anhaken und auf einmal verschieben.</p>
+  <h2>Geräte einer Firma zuordnen</h2>
+  <p class="grau">Zum Beispiel alles aus „Ohne Angabe“ der richtigen Firma geben. Mehrere Geräte anhaken und auf einmal verschieben.</p>
   <div class="zeile">
     <label>Von
       <select bind:value={von} onchange={listeLaden}>
@@ -77,7 +77,7 @@
   </div>
 
   {#if liste.length === 0}
-    <p class="grau">Keine Geräte bei diesem Konzern.</p>
+    <p class="grau">Keine Geräte bei dieser Firma.</p>
   {:else}
     <div class="tabelle">
       <label class="kopf"><input type="checkbox" checked={sichtbar.length > 0 && sichtbar.every((g) => gewaehlt.has(g.name))} onchange={alleSichtbaren} />
@@ -90,7 +90,7 @@
     <div class="zeile fuss">
       <span>{gewaehlt.size} ausgewählt → nach</span>
       <select bind:value={nach}>
-        <option value={null} disabled>Konzern wählen</option>
+        <option value={null} disabled>Firma wählen</option>
         {#each konzerne.filter((k) => k.id !== von) as k (k.id)}<option value={k.id}>{k.name}</option>{/each}
       </select>
       <button class="knopf haupt" disabled={arbeitet || !gewaehlt.size || !nach} onclick={zuordnen}>Verschieben</button>

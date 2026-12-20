@@ -1,5 +1,5 @@
 <script>
-  // Druckfunktionen: Bestandsliste je Konzern, Regalschilder, Fachetiketten.
+  // Druckfunktionen: Bestandsliste je Firma, Regalschilder, Fachetiketten.
   import { onMount } from 'svelte';
   import { admin, api } from './zustand.svelte.js';
 
@@ -37,8 +37,8 @@
 
 <div class="karten">
   <section class="karte">
-    <h3>Bestandsliste je Konzern</h3>
-    <p class="grau">Alles, was ein Konzern im Lager hat, sortiert nach Regal und Fach. Jeder Konzern auf eigener Seite, mit Kästchen zum Abhaken bei der Inventur.</p>
+    <h3>Bestandsliste je Firma</h3>
+    <p class="grau">Alles, was eine Firma im Lager hat, sortiert nach Regal und Fach. Jede Firma auf eigener Seite, mit Kästchen zum Abhaken bei der Inventur.</p>
     <div class="wahl">
       <button class:an={konzernWahl.length === 0} onclick={() => (konzernWahl = [])}>Alle</button>
       {#each konzerne as k (k.id)}

@@ -19,7 +19,7 @@ def test_mitarbeiter_rechte(client, chef):
     assert client.post("/api/admin/benutzer", json={"name": "Max", "pin": "5555"}, headers=chef).status_code == 200
     max_ = anmelden(client, "5555")
     assert client.get("/api/admin/ich", headers=max_).json()["name"] == "Max"
-    # Lagerplan, Konzerne, Benutzer: nur Chef
+    # Lagerplan, Firmen, Benutzer: nur Chef
     assert client.post("/api/admin/regale", json={"name": "R9"}, headers=max_).status_code == 403
     assert client.post("/api/admin/konzerne", json={"name": "Netto"}, headers=max_).status_code == 403
     assert client.get("/api/admin/benutzer", headers=max_).status_code == 403

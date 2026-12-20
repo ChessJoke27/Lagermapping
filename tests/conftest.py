@@ -44,7 +44,7 @@ def chef(client):
 
 @pytest.fixture()
 def lager(client, chef):
-    """Kleines Lager: 2 Regale (R1 mit 3 Fächern, R2 mit 2), Konzerne Lidl und DM."""
+    """Kleines Lager: 2 Regale (R1 mit 3 Fächern, R2 mit 2), Firmen Lidl und DM."""
     r1 = client.post("/api/admin/regale", json={"name": "R1", "x": 10, "y": 10, "ebenen": 3}, headers=chef).json()["id"]
     r2 = client.post("/api/admin/regale", json={"name": "R2", "x": 300, "y": 10, "ebenen": 2}, headers=chef).json()["id"]
     lidl = client.post("/api/admin/konzerne", json={"name": "Lidl", "farbe": "#1d4ed8"}, headers=chef).json()["id"]

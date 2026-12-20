@@ -1,5 +1,5 @@
 <script>
-  // Logo eines Konzerns setzen: Bild-Datei wählen, hineinziehen oder Internetadresse einfügen.
+  // Logo einer Firma setzen: Bild-Datei wählen, hineinziehen oder Internetadresse einfügen.
   // Das Bild wird im Browser auf ein PNG (max. 480 px) gebracht und im Lager-Ordner gespeichert.
   import { admin, api, melden, bestaetigen } from './zustand.svelte.js';
 

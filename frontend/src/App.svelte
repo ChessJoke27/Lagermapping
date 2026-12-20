@@ -66,8 +66,8 @@
   let sortiert = $derived([...konzerne].sort((a, b) => (!a.stueck - !b.stueck) || a.name.localeCompare(b.name, 'de', { sensitivity: 'base' })));
   let gesamtStueck = $derived(konzerne.reduce((s, k) => s + k.stueck, 0));
 
-  // Konzerne gleichmäßig auf Reihen verteilen; jede Reihe füllt die volle Breite (z. B. 11 → 4 + 4 + 3).
-  // So bleibt nie eine Lücke, egal wie viele Konzerne es sind – und gescrollt wird auch nicht.
+  // Firmen gleichmäßig auf Reihen verteilen; jede Reihe füllt die volle Breite (z. B. 11 → 4 + 4 + 3).
+  // So bleibt nie eine Lücke, egal wie viele Firmen es sind – und gescrollt wird auch nicht.
   let reihen = $derived.by(() => {
     const n = konzerne.length;
     if (!n) return [];
@@ -396,8 +396,8 @@
       {/snippet}
 
       <div class="startkopf">
-        <h2 class="abschnitt">Konzerne</h2>
-        <div class="umschalter" role="group" aria-label="Darstellung der Konzerne">
+        <h2 class="abschnitt">Firmen</h2>
+        <div class="umschalter" role="group" aria-label="Darstellung der Firmen">
           {#each [['raster', 'Raster'], ['tabelle', 'Tabelle']] as [wert, text] (wert)}
             <button class:an={startDesign === wert} onclick={() => designSetzen(wert)}>{text}</button>
           {/each}
@@ -411,11 +411,11 @@
               {#each reihen as reihe, ri (ri)}
                 <div class="kreihe">{#each reihe as k (k.id)}{@render kachel(k)}{/each}</div>
               {/each}
-              {#if konzerne.length === 0}<p class="grau kleer">Noch keine Konzerne angelegt.</p>{/if}
+              {#if konzerne.length === 0}<p class="grau kleer">Noch keine Firmen angelegt.</p>{/if}
             </section>
           {:else}
             <section class="ktabelle tafel">
-              <div class="tzeile tkopf"><span></span><span>Konzern</span><span class="rechts">Geräte</span><span class="rechts">Plätze</span><span>Anteil am Lager</span></div>
+              <div class="tzeile tkopf"><span></span><span>Firma</span><span class="rechts">Geräte</span><span class="rechts">Plätze</span><span>Anteil am Lager</span></div>
               {#each sortiert as k (k.id)}
                 <button class="tzeile" class:leer={!k.stueck} disabled={!k.stueck} onclick={() => suchen(k.name)}>
                   <span class="tlogo">{#if k.logo}<img src={k.logo} alt="" />{:else}<span class="kmono">{kuerzel(k.name)}</span>{/if}</span>

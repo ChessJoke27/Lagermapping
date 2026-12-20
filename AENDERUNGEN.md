@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.1.0
+- „Konzern“ heißt jetzt überall „Firma“ (Startseite, Verwaltung, Suche, Drucken, Excel-Vorlagen, Meldungen). Ältere Excel-Tabellen mit der Spalte „Konzern“ werden weiter verstanden.
+
 ## 2.0.6
 - Scannen geht jetzt auch ohne Seriennummer (z. B. Maus): nur Teilenummer scannen, Anzahl angeben, Fach wählen, „✓ Fertig“. Auch „Raus“ geht ohne Seriennummer.
 - Unbekanntes Gerät: Wird es in der Suche nicht gefunden, kann es direkt als neues Gerät (Name + Konzern) angelegt werden. Die Teilenummer wird gemerkt.

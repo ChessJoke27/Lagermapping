@@ -10,7 +10,7 @@
   let timer;
   let anfrage = 0;
 
-  // Von außen gesetzter Suchbegriff (z. B. Klick auf Konzern) übernehmen
+  // Von außen gesetzter Suchbegriff (z. B. Klick auf Firma) übernehmen
   $effect(() => { eingabe = wert; });
 
   function tippen() {
@@ -93,7 +93,7 @@
             onmousedown={(e) => e.preventDefault()}
             onclick={() => absenden(v.text)}
             onmouseenter={() => (aktiv = i)}>
-            <span class="art">{v.typ === 'konzern' ? 'Konzern' : 'Gerät'}</span>
+            <span class="art">{v.typ === 'konzern' ? 'Firma' : 'Gerät'}</span>
             <span class="text">
               {#each markieren(v.text) as teil}{#if teil.fett}<b>{teil.t}</b>{:else}{teil.t}{/if}{/each}
             </span>
