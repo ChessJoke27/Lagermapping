@@ -213,6 +213,37 @@ def rein(d: Rein) -> dict:
     return {"ok": True, "name": name, "fach": platz, "versand": False}
 
 
+# ---------------------------------------------------------------- Umlagern (Gerät liegt schon im Lager)
+
+class Umlagern(BaseModel):
+    seriennummer: str = Field(..., min_length=1, max_length=200)
+    fach_id: int
+
+
+@router.post("/umlagern")
+def umlagern(d: Umlagern) -> dict:
+    with db.verbindung() as con:
+        e = _einzel(con, d.seriennummer)
+        if not e or e["status"] != "lager":
+            raise HTTPException(409, "Dieses Gerät ist laut Programm nicht im Lager.")
+        if e["fach_id"] == d.fach_id:
+            raise HTTPException(400, "Das Gerät liegt bereits in diesem Fach.")
+        von = fach_kurz(con, e["fach_id"]) if e["fach_id"] else "?"
+        nach = fach_kurz(con, d.fach_id)
+        if e["fach_id"]:
+            z = con.execute("SELECT id, anzahl FROM geraet WHERE konzern_id=? AND name=? COLLATE NOCASE AND fach_id=?",
+                            (e["konzern_id"], e["name"], e["fach_id"])).fetchone()
+            if z and z["anzahl"] <= 1:
+                con.execute("DELETE FROM geraet WHERE id=?", (z["id"],))
+            elif z:
+                con.execute("UPDATE geraet SET anzahl=anzahl-1 WHERE id=?", (z["id"],))
+        zusammenfuehren(con, e["konzern_id"], d.fach_id, e["name"], 1)
+        con.execute("UPDATE einzelgeraet SET fach_id=?, geaendert=datetime('now','localtime') WHERE id=?", (d.fach_id, e["id"]))
+        protokoll(con, "Umgelagert", geraet=f"{e['name']} (SN {e['seriennummer']})",
+                  konzern=konzern_name(con, e["konzern_id"]), von=von, nach=nach, anzahl=1)
+    return {"ok": True, "name": e["name"], "fach": nach}
+
+
 # ---------------------------------------------------------------- Versand
 
 @router.get("/versand")

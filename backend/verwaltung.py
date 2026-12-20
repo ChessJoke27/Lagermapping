@@ -442,6 +442,10 @@ def umlagern(gid: int, d: Umlagern) -> dict:
         else:
             con.execute("UPDATE geraet SET anzahl = anzahl - ? WHERE id = ?", (menge, gid))
             neue_id = zusammenfuehren(con, g["konzern_id"], d.fach_id, g["name"], menge, g["notiz"])
+        # Geräte mit Seriennummer wandern mit (sonst stimmt ihr Platz nicht mehr)
+        con.execute("""UPDATE einzelgeraet SET fach_id=?, geaendert=datetime('now','localtime') WHERE id IN (
+                         SELECT id FROM einzelgeraet WHERE status='lager' AND konzern_id=? AND name=? COLLATE NOCASE
+                         AND fach_id=? ORDER BY id LIMIT ?)""", (d.fach_id, g["konzern_id"], g["name"], g["fach_id"], menge))
         protokoll(con, "Umgelagert", g["name"], g["konzern_name"], von=von, nach=nach, anzahl=menge)
     return {"id": neue_id}
 

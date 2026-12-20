@@ -1,7 +1,8 @@
 <script>
   // Geräte per Scan raus- und zurückbuchen: Gerätenummer + Seriennummer.
   import { onMount, tick } from 'svelte';
-  import { api, melden, geaendert } from './zustand.svelte.js';
+  import { api, melden, geaendert, istChef } from './zustand.svelte.js';
+  import FachWahl from './FachWahl.svelte';
 
   let { modus: startModus = 'raus' } = $props();
   let modus = $state(startModus);            // 'raus' | 'rein'
@@ -16,12 +17,20 @@
   let arbeitet = $state(false);
   let fertig = $state(null);                 // Ergebnis zum Anzeigen
   let snFeld, codeFeld;
+  let regale = $state([]);
+  let andererPlatz = $state(false);         // Fach selbst wählen statt Vorschlag/alter Platz
+  let versandRegalWahl = $state('');
+  api('/api/regale').then((l) => (regale = l.regale)).catch(() => {});
+  const fachName = (id) => {
+    for (const r of regale) { const f = r.faecherliste.find((x) => x.id === id); if (f) return `${r.name}-F${f.ebene}` + (r.faecher > 1 ? `-A${f.spalte}` : ''); }
+    return '';
+  };
 
   const fokus = async (f) => { await tick(); f?.focus(); f?.select?.(); };
   onMount(() => fokus(modus === 'raus' ? snFeld : codeFeld));
 
   function neu(m = modus) {
-    modus = m; sn = ''; code = ''; info = null; wahl = null; suche = ''; treffer = []; fachId = null; plaetze = []; fertig = null;
+    modus = m; sn = ''; code = ''; info = null; wahl = null; suche = ''; treffer = []; fachId = null; plaetze = []; fertig = null; andererPlatz = false;
     fokus(m === 'raus' ? snFeld : codeFeld);
   }
 
@@ -31,7 +40,25 @@
     if (info.einzel) wahl = { konzern_id: info.einzel.konzern_id, name: info.einzel.name, konzern: info.einzel.konzern };
     else if (info.artikel.length === 1) wahl = info.artikel[0];
     else wahl = null;
-    if (wahl && modus === 'rein') await platzVorschlaege();
+    if (info.einzel?.status === 'raus') fachId = info.einzel.letzter_fach_id;
+    else if (info.einzel?.status === 'lager') { fachId = null; andererPlatz = true; }
+    else if (wahl && modus === 'rein') await platzVorschlaege();
+  }
+
+  async function umlagern() {
+    arbeitet = true;
+    try {
+      const r = await api('/api/admin/scan/umlagern', { method: 'POST', body: { seriennummer: sn.trim(), fach_id: fachId } });
+      fertig = { ...r, ziel: 'umlagern' }; geaendert();
+    } catch (e) { melden(e.message, 'fehler'); }
+    arbeitet = false;
+  }
+
+  async function versandRegalSetzen() {
+    try {
+      await api('/api/admin/scan/versandregal', { method: 'POST', body: { regal_id: Number(versandRegalWahl) } });
+      melden('Versandregal festgelegt.'); await pruefen();
+    } catch (e) { melden(e.message, 'fehler'); }
   }
 
   async function platzVorschlaege() {
@@ -86,6 +113,8 @@
     <div class="ergebnis" class:versand={fertig.versand}>
       {#if modus === 'raus'}
         <b>✓ {fertig.name} ist raus.</b><span>Kam aus {fertig.fach}.</span>
+      {:else if fertig.ziel === 'umlagern'}
+        <b>Bitte umräumen nach: {fertig.fach}</b><span>{fertig.name} ist jetzt dort eingetragen.</span>
       {:else if fertig.versand}
         <b>Bitte ins Versandregal legen: {fertig.fach}</b><span>{fertig.name} geht zurück an flex|pos.</span>
       {:else}
@@ -117,7 +146,13 @@
 
     {#if info}
       {#if bekanntImLager && modus === 'rein'}
-        <p class="warnung">Dieses Gerät ist laut Programm schon im Lager ({info.einzel.fach}).</p>
+        <div class="geraet"><span class="grau">Gerät</span><b>{info.einzel.name}</b><span class="grau">liegt in {info.einzel.fach}</span></div>
+        <p>Dieses Gerät ist schon im Lager. In ein anderes Fach umlagern?</p>
+        {#if regale.length}<FachWahl {regale} bind:wert={fachId} aktuell={info.einzel.fach_id} />{/if}
+        <div class="knoepfe">
+          <button class="knopf haupt gross" disabled={arbeitet || !fachId || fachId === info.einzel.fach_id} onclick={umlagern}>
+            {fachId && fachId !== info.einzel.fach_id ? `Nach ${fachName(fachId)} umlagern` : 'Neues Fach wählen'}</button>
+        </div>
       {:else if info.einzel?.status === 'versand'}
         <p class="warnung">Dieses Gerät liegt im Versandregal ({info.einzel.fach}) und geht an flex|pos.</p>
       {:else if modus === 'raus' && info.einzel?.status === 'raus'}
@@ -147,25 +182,42 @@
             {/if}
             <div class="knoepfe"><button class="knopf haupt gross" disabled={arbeitet} onclick={() => ausfuehren()}>Gerät ist raus</button></div>
           {:else if gleichesZurueck}
-            <p>Das ist <b>dasselbe Gerät</b>, das rausgegeben wurde. Es kommt zurück an seinen Platz.</p>
+            <p>Das ist <b>dasselbe Gerät</b>, das rausgegeben wurde{info.einzel.letzter_fach ? ` (vorher ${info.einzel.letzter_fach})` : ''}.</p>
             <div class="knoepfe">
-              <button class="knopf haupt gross" disabled={arbeitet} onclick={() => { fachId = info.einzel.letzter_fach_id; ausfuehren('zurueck'); }}>
-                Zurück ins Lager ({info.einzel.letzter_fach ?? 'alter Platz'})</button>
+              <button class="knopf haupt gross" disabled={arbeitet || !fachId} onclick={() => ausfuehren('zurueck')}>
+                Zurück ins Lager → {fachName(fachId) || 'Fach wählen'}</button>
               <button class="knopf gross" disabled={arbeitet || !info.versand_fach} onclick={() => ausfuehren('versand')}>Defekt → Versand</button>
+              <button class="knopf gross" onclick={() => (andererPlatz = !andererPlatz)}>{andererPlatz ? 'Platz-Auswahl schließen' : 'Anderen Platz wählen'}</button>
             </div>
+            {#if andererPlatz && regale.length}<FachWahl {regale} bind:wert={fachId} />{/if}
           {:else}
             <p><b>Anderes Gerät.</b> Ist das ein neues Gerät für den Bestand – oder ein altes, das an flex|pos zurückgeht?</p>
             <div class="knoepfe">
-              <button class="knopf haupt gross" disabled={arbeitet || !fachId} onclick={() => ausfuehren('neu')}>Neues Gerät → Bestand</button>
+              <button class="knopf haupt gross" disabled={arbeitet || !fachId} onclick={() => ausfuehren('neu')}>Neues Gerät → {fachName(fachId) || 'Fach wählen'}</button>
               <button class="knopf gross" disabled={arbeitet || !info.versand_fach} onclick={() => ausfuehren('versand')}>
                 Altgerät → Versand{info.versand_fach ? ` (${info.versand_fach})` : ''}</button>
             </div>
-            {#if plaetze.length}
-              <label class="platz">Platz für „Neues Gerät“:
+            <div class="platz">
+              <span>Platz für „Neues Gerät“:</span>
+              {#if plaetze.length && !andererPlatz}
                 <select bind:value={fachId}>{#each plaetze as p (p.fach_id)}<option value={p.fach_id}>{p.fach} – {p.grund}</option>{/each}</select>
-              </label>
+              {/if}
+              <button class="knopf klein" onclick={() => (andererPlatz = !andererPlatz)}>{andererPlatz ? 'Vorschläge zeigen' : 'Anderen Platz wählen'}</button>
+              {#if (andererPlatz || !plaetze.length) && regale.length}<FachWahl {regale} bind:wert={fachId} />{/if}
+            </div>
+          {/if}
+          {#if modus === 'rein' && !info.versand_fach}
+            {#if istChef()}
+              <div class="platz">
+                <span>„Versand“ ist gesperrt, weil noch kein Versandregal festgelegt ist. Jetzt festlegen:</span>
+                <div class="knoepfe">
+                  <select bind:value={versandRegalWahl}><option value="">Regal wählen …</option>{#each regale as r (r.id)}<option value={r.id}>{r.name}</option>{/each}</select>
+                  <button class="knopf klein haupt" disabled={!versandRegalWahl} onclick={versandRegalSetzen}>Als Versandregal festlegen</button>
+                </div>
+              </div>
+            {:else}
+              <p class="grau klein">„Versand“ ist gesperrt, bis der Chef ein Versandregal festlegt (Verwaltung → Versand).</p>
             {/if}
-            {#if !info.versand_fach}<p class="grau klein">Für „Versand“ muss der Chef zuerst unter Verwaltung → Versand das Versandregal festlegen.</p>{/if}
           {/if}
         {/if}
       {/if}

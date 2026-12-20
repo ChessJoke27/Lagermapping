@@ -54,3 +54,18 @@ def test_altgeraet_in_versand(client, chef, lager):
 
 def test_scan_nur_mit_pin(client):
     assert client.post("/api/admin/scan/raus", json={"seriennummer": "X"}).status_code == 401
+
+
+def test_anderer_platz_und_umlagern(client, chef, lager):
+    k, f1, _ = _vorbereiten(client, chef)
+    with db.verbindung() as con:
+        f3 = con.execute("SELECT id FROM fach ORDER BY id DESC LIMIT 1").fetchone()[0]
+    client.post("/api/admin/scan/raus", json={"seriennummer": "SN-5", "konzern_id": k, "name": "Bondrucker TM-T88"}, headers=chef)
+    # zurück, aber in ein anderes Fach
+    r = client.post("/api/admin/scan/rein", json={"seriennummer": "SN-5", "ziel": "zurueck", "fach_id": f3}, headers=chef).json()
+    assert client.get("/api/admin/scan/pruefen", params={"sn": "SN-5"}, headers=chef).json()["einzel"]["fach_id"] == f3
+    # nachträglich umlagern
+    assert client.post("/api/admin/scan/umlagern", json={"seriennummer": "SN-5", "fach_id": f1}, headers=chef).status_code == 200
+    with db.verbindung() as con:
+        assert con.execute("SELECT anzahl FROM geraet WHERE fach_id=? AND name='Bondrucker TM-T88'", (f1,)).fetchone()[0] == 3
+    assert _bestand() == 3
