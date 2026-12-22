@@ -100,4 +100,5 @@
   .neu { margin-top: 18px; border-top: 1px solid var(--linie); padding-top: 8px; }
   .zeile { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
   .zeile .feld { margin: 0; }
+  @media (max-width: 1100px) { .txt { width: 120px; } td { padding: 8px 5px; } td .wahl { flex-direction: column; align-items: stretch; width: max-content; } }
 </style>

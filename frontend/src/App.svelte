@@ -1,8 +1,8 @@
 <script>
   import ScanStation from './ScanStation.svelte';
+  import GeraetZeile from './GeraetZeile.svelte';
   import { onMount } from 'svelte';
   import Suchzeile from './Suchzeile.svelte';
-  import Treffer from './Treffer.svelte';
   import Detail from './Detail.svelte';
   import PinDialog from './PinDialog.svelte';
   import Modal from './Modal.svelte';
@@ -31,6 +31,16 @@
   });
   let detailId = $state(null);
   let scanOffen = $state(false);
+  // Suchergebnis: ein Gerät = eine Zeile, auch wenn es in mehreren Fächern liegt
+  function proGeraet(treffer) {
+    const m = new Map();
+    for (const t of treffer) {
+      const k = t.name.toLowerCase();
+      if (!m.has(k)) m.set(k, { name: t.name, artikel: t.artikel, plaetze: [] });
+      m.get(k).plaetze.push(t);
+    }
+    return [...m.values()].map((g) => ({ ...g, summe: g.plaetze.reduce((n, p) => n + p.anzahl, 0), plaetze: g.plaetze.sort((a, b) => b.anzahl - a.anzahl) }));
+  }
   let detailStart = $state(null);    // 'entnahme' nach Barcode-Scan: gleich „1 Stück entnehmen“
   let hinweise = $state([]);          // nur für Chefs: Mindestbestand, lange unterwegs, Sicherung
 
@@ -305,7 +315,7 @@
         {:else if ergebnis.unscharf}
           <p>Keine genauen Treffer für „{suchbegriff}“ – <b>ähnliche Ergebnisse</b> (vielleicht ein Tippfehler):</p>
         {:else}
-          <p>{ergebnis.anzahl} {ergebnis.anzahl === 1 ? 'Lagerplatz' : 'Lagerplätze'} für „{suchbegriff}“ – zum Anzeigen im Lager anklicken</p>
+          <p>{ergebnis.gruppen.reduce((n, g) => n + proGeraet(g.treffer).length, 0)} Geräte an {ergebnis.anzahl} {ergebnis.anzahl === 1 ? 'Platz' : 'Plätzen'} für „{suchbegriff}“</p>
         {/if}
         <button class="knopf klein" onclick={() => suchen('')}>Suche leeren</button>
       </div>
@@ -314,8 +324,8 @@
         <section class="gruppe" style="--farbe: {gruppe.konzern.farbe}">
           <h2>{#if gruppe.konzern.logo}<img class="glogo" src={gruppe.konzern.logo} alt="" />{:else}<span class="punkt"></span>{/if}{gruppe.konzern.name}</h2>
           <div class="liste">
-            {#each gruppe.treffer as t (t.id)}
-              <Treffer treffer={t} farbe={gruppe.konzern.farbe} begriff={ergebnis.unscharf ? '' : suchbegriff} onclick={() => { detailStart = null; detailId = t.id; }} />
+            {#each proGeraet(gruppe.treffer) as g (g.name)}
+              <GeraetZeile {g} begriff={ergebnis.unscharf ? '' : suchbegriff} oeffnen={(id) => { detailStart = null; detailId = id; }} />
             {/each}
           </div>
         </section>
@@ -521,7 +531,7 @@
   .thema svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
   main { max-width: 1320px; margin: 0 auto; padding: 28px 32px; }
-  main.breit { max-width: 1400px; }
+  main.breit { max-width: 1560px; }
 
   .abschnitt { font-size: 12px; text-transform: uppercase; letter-spacing: .09em; color: var(--grau); margin: 36px 0 12px; font-weight: 600; }
   main.startseite { display: flex; flex-direction: column; min-height: calc(100vh - 61px); box-sizing: border-box; max-width: 1600px; }

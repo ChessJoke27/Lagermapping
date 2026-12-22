@@ -69,4 +69,5 @@
   .zahl { text-align: right; } .fett { font-weight: 650; }
   .grau { color: var(--grau); } .klein { font-size: 12.5px; }
   .ok { font-size: 18px; }
+  @media (max-width: 1100px) { th:nth-child(3), td:nth-child(3) { display: none; } }
 </style>

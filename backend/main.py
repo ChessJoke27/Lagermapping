@@ -27,7 +27,7 @@ from .netz import router as netz_router
 from .verwaltung import router as verwaltung_router
 from . import artikel as artikel_modul
 
-VERSION = "2.2.1"
+VERSION = "2.3.0"
 HOST = "127.0.0.1"
 PORT = 8765
 FRONTEND = db.BASIS / "frontend" / "dist"
@@ -268,7 +268,11 @@ def regale() -> dict:
             "SELECT f.id, f.regal_id, f.ebene, f.spalte, COUNT(g.id) AS eintraege, COALESCE(SUM(g.anzahl),0) AS stueck"
             " FROM fach f LEFT JOIN geraet g ON g.fach_id = f.id GROUP BY f.id ORDER BY f.ebene DESC, f.spalte"
         ):
-            nach_id[f["regal_id"]]["faecherliste"].append(dict(f))
+            nach_id[f["regal_id"]]["faecherliste"].append(dict(f, firmen=[]))
+        fach = {f["id"]: f for r in regale for f in r["faecherliste"]}
+        for z in con.execute("SELECT g.fach_id, k.farbe, SUM(g.anzahl) AS stueck FROM geraet g JOIN konzern k ON k.id=g.konzern_id"
+                             " WHERE g.anzahl>0 GROUP BY g.fach_id, k.id ORDER BY stueck DESC"):
+            fach[z["fach_id"]]["firmen"].append([z["farbe"], z["stueck"]])
     return {
         "raum": {"breite": float(raum.get("raum_breite", 800)), "tiefe": float(raum.get("raum_tiefe", 600)),
                  "start_tuer": int(raum["start_tuer"]) if raum.get("start_tuer", "").isdigit() else None},

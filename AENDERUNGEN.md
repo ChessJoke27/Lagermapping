@@ -3,6 +3,15 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.3.0
+- 3D-Ansicht neu: Kartons in den Regalen zeigen ungefähr, wie voll ein Fach ist (Etikett in Firmenfarbe). Das gesuchte Fach ist rot umrahmt, das Schild nennt Regal und Fach
+- Die Kamera sucht sich selbst den besten Blick: Fach und Weg liegen frei zwischen den Knöpfen, Regale davor werden durchsichtig
+- Klick auf ein Regal in der 3D-Ansicht zeigt, was in welchem Fach liegt
+- Ruhigeres Bild: weiche Schatten, dezente Hindernisse und Türen, Schilder überdecken sich nicht mehr
+- Suche: ein Gerät = eine Zeile mit Gesamtzahl und allen Plätzen; jeder Platz ist ein eigener Knopf
+- Verwaltung: vier Bereiche an der Seite (Lager, Bestand, Auswertung, Einstellungen) statt einer langen Reihe
+- Verlauf nach Tagen sortiert und auch auf dem iPad gut lesbar, bessere Farben im Dunkelmodus
+
 ## 2.2.1
 - Seriennummern stimmen jetzt immer mit dem Bestand überein – auch bei „Gerät entnehmen“, Aufräumen, Umbenennen, Inventur, „Unterwegs“ und wenn ein Regal gelöscht oder verkleinert wird
 - Ist nicht klar, welches Gerät gemeint ist, fragt das Programm nach der Seriennummer, statt zu raten

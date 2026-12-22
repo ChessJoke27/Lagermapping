@@ -116,15 +116,28 @@
     ['konzerne', 'Firmen', true], ['daten', 'Excel & Backup', false], ['benutzer', 'Benutzer', true],
     ['tablet', 'Tablet / iPad', true], ['updates', 'Updates', true], ['pin', 'Meine PIN', false]];
   let REITER = $derived(ALLE_REITER.filter(([, , chef]) => !chef || istChef()));
+  // Vier Bereiche statt einer langen Reihe – alles bleibt mit einem Klick erreichbar
+  const BEREICHE = [
+    ['Lager', ['lagerplan', 'inventur', 'aufraeumen', 'drucken']],
+    ['Bestand', ['artikel', 'konzerne', 'versand']],
+    ['Auswertung', ['nachbestellen', 'verlauf']],
+    ['Einstellungen', ['benutzer', 'pin', 'tablet', 'daten', 'updates']],
+  ];
+  let bereiche = $derived(BEREICHE.map(([name, ids]) => ({ name, punkte: ids.map((i) => REITER.find(([r]) => r === i)).filter(Boolean) })).filter((b) => b.punkte.length));
   const AKTION_FARBE = { Entnahme: '#15803d', 'Entnahme (Rückgabe möglich)': '#15803d', Eingelagert: '#1d4ed8', Umgelagert: '#ca8a04',
     Gelöscht: '#dc2626', Zurückgebracht: '#0891b2', Verbaut: '#7c3aed', Inventur: '#a16207' };
 </script>
 
-<nav class="wahl reiter">
-  {#each REITER as [id, text]}
-    <button class:an={reiter === id} onclick={() => (reiter = id)}>{text}</button>
+<div class="rahmen">
+<nav class="seitennav" aria-label="Verwaltung">
+  {#each bereiche as b (b.name)}
+    <div class="bereich">
+      <h3>{b.name}</h3>
+      {#each b.punkte as [id, text] (id)}<button class:an={reiter === id} aria-current={reiter === id ? 'page' : undefined} onclick={() => (reiter = id)}>{text}</button>{/each}
+    </div>
   {/each}
 </nav>
+<div class="inhaltsspalte">
 
 {#if reiter === 'lagerplan'}
   <Lagerplan />
@@ -186,22 +199,20 @@
     {#if verlauf.length === 0}
       <p class="grau">Keine Einträge.</p>
     {:else}
-      <table>
-        <thead><tr><th>Wann</th><th>Was</th><th>Gerät</th><th>Firma</th><th>Anzahl</th><th>Von → Nach</th><th>Wer</th></tr></thead>
-        <tbody>
-          {#each verlauf as v (v.id)}
-            <tr>
-              <td class="nw">{datum(v.zeit)}</td>
-              <td><span class="aktion" style="--f:{AKTION_FARBE[v.aktion] ?? '#64748b'}">{v.aktion}</span></td>
-              <td>{v.geraet}</td>
-              <td>{v.konzern}</td>
-              <td>{v.anzahl ?? ''}</td>
-              <td class="ort">{v.von}{v.von && v.nach ? ' → ' : ''}{v.nach}</td>
-              <td>{v.person}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
+      <div class="vliste">
+        {#each verlauf as v, i (v.id)}
+          {#if i === 0 || verlauf[i - 1].zeit.slice(0, 10) !== v.zeit.slice(0, 10)}
+            <div class="vtag">{new Date(v.zeit.slice(0, 10) + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
+          {/if}
+          <div class="vzeile">
+            <time>{v.zeit.slice(11, 16)}</time>
+            <span class="aktion" style="--f:{AKTION_FARBE[v.aktion] ?? '#64748b'}">{v.aktion}</span>
+            <span class="was">{v.anzahl > 1 ? `${v.anzahl} × ` : ''}{v.geraet || v.nach}
+              <small>{[v.konzern, [v.von, v.geraet ? v.nach : ''].filter(Boolean).join(' → ')].filter(Boolean).join(' · ')}</small></span>
+            <span class="wer">{v.person}</span>
+          </div>
+        {/each}
+      </div>
     {/if}
   </div>
 {:else if reiter === 'drucken'}
@@ -218,6 +229,8 @@
     <button class="knopf haupt" disabled={!pinAlt || !pinNeu || !pinNeu2}>PIN ändern</button>
   </form>
 {/if}
+
+</div></div>
 
 {#if loeschOffen}
   <Modal titel="Verlauf löschen" onschliessen={() => (loeschOffen = false)}>
@@ -237,13 +250,29 @@
 {/if}
 
 <style>
-  .reiter { gap: 0; border-bottom: 1px solid var(--linie); margin-bottom: 22px; }
-  .reiter button {
-    border: 0; background: none; border-radius: 0; padding: 10px 13px; color: var(--grau); font-weight: 550;
-    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  .rahmen { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 28px; align-items: start; }
+  .inhaltsspalte { min-width: 0; }
+  .seitennav { position: sticky; top: 80px; max-height: calc(100vh - 100px); overflow-y: auto; padding-left: 10px; margin-left: -10px; display: flex; flex-direction: column; gap: 18px; }
+  .bereich { display: flex; flex-direction: column; }
+  .bereich h3 { margin: 0 0 4px; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--grau); font-weight: 600; }
+  .bereich button { text-align: left; border: 0; background: none; padding: 7px 10px; margin-left: -10px; border-radius: var(--r); font-size: 14.5px; color: var(--text); cursor: pointer; }
+  .bereich button:hover { background: var(--hell); }
+  .bereich button.an { background: var(--dunkel); color: var(--auf-dunkel); font-weight: 600; }
+  @media (max-width: 1000px) { .rahmen { grid-template-columns: 140px minmax(0, 1fr); gap: 20px; } .bereich button { font-size: 13.5px; padding: 9px 10px; } }
+  @media (max-width: 680px) { /* Handy: Bereiche übereinander, Punkte nebeneinander */
+    .rahmen { grid-template-columns: minmax(0, 1fr); }
+    .seitennav { position: static; max-height: none; gap: 10px; }
+    .bereich { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+    .bereich h3 { width: 100%; margin: 0; }
+    .bereich button { margin: 0; border: 1px solid var(--linie); background: var(--flaeche); }
   }
-  .reiter button:hover { background: none; color: var(--text); border-color: transparent; border-bottom-color: var(--linie-stark); }
-  .reiter button.an { background: none; color: var(--text); border-bottom-color: var(--dunkel); }
+  .vliste { border-top: 1px solid var(--linie); }
+  .vtag { font-size: 12px; font-weight: 600; color: var(--grau); padding: 16px 0 6px; }
+  .vzeile { display: grid; grid-template-columns: 48px 118px minmax(0, 1fr) auto; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--linie); align-items: baseline; font-size: 14.5px; }
+  .vzeile time, .vzeile small { color: var(--grau); font-size: 13px; }
+  .vzeile .aktion { font-size: 13.5px; }
+  .vzeile .was { min-width: 0; } .vzeile .was small { display: block; }
+  .vzeile .wer { color: var(--grau); font-size: 13px; text-align: right; }
   .karte { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 16px 18px; }
   table { width: 100%; border-collapse: collapse; font-size: 15px; }
   th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--grau); padding: 8px; border-bottom: 1px solid var(--linie); }
@@ -260,8 +289,8 @@
   .vwerkzeug { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
   .vwerkzeug .grau { margin-right: auto; font-size: 13px; }
   .spalte { flex-direction: column; align-items: stretch; }
-  .nw { white-space: nowrap; }
-  .ort { font-size: 13px; }
   .aktion { color: var(--f); font-weight: 600; }
+  :global([data-thema=dunkel]) .aktion { color: color-mix(in oklab, var(--f) 52%, white); }
   .pin { max-width: 420px; }
+  @media (max-width: 680px) { .vzeile { grid-template-columns: 44px minmax(0, 1fr) auto; } .vzeile .was { grid-column: 2 / -1; } .vzeile .aktion { grid-column: 2; } .vzeile .wer { grid-row: 1; grid-column: 3; } }
 </style>

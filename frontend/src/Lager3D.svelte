@@ -1,13 +1,14 @@
 <script>
   // 3D-Ansicht des Lagerraums.
-  // - Das gesuchte Fach leuchtet rot, über dem Regal schwebt ein Pfeil.
+  // - Das gesuchte Fach ist rot umrahmt, das Schild nennt Regal und Fach. Regale davor werden durchsichtig.
+  // - Kartons zeigen ungefähr, wie voll ein Fach ist (Etikett = Firmenfarbe). Klick auf ein Regal zeigt den Inhalt.
   // - Wände: „Automatisch“ blendet die Wand aus, durch die man schaut; alternativ durchsichtig oder niedrig.
   // - Optional ein Weg vom Eingang zum Fach: laufende Pfeile, Fußspuren oder eine Person, die das Paket holt.
   // Maße kommen in cm aus der Datenbank, intern wird in Metern gerechnet.
   import { onMount, onDestroy } from 'svelte';
   import * as THREE from 'three';
   import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-  import { ui } from './zustand.svelte.js';
+  import { ui, api } from './zustand.svelte.js';
   import { obenDrauf, innenFaecher } from './fachlage.js';
   import { TYPEN, istWand, wandPunkt, wandLaenge, scharnierAmAnfang, schwenkRichtung } from './elementtypen.js';
 
@@ -39,10 +40,17 @@
   let sichtbar = true;
   let startZeit = 0;
   let vollbild = $state(false);
+  let regalObjekte = [];  // { r, gruppe, kasten, mats, deckung, ziel }
+  let schilder = [];      // { s, rang }
+  let auswahl = $state(null);   // angeklicktes Regal
+  let inhalt = $state([]);
+  let auswahlRahmen = null;
+  let fensterLinks = $state(false);
 
   const CM = 0.01;
-  const FARBE_REGAL = 0x9a9aa3;
-  const FARBE_BRETT = 0xcfcfd4;
+  const FARBE_REGAL = 0x5b6068;
+  const FARBE_BRETT = 0xd9dadd;
+  const BRETT_DUNKEL = 0x8f9097;
   const FARBE_MARKIERT = 0x3f3f46;
   const ROT = 0xdc2626;
 
@@ -64,23 +72,99 @@
     return new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
   }
 
-  function schild(text, farbe = '#1e293b', groesse = 0.5) {
+  function schild(text, { farbe = '#ffffff', schrift = '#3f3f46', groesse = 0.3, rang = 1 } = {}) {
     const c = document.createElement('canvas');
     const ctx = c.getContext('2d');
-    ctx.font = 'bold 96px system-ui, sans-serif';
-    const b = Math.ceil(ctx.measureText(text).width) + 60;
-    c.width = b; c.height = 140;
-    ctx.font = 'bold 96px system-ui, sans-serif';
+    const f = '600 84px "IBM Plex Sans", system-ui, sans-serif';
+    ctx.font = f;
+    const b = Math.ceil(ctx.measureText(text).width) + 56;
+    c.width = b; c.height = 128;
+    ctx.font = f;
     ctx.fillStyle = farbe;
-    ctx.beginPath(); ctx.roundRect(0, 0, b, 140, 28); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(text, b / 2, 74);
+    ctx.beginPath(); ctx.roundRect(3, 3, b - 6, 122, 16); ctx.fill();
+    if (farbe === '#ffffff' || farbe === '#26262b') { ctx.strokeStyle = ui.dunkel ? '#4a4a52' : '#c4c4cb'; ctx.lineWidth = 4; ctx.stroke(); }
+    ctx.fillStyle = schrift; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, b / 2, 68);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
-    s.scale.set(groesse * (b / 140), groesse, 1);
-    s.renderOrder = 10;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+    s.scale.set(groesse * (b / 128), groesse, 1);
+    s.renderOrder = 10 + rang;
+    schilder.push({ s, rang });
     return s;
+  }
+
+  /** Schilder, die sich im Bild überdecken: das wichtigere (Ziel, sonst das nähere) bleibt stehen. */
+  function schilderOrdnen() {
+    const h = Math.tan((kamera.fov * Math.PI) / 360);
+    const liste = schilder.map(({ s, rang }) => {
+      const d = s.position.distanceTo(kamera.position);
+      const p = s.position.clone().project(kamera);
+      const hh = s.scale.y / 2 / (d * h), hb = (s.scale.x / 2 / (d * h)) / kamera.aspect;
+      return { s, rang, d, x: p.x, y: p.y, hb, hh };
+    }).sort((a, b) => b.rang - a.rang || a.d - b.d);
+    const da = [];
+    for (const l of liste) {
+      const frei = da.every((o) => Math.abs(o.x - l.x) > o.hb + l.hb || Math.abs(o.y - l.y) > (o.hh + l.hh) * 1.02);
+      l.s.visible = frei;
+      if (frei) da.push(l);
+    }
+  }
+
+  // ------------------------------------------------------------ Kartons: zeigen, wie voll ein Fach ungefähr ist
+
+  function zufall(saat) { let x = saat * 9301 + 49297; return () => ((x = (x * 9301 + 49297) % 233280) / 233280); }
+
+  function kartonsBauen(r, g, w, t, h, innen, mats, istZiel) {
+    const liste = [];
+    for (const f of r.faecherliste ?? []) {
+      if (!f.stueck) continue;
+      const oben = obenDrauf(r, f.ebene);
+      const fw = w / r.faecher, fh = h / innen;
+      const y0 = oben ? h + 0.013 : (f.ebene === 1 ? 0.073 : fh * (f.ebene - 1) + 0.013);
+      const platz = oben ? 0.36 : fh - (f.ebene === 1 ? 0.1 : 0.05);
+      const fuell = Math.min(1, 0.22 + 0.78 * (Math.log2(f.stueck + 1) / 6));
+      const rnd = zufall(f.id);
+      const x0 = -w / 2 + fw * (f.spalte - 1) + 0.05, breite = (fw - 0.1) * fuell;
+      const summe = f.firmen?.reduce((a, [, n]) => a + n, 0) || 1;
+      let x = 0;
+      while (x < breite - 0.06) {
+        const b = Math.min(0.15 + rnd() * 0.17, breite - x);
+        // Firmenfarbe nach Anteil am Fach
+        let q = ((x + b / 2) / breite) * summe, farbe = '#a1a1aa';
+        for (const [c, n] of f.firmen ?? []) { farbe = c; if ((q -= n) <= 0) break; }
+        let y = 0; const stapel = fuell > 0.6 && rnd() > 0.35 ? 2 : 1;
+        for (let i = 0; i < stapel; i++) {
+          const hh = Math.min(platz * 0.94 - y, (platz / stapel) * (0.55 + rnd() * 0.38));
+          if (hh < 0.05) break;
+          liste.push({ x: x0 + x + b / 2, y: y0 + y + hh / 2, z: 0.01, b: b * 0.95, h: hh, t: t * (0.74 + rnd() * 0.14), farbe, ton: rnd(),
+            ziel: istZiel && ziel && f.ebene === ziel.ebene && f.spalte === ziel.spalte });
+          y += hh + 0.003;
+        }
+        x += b + 0.012;
+      }
+    }
+    if (!liste.length) return;
+    const matK = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .95 });
+    const matE = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8 });
+    mats.push(matK, matE);
+    const kiste = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), matK, liste.length);
+    const seiten = r.zugang === 'beidseitig' ? [1, -1] : [1];
+    const etikett = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), matE, liste.length * seiten.length);
+    const o = new THREE.Object3D(), c = new THREE.Color();
+    liste.forEach((k, i) => {
+      o.rotation.set(0, 0, 0); o.position.set(k.x, k.y, k.z); o.scale.set(k.b, k.h, k.t); o.updateMatrix();
+      kiste.setMatrixAt(i, o.matrix);
+      kiste.setColorAt(i, k.ziel ? c.set(0xe5484d) : c.setHSL(0.085, 0.33, (ui.dunkel ? 0.42 : 0.62) + k.ton * 0.1));
+      seiten.forEach((sz, j) => {
+        o.rotation.set(0, sz > 0 ? 0 : Math.PI, 0);
+        o.position.set(k.x, k.y - k.h * 0.16, k.z + sz * (k.t / 2 + 0.002)); o.scale.set(k.b * 0.62, Math.min(0.07, k.h * 0.34), 1); o.updateMatrix();
+        etikett.setMatrixAt(i * seiten.length + j, o.matrix);
+        etikett.setColorAt(i * seiten.length + j, k.ziel ? c.set(0xffffff) : c.set(k.farbe));
+      });
+    });
+    kiste.castShadow = kiste.receiveShadow = true;
+    g.add(kiste, etikett);
   }
 
   // ------------------------------------------------------------ Regale
@@ -88,78 +172,76 @@
   function regalBauen(r, istZiel, istMarkiert) {
     const g = new THREE.Group();
     const w = r.breite * CM, t = r.tiefe * CM, h = r.hoehe * CM;
-    const hervor = istZiel || istMarkiert;
-    const matPfosten = new THREE.MeshStandardMaterial({ color: hervor ? FARBE_MARKIERT : FARBE_REGAL, roughness: .7 });
-    const matBrett = new THREE.MeshStandardMaterial({
-      color: hervor ? 0x64748b : FARBE_BRETT, roughness: .8,
-      transparent: !!ziel && !istZiel, opacity: ziel && !istZiel ? .55 : 1,
-    });
-    const p = 0.04;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(p, h, p), matPfosten);
-      m.position.set(sx * (w / 2 - p / 2), h / 2, sz * (t / 2 - p / 2));
-      g.add(m);
-    }
+    const matPfosten = new THREE.MeshStandardMaterial({ color: istMarkiert ? (ui.dunkel ? 0xc9a46b : 0x18181b) : FARBE_REGAL, roughness: .55, metalness: .25 });
+    const matBrett = new THREE.MeshStandardMaterial({ color: istMarkiert ? 0xb08d57 : ui.dunkel ? BRETT_DUNKEL : FARBE_BRETT, roughness: .75 });
+    const mats = [matPfosten, matBrett];
+    // Teile sammeln und je Material gebündelt zeichnen (viel schneller auf iPad und älteren Rechnern)
+    const teile = new Map([[matPfosten, []], [matBrett, []]]);
+    const teil = (b, hh, tt, mat, x, y, z, dreh = 0) => teile.get(mat).push([b, hh, tt, x, y, z, dreh]);
+    const p = 0.035;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) teil(p, h, p, matPfosten, sx * (w / 2 - p / 2), h / 2, sz * (t / 2 - p / 2));
     // Fächer 1 … n-1 im Regal, Fach n oben auf dem Regal (oberstes Brett = Dach)
     const innen = innenFaecher(r);
     for (let e = 0; e <= innen; e++) {
       const y = e === 0 ? 0.06 : (h / innen) * e;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.025, t), matBrett);
-      m.position.set(0, y, 0);
+      teil(w, 0.022, t, matBrett, 0, y, 0);
+      for (const sz of [-1, 1]) teil(w, 0.045, 0.012, matPfosten, 0, y - 0.012, sz * (t / 2)); // Traverse
+    }
+    for (let s = 1; s < r.faecher; s++) teil(0.015, h, t * 0.95, matBrett, -w / 2 + (w / r.faecher) * s, h / 2, 0);
+    if (r.zugang !== 'beidseitig') { // Kreuzstrebe statt Rückwand
+      const lang = Math.hypot(w, h * 0.9), wi = Math.atan2(h * 0.9, w);
+      for (const v of [-1, 1]) teil(lang, 0.02, 0.006, matPfosten, 0, h / 2, -t / 2, v * wi);
+    }
+    const hilf = new THREE.Object3D();
+    for (const [mat, liste] of teile) {
+      if (!liste.length) continue;
+      const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, liste.length);
+      liste.forEach(([b, hh, tt, x, y, z, dreh], i) => {
+        hilf.position.set(x, y, z); hilf.rotation.set(0, 0, dreh); hilf.scale.set(b, hh, tt); hilf.updateMatrix(); m.setMatrixAt(i, hilf.matrix);
+      });
+      m.castShadow = m.receiveShadow = true;
       g.add(m);
     }
-    for (let s = 1; s < r.faecher; s++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.015, h, t * 0.95), matBrett);
-      m.position.set(-w / 2 + (w / r.faecher) * s, h / 2, 0);
-      g.add(m);
-    }
-    // Rückwand nur bei Regalen, die von einer Seite bestückt werden
-    if (r.zugang !== 'beidseitig') {
-      const rueck = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.01),
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: ziel && !istZiel ? .3 : .7 }));
-      rueck.position.set(0, h / 2, -t / 2);
-      g.add(rueck);
-    }
+    kartonsBauen(r, g, w, t, h, innen, mats, istZiel);
 
     if (istZiel && ziel) {
       const fw = w / r.faecher, fh = h / innen;
       const oben = obenDrauf(r, ziel.ebene);
-      const hoch = oben ? Math.min(0.45, fh * 0.8) : fh * 0.82;
-      const fach = new THREE.Mesh(
-        new THREE.BoxGeometry(fw * 0.9, hoch, t * 0.9),
-        new THREE.MeshStandardMaterial({ color: ROT, emissive: ROT, emissiveIntensity: .5, transparent: true, opacity: .85 }),
-      );
-      fach.position.set(-w / 2 + fw * (ziel.spalte - 0.5), oben ? h + hoch / 2 + 0.02 : fh * (ziel.ebene - 1) + fh / 2 + 0.02, 0.02);
+      const hoch = oben ? 0.42 : fh * 0.96;
+      const fach = new THREE.Mesh(new THREE.BoxGeometry(fw * 1.02, hoch, t * 1.06),
+        new THREE.MeshBasicMaterial({ color: ROT, transparent: true, opacity: .2, depthWrite: false }));
+      fach.position.set(-w / 2 + fw * (ziel.spalte - 0.5), oben ? h + hoch / 2 + 0.01 : fh * (ziel.ebene - 1) + fh / 2 + 0.01, 0);
+      fach.renderOrder = 6;
       g.add(fach);
-      const kante = new THREE.LineSegments(new THREE.EdgesGeometry(fach.geometry), new THREE.LineBasicMaterial({ color: 0x7f1d1d }));
-      kante.position.copy(fach.position);
-      g.add(kante);
+      // kräftiger Rahmen um das Fach (Linien sind im Browser immer nur 1 px breit, daher Balken)
+      const mr = new THREE.MeshBasicMaterial({ color: ROT }), d = 0.022, B = fw * 1.02, T = t * 1.06;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(d, hoch, d), mr); m.position.set(fach.position.x + sx * B / 2, fach.position.y, sz * T / 2); g.add(m); }
+      for (const sy of [-1, 1]) for (const sz of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(B + d, d, d), mr); m.position.set(fach.position.x, fach.position.y + sy * hoch / 2, sz * T / 2); g.add(m); }
+      for (const sy of [-1, 1]) for (const sx of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(d, d, T), mr); m.position.set(fach.position.x + sx * B / 2, fach.position.y + sy * hoch / 2, 0); g.add(m); }
       zielObjekte.push({ art: 'fach', obj: fach });
     }
 
     g.position.copy(mitte(r));
     g.rotation.y = (-Number(r.drehung) * Math.PI) / 180;
+    scene.add(g);
 
-    const name = schild(r.name, istZiel ? '#dc2626' : hervor ? '#1e293b' : '#64748b', istZiel ? 0.45 : 0.32);
-    name.position.set(g.position.x, h + (istZiel ? 0.95 : 0.3), g.position.z);
+    const top = r.faecherliste?.some((f) => f.stueck && obenDrauf(r, f.ebene)) ? 0.42 : 0;
+    const name = istZiel ? schild(`${r.name} · Fach ${ziel.ebene}`, { farbe: '#dc2626', schrift: '#ffffff', groesse: 0.36, rang: 9 })
+      : schild(r.name, ui.dunkel ? { farbe: '#26262b', schrift: '#d4d4d8', groesse: 0.24 } : { groesse: 0.24 });
+    name.position.set(g.position.x, h + top + (istZiel ? 0.42 : 0.2), g.position.z);
     scene.add(name);
 
-    if (istZiel) {
-      const pfeil = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.38, 24),
-        new THREE.MeshStandardMaterial({ color: ROT, emissive: ROT, emissiveIntensity: .4 }));
-      pfeil.rotation.x = Math.PI;
-      pfeil.position.set(g.position.x, h + 0.45, g.position.z);
-      scene.add(pfeil);
-      zielObjekte.push({ art: 'pfeil', obj: pfeil, basis: h + 0.45 });
-    }
-    scene.add(g);
+    const { bw, bt } = grundmasse(r);
+    const kasten = new THREE.Box3(new THREE.Vector3(Number(r.x) * CM, 0, Number(r.y) * CM), new THREE.Vector3((Number(r.x) + bw) * CM, h + top, (Number(r.y) + bt) * CM));
+    regalObjekte.push({ r, gruppe: g, kasten, mats, deckung: 1, istZiel });
   }
 
   // ------------------------------------------------------------ Raum & Wände
 
   function raumBauen() {
     const bw = raum.breite * CM, bt = raum.tiefe * CM;
-    const boden = new THREE.Mesh(new THREE.PlaneGeometry(bw, bt), new THREE.MeshStandardMaterial({ color: ui.dunkel ? 0x1d1d22 : 0xf8f8f9, roughness: 1 }));
+    const boden = new THREE.Mesh(new THREE.PlaneGeometry(bw, bt), new THREE.MeshStandardMaterial({ color: ui.dunkel ? 0x34343a : 0xe3e2de, roughness: 1 }));
+    boden.receiveShadow = true;
     boden.rotation.x = -Math.PI / 2;
     boden.position.set(bw / 2, 0, bt / 2);
     scene.add(boden);
@@ -224,7 +306,7 @@
     }
 
     if (!elemente.some((e) => e.typ === 'tuer')) {
-      const vorne = schild('vorne', '#94a3b8', 0.28);
+      const vorne = schild('vorne', { groesse: .24 });
       vorne.position.set(bw / 2, 0.15, bt + 0.4);
       scene.add(vorne);
     }
@@ -259,7 +341,7 @@
       const [mx, mz] = p(a + b / 2, 0);
       if (e.typ === 'tuer') {
         const th = (e.hoehe || 200) * CM;
-        const mat = new THREE.MeshStandardMaterial({ color: farbe });
+        const mat = new THREE.MeshStandardMaterial({ color: 0x6b7078, roughness: .7 });
         for (const u of [a, a + b]) {
           const [x, z] = p(u, -0.05);
           const pf = new THREE.Mesh(new THREE.BoxGeometry(quer ? 0.12 : 0.06, th, quer ? 0.06 : 0.12), mat);
@@ -279,11 +361,11 @@
         const [ex, ez] = p(uS + (uF - uS) * Math.cos(winkel), richtung * b * Math.sin(winkel));
         const blattLaenge = Math.hypot(ex - hx, ez - hz);
         const blatt = new THREE.Mesh(new THREE.BoxGeometry(blattLaenge, th * 0.97, 0.035),
-          new THREE.MeshStandardMaterial({ color: 0x5eead4, transparent: true, opacity: .55 }));
+          new THREE.MeshStandardMaterial({ color: 0x9aa0a8, transparent: true, opacity: .45 }));
         blatt.position.set((hx + ex) / 2, th * 0.97 / 2, (hz + ez) / 2);
         blatt.rotation.y = -Math.atan2(ez - hz, ex - hx);
         scene.add(blatt);
-        const blattKante = new THREE.LineSegments(new THREE.EdgesGeometry(blatt.geometry), new THREE.LineBasicMaterial({ color: farbe }));
+        const blattKante = new THREE.LineSegments(new THREE.EdgesGeometry(blatt.geometry), new THREE.LineBasicMaterial({ color: 0x6b7078 }));
         blattKante.position.copy(blatt.position);
         blattKante.rotation.copy(blatt.rotation);
         scene.add(blattKante);
@@ -294,10 +376,10 @@
           const [bx, bz] = p(uS + (uF - uS) * Math.cos(w), richtung * b * Math.sin(w));
           bogenPunkte.push(new THREE.Vector3(bx, 0.006, bz));
         }
-        scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(bogenPunkte), new THREE.LineBasicMaterial({ color: farbe })));
+        scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(bogenPunkte), new THREE.LineBasicMaterial({ color: 0xb4b5bc })));
         const [fx, fz] = p(a + b / 2, Math.min(b, 1) / 2);
         const flaeche = new THREE.Mesh(new THREE.PlaneGeometry(quer ? Math.min(b, 1) : b, quer ? b : Math.min(b, 1)),
-          new THREE.MeshStandardMaterial({ color: 0x99f6e4, transparent: true, opacity: .55 }));
+          new THREE.MeshBasicMaterial({ color: 0xb08d57, transparent: true, opacity: weg && Number(raum.start_tuer ?? -1) === e.id ? .3 : .12, depthWrite: false }));
         flaeche.rotation.x = -Math.PI / 2;
         flaeche.position.set(fx, 0.004, fz);
         scene.add(flaeche);
@@ -305,7 +387,7 @@
         const unten = 0.9, h = (e.hoehe || 120) * CM;
         const [gx, gz] = p(a + b / 2, -0.05);
         const glas = new THREE.Mesh(new THREE.BoxGeometry(quer ? 0.02 : b, h, quer ? b : 0.02),
-          new THREE.MeshStandardMaterial({ color: 0x7dd3fc, transparent: true, opacity: .45 }));
+          new THREE.MeshStandardMaterial({ color: 0xc3dbe8, transparent: true, opacity: .4 }));
         glas.position.set(gx, unten + h / 2, gz);
         scene.add(glas);
         const rahmen = new THREE.LineSegments(new THREE.EdgesGeometry(glas.geometry), new THREE.LineBasicMaterial({ color: farbe }));
@@ -317,7 +399,8 @@
 
     const w = e.breite * CM, t = e.tiefe * CM, h = e.hoehe * CM;
     const g = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color: farbe, roughness: .8, transparent: true, opacity: .8 });
+    const ruhig = ui.dunkel ? ({ werkbank: 0x80694c, tisch: 0x80694c }[e.typ] ?? 0x6c6d75) : { werkbank: 0xb89f7c, tisch: 0xb89f7c, saeule: 0xb9bac0, schrank: 0x9b9ca6, regal_eigen: 0x8b8d96 }[e.typ] ?? 0xa9aab1;
+    const mat = new THREE.MeshStandardMaterial({ color: ruhig, roughness: .9 });
     if (e.typ === 'werkbank' || e.typ === 'tisch') {
       const platte = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, t), mat);
       platte.position.y = h - 0.025;
@@ -341,15 +424,16 @@
       }
     } else {
       const block = new THREE.Mesh(new THREE.BoxGeometry(w, h, t),
-        e.typ === 'saeule' ? new THREE.MeshStandardMaterial({ color: farbe, roughness: .9 }) : mat);
+        mat);
       block.position.y = h / 2;
       g.add(block);
-      const kanten = new THREE.LineSegments(new THREE.EdgesGeometry(block.geometry), new THREE.LineBasicMaterial({ color: 0x1e293b }));
+      const kanten = new THREE.LineSegments(new THREE.EdgesGeometry(block.geometry), new THREE.LineBasicMaterial({ color: 0x8a8b93 }));
       kanten.position.copy(block.position);
       g.add(kanten);
     }
     g.position.copy(mitte(e));
     g.rotation.y = (-Number(e.drehung) * Math.PI) / 180;
+    g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
     scene.add(g);
   }
 
@@ -388,7 +472,7 @@
   function pfeileBauen(bahn, deckkraft = 0.95, bewegt = true) {
     const abstand = 0.32;
     const anzahl = Math.floor(bahn.gesamt / abstand) + 1;
-    const mat = new THREE.MeshBasicMaterial({ color: 0xea580c, transparent: true, opacity: deckkraft, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({ color: 0xb08d57, transparent: true, opacity: deckkraft, depthWrite: false });
     const pfeile = new THREE.InstancedMesh(pfeilForm(), mat, anzahl);
     pfeile.renderOrder = 3;
     scene.add(pfeile);
@@ -445,28 +529,30 @@
 
   function personBauen() {
     const p = new THREE.Group();
-    const haut = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: .8 });
-    const hemd = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: .7 });
-    const hose = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: .8 });
-    const glied = (breite, laenge, mat) => {
+    const haut = new THREE.MeshStandardMaterial({ color: 0xd9a77e, roughness: .85 });
+    const hemd = new THREE.MeshStandardMaterial({ color: 0x3d5a80, roughness: .9 });
+    const hose = new THREE.MeshStandardMaterial({ color: 0x33363d, roughness: .9 });
+    const glied = (radius, laenge, mat) => {
       const pivot = new THREE.Group();
-      const m = new THREE.Mesh(new THREE.BoxGeometry(breite, laenge, breite), mat);
-      m.position.y = -laenge / 2;
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(radius, laenge - 2 * radius, 6, 14), mat);
+      m.position.y = -laenge / 2; m.castShadow = true;
       pivot.add(m);
       return pivot;
     };
-    const beinL = glied(0.13, 0.85, hose), beinR = glied(0.13, 0.85, hose);
-    beinL.position.set(-0.09, 0.88, 0); beinR.position.set(0.09, 0.88, 0);
-    const rumpf = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.6, 0.22), hemd);
-    rumpf.position.y = 1.18;
-    const kopf = new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 16), haut);
-    kopf.position.y = 1.62;
-    const armL = glied(0.09, 0.62, hemd), armR = glied(0.09, 0.62, hemd);
-    armL.position.set(-0.25, 1.45, 0); armR.position.set(0.25, 1.45, 0);
-    p.add(beinL, beinR, rumpf, kopf, armL, armR);
-    const paket = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.22),
-      new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: .9 }));
-    paket.visible = false;
+    const beinL = glied(0.072, 0.88, hose), beinR = glied(0.072, 0.88, hose);
+    beinL.position.set(-0.09, 0.9, 0); beinR.position.set(0.09, 0.9, 0);
+    const rumpf = new THREE.Mesh(new THREE.CapsuleGeometry(0.155, 0.32, 8, 20), hemd);
+    rumpf.position.y = 1.17; rumpf.scale.set(1.18, 1, .78); rumpf.castShadow = true;
+    const kopf = new THREE.Mesh(new THREE.SphereGeometry(0.115, 24, 18), haut);
+    kopf.position.y = 1.62; kopf.scale.set(.92, 1.1, 1); kopf.castShadow = true;
+    const haar = new THREE.Mesh(new THREE.SphereGeometry(0.121, 24, 12, 0, Math.PI * 2, 0, Math.PI * .52), new THREE.MeshStandardMaterial({ color: 0x4a3f38, roughness: 1 }));
+    haar.position.set(0, 1.63, -0.012); haar.scale.set(.95, 1.08, 1);
+    const armL = glied(0.05, 0.62, hemd), armR = glied(0.05, 0.62, hemd);
+    armL.position.set(-0.235, 1.42, 0); armR.position.set(0.235, 1.42, 0);
+    p.add(beinL, beinR, rumpf, kopf, haar, armL, armR);
+    const paket = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0xe5484d, roughness: .9 }));
+    paket.visible = false; paket.castShadow = true;
     scene.add(p, paket);
     return { p, beinL, beinR, armL, armR, paket };
   }
@@ -487,7 +573,7 @@
     if (wegModus === 'spuren') spurenBauen(bahn);
     if (wegModus !== 'person') return;
 
-    pfeileBauen(bahn, 0.35, false);
+    pfeileBauen(bahn, 0.75, false);
     const figur = personBauen();
     const tempo = 1.1; // m/s
     const gehzeit = bahn.gesamt / tempo;
@@ -552,31 +638,123 @@
 
   // ------------------------------------------------------------ Kamera
 
+  const strahl = new THREE.Ray(), treffer = new THREE.Vector3();
+  function strahlTrifft(von, nach, kasten) {
+    strahl.origin.copy(von); strahl.direction.copy(nach).sub(von);
+    const lang = strahl.direction.length(); strahl.direction.normalize();
+    return !!strahl.intersectBox(kasten, treffer) && treffer.distanceTo(von) < lang - 0.05;
+  }
+
+  /** Kamera so weit weg, dass alle Punkte in den Bereich zwischen den Knopfleisten passen. */
+  function einpassen(richtung, punkte) {
+    const hoehePx = box?.clientHeight || hoehe;
+    const oben = 1 - (2 * 62) / hoehePx, unten = -1 + (2 * (weg ? 84 : 40)) / hoehePx, rand = .9;
+    const k = kamera.clone();
+    const ziel = new THREE.Box3().setFromPoints(punkte).getCenter(new THREE.Vector3());
+    let abstand = 5;
+    for (let i = 0; i < 14; i++) {
+      k.position.copy(ziel).addScaledVector(richtung, abstand); k.lookAt(ziel); k.updateMatrixWorld();
+      let x1 = 9, x2 = -9, y1 = 9, y2 = -9;
+      for (const q of punkte) { const p = q.clone().project(k); x1 = Math.min(x1, p.x); x2 = Math.max(x2, p.x); y1 = Math.min(y1, p.y); y2 = Math.max(y2, p.y); }
+      const f = Math.max((x2 - x1) / (2 * rand), (y2 - y1) / (oben - unten));
+      const hh = Math.tan((k.fov * Math.PI) / 360) * abstand;
+      const rechts = new THREE.Vector3().setFromMatrixColumn(k.matrixWorld, 0), hoch = new THREE.Vector3().setFromMatrixColumn(k.matrixWorld, 1);
+      ziel.addScaledVector(rechts, ((x1 + x2) / 2) * hh * k.aspect).addScaledVector(hoch, ((y1 + y2) / 2 - (oben + unten) / 2) * hh);
+      abstand = Math.max(2.2, abstand * (0.4 + 0.6 * f));
+    }
+    return { pos: ziel.clone().addScaledVector(richtung, abstand), ziel, abstand };
+  }
+
+  /** Regale, die zwischen Kamera und Ziel stehen, werden durchsichtig. */
+  function deckungAnpassen(sofort) {
+    const zr = regalObjekte.find((o) => o.istZiel);
+    const punkte = [];
+    if (zr && ziel) {
+      const h = zr.r.hoehe * CM, m = mitte(zr.r);
+      punkte.push(m.clone().setY(obenDrauf(zr.r, ziel.ebene) ? h + 0.2 : (h / innenFaecher(zr.r)) * (ziel.ebene - 0.5)));
+      if (weg?.punkte?.length && wegModus !== 'aus') { const e = weg.punkte.at(-1); for (const y of [0.2, 1.3]) punkte.push(new THREE.Vector3(e[0] * CM, y, e[1] * CM)); }
+    }
+    for (const o of regalObjekte) {
+      const soll = o.istZiel || !punkte.some((q) => strahlTrifft(kamera.position, q, o.kasten)) ? 1 : 0.13;
+      o.deckung += sofort ? soll - o.deckung : (soll - o.deckung) * 0.15;
+      const durch = o.deckung < 0.98;
+      for (const m of o.mats) { if (m.transparent !== durch) { m.transparent = durch; m.needsUpdate = true; } m.opacity = durch ? o.deckung : 1; m.depthWrite = !durch; }
+    }
+  }
+
+  // ------------------------------------------------------------ Regal anklicken: Was liegt drin?
+
+  let gedrueckt = null;
+  function runter(e) { gedrueckt = [e.clientX, e.clientY]; }
+  function hoch(e) {
+    if (!gedrueckt || Math.hypot(e.clientX - gedrueckt[0], e.clientY - gedrueckt[1]) > 6) return;
+    const b = renderer.domElement.getBoundingClientRect();
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1), kamera);
+    let nah = null;
+    for (const o of regalObjekte) {
+      if (o.deckung < 0.5) continue;
+      const p = rc.ray.intersectBox(o.kasten, new THREE.Vector3());
+      const d = p?.distanceTo(kamera.position);
+      if (p && (!nah || d < nah.d)) nah = { o, d };
+    }
+    zeigeRegal(nah?.o ?? null);
+  }
+  async function zeigeRegal(o) {
+    if (auswahlRahmen) { scene.remove(auswahlRahmen); auswahlRahmen = null; }
+    auswahl = o?.r ?? null; inhalt = [];
+    if (!o) return;
+    const wichtig = regalObjekte.find((x) => x.istZiel) ?? o; // Fenster auf die andere Seite als das Ziel
+    fensterLinks = wichtig.kasten.getCenter(new THREE.Vector3()).project(kamera).x > 0.1;
+    auswahlRahmen = new THREE.Box3Helper(o.kasten.clone().expandByScalar(0.03), 0xb08d57);
+    scene.add(auswahlRahmen);
+    const faecher = [...(o.r.faecherliste ?? [])].sort((a, b) => b.ebene - a.ebene || a.spalte - b.spalte);
+    const neu = await Promise.all(faecher.map(async (f) => ({ f, geraete: f.eintraege ? await api(`/api/faecher/${f.id}`).catch(() => []) : [] })));
+    if (auswahl?.id === o.r.id) inhalt = neu;
+  }
+
   function kameraSetzen() {
     const bw = raum.breite * CM, bt = raum.tiefe * CM;
     const zielRegal = regale.find((r) => r.id === (ziel?.regal_id ?? (markierteIds.size === 1 ? [...markierteIds][0] : null)));
-    if (zielRegal && weg?.punkte?.length && wegModus !== 'aus') {
-      // Ganzen Weg und Regal ins Bild holen – von hinter dem Standpunkt aus
-      const pts = weg.punkte.map(([x, y]) => new THREE.Vector3(x * CM, 0, y * CM));
-      const kasten = new THREE.Box3().setFromPoints([...pts, mitte(zielRegal)]);
-      const c = kasten.getCenter(new THREE.Vector3());
-      const groesse = kasten.getSize(new THREE.Vector3());
-      const s = Math.max(groesse.x, groesse.z, 3);
-      const v = new THREE.Vector3(-weg.blick[0], 0, -weg.blick[1]);
-      kamera.position.set(c.x + v.x * s * 0.95, s * 0.95 + 2.4, c.z + v.z * s * 0.95);
-      steuerung.target.set(c.x, 0.4, c.z);
-    } else if (zielRegal) {
-      const m = mitte(zielRegal);
+    if (zielRegal) {
       const v = vorderseite(zielRegal);
-      const abstand = Math.max(4, zielRegal.breite * CM * 2);
-      const blick = new THREE.Vector3(m.x, zielRegal.hoehe * CM * 0.6, m.z);
-      kamera.position.set(m.x + v.x * abstand + v.z * 1.4, zielRegal.hoehe * CM + 2.2, m.z + v.z * abstand - v.x * 1.4);
-      steuerung.target.copy(blick);
+      const m = mitte(zielRegal);
+      const h = zielRegal.hoehe * CM;
+      const fachHoehe = ziel ? (obenDrauf(zielRegal, ziel.ebene) ? h + 0.2 : (h / innenFaecher(zielRegal)) * (ziel.ebene - 0.5)) : h * 0.6;
+      // Diese Punkte müssen im Bild sein: Regal mit Schild und (falls gezeigt) der ganze Weg
+      const kasten = regalObjekte.find((o) => o.r.id === zielRegal.id).kasten;
+      const muss = [];
+      for (const x of [kasten.min.x, kasten.max.x]) for (const z of [kasten.min.z, kasten.max.z]) for (const y of [0, h + 0.85]) muss.push(new THREE.Vector3(x, y, z));
+      const bahn = weg?.punkte?.length && wegModus !== 'aus' ? weg.punkte.map(([x, y]) => new THREE.Vector3(x * CM, 0, y * CM)) : [];
+      for (const q of bahn) muss.push(q, q.clone().setY(1.7));
+      const seite = weg?.blick ? new THREE.Vector3(-weg.blick[0], 0, -weg.blick[1]) : v;
+      const sicht = [m.clone().add(seite.clone().multiplyScalar(zielRegal.tiefe * CM / 2)).setY(fachHoehe)];
+      if (bahn.length) sicht.push(bahn.at(-1).clone().setY(1.2), bahn[Math.floor(bahn.length / 2)].clone().setY(0.8));
+      const sichtSperren = [...regalObjekte.filter((o) => !o.istZiel).map((o) => o.kasten),
+        ...elemente.filter((e) => !istWand(e) && Number(e.hoehe) > 120).flatMap((e) => { // Pfeiler werden nicht durchsichtig: zählen doppelt
+          const { bw, bt } = grundmasse(e);
+          const k = new THREE.Box3(new THREE.Vector3(e.x * CM, 0, e.y * CM), new THREE.Vector3((Number(e.x) + bw) * CM, e.hoehe * CM, (Number(e.y) + bt) * CM));
+          return [k, k];
+        })];
+      const winkel0 = Math.atan2(seite.x, seite.z);
+      let beste = null;
+      for (const hoehenwinkel of [38, 48, 58, 68]) for (const dreh of [0, 15, -15, 30, -30, 45, -45, 60, -60]) {
+        const a = winkel0 + (dreh * Math.PI) / 180, e = (hoehenwinkel * Math.PI) / 180;
+        const richtung = new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
+        const lage = einpassen(richtung, muss);
+        const verdeckt = sicht.reduce((n, q, i) => n + sichtSperren.filter((k) => strahlTrifft(lage.pos, q, k)).length * (i ? 2 : 3), 0);
+        const wert = verdeckt * 1.2 + Math.abs(dreh) / 40 + Math.abs(hoehenwinkel - 45) / 14 + lage.abstand * 0.12;
+        if (!beste || wert < beste.wert) beste = { ...lage, wert };
+      }
+      kamera.position.copy(beste.pos);
+      steuerung.target.copy(beste.ziel);
     } else {
       kamera.position.set(bw / 2, Math.max(bw, bt) * 0.9, bt + Math.max(bw, bt) * 0.55);
       steuerung.target.set(bw / 2, 0, bt / 2);
     }
     steuerung.update();
+    kamera.updateMatrixWorld();
+    deckungAnpassen(true);
   }
 
   // ------------------------------------------------------------ Aufbau & Schleife
@@ -584,12 +762,17 @@
   function aufbauen(kameraNeu = true) {
     zielObjekte = [];
     animationen = [];
+    regalObjekte = []; schilder = []; auswahlRahmen = null; auswahl = null;
     scene = new THREE.Scene();
     scene.background = new THREE.Color(ui.dunkel ? 0x121215 : 0xefeff1);
-    scene.add(new THREE.HemisphereLight(0xffffff, ui.dunkel ? 0x3f3f46 : 0x9ca3af, ui.dunkel ? 1.25 : 1.6));
-    const sonne = new THREE.DirectionalLight(0xffffff, 1.4);
-    sonne.position.set(3, 8, 6);
-    scene.add(sonne);
+    scene.add(new THREE.HemisphereLight(0xffffff, ui.dunkel ? 0x6b6b75 : 0xb9b4aa, ui.dunkel ? 1.5 : 1.75));
+    const sonne = new THREE.DirectionalLight(0xfff6e8, ui.dunkel ? .75 : 1.6);
+    const mx = (raum.breite * CM) / 2, mz = (raum.tiefe * CM) / 2, um = Math.hypot(mx, mz) + 0.5;
+    sonne.position.set(mx + 3.5, 11, mz + 4.5); sonne.target.position.set(mx, 0, mz);
+    sonne.castShadow = true;
+    sonne.shadow.mapSize.set(2048, 2048); sonne.shadow.radius = 5; sonne.shadow.bias = -0.0004; sonne.shadow.normalBias = 0.02;
+    Object.assign(sonne.shadow.camera, { left: -um, right: um, top: um, bottom: -um, near: 1, far: 26 });
+    scene.add(sonne, sonne.target);
     raumBauen();
     for (const r of regale) regalBauen(r, ziel?.regal_id === r.id, markierteIds.has(r.id));
     for (const e of elemente) elementBauen(e);
@@ -601,6 +784,7 @@
   function aufraeumen() {
     scene?.traverse((o) => {
       o.geometry?.dispose();
+      if (o.isInstancedMesh || o.isLight) o.dispose?.();
       if (o.material) {
         o.material.map?.dispose();
         o.material.dispose();
@@ -620,6 +804,8 @@
     for (const a of animationen) a(t);
     steuerung.update();
     waendeAnpassen();
+    deckungAnpassen(false);
+    schilderOrdnen();
     renderer.render(scene, kamera);
   }
 
@@ -701,15 +887,18 @@
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     box.appendChild(renderer.domElement);
+    renderer.domElement.addEventListener('pointerdown', runter);
+    renderer.domElement.addEventListener('pointerup', hoch);
     kamera = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
     steuerung = new OrbitControls(kamera, renderer.domElement);
     steuerung.enableDamping = true;
     steuerung.maxPolarAngle = Math.PI / 2 - 0.05;
     steuerung.minDistance = 1;
     steuerung.maxDistance = 40;
-    aufbauen();
     groesse();
+    aufbauen();
     beobachter = new ResizeObserver(groesse);
     beobachter.observe(box);
     const io = new IntersectionObserver(([e]) => (sichtbar = e.isIntersecting));
@@ -794,10 +983,36 @@
       {#if !weg.ok}<span class="hinweis">Kein freier Weg gefunden – Gang zu eng?</span>{/if}
     </div>
   {/if}
-  <div class="hilfe">Ziehen = drehen · Mausrad / zwei Finger = zoomen · Rechte Maustaste / zwei Finger schieben = verschieben</div>
+  {#if auswahl}
+    <aside class="inhalt" class:links={fensterLinks}>
+      <header><b>{auswahl.name}</b><span>{(auswahl.faecherliste ?? []).reduce((n, f) => n + f.stueck, 0)} Stück</span>
+        <button onclick={() => zeigeRegal(null)} aria-label="Schließen">✕</button></header>
+      {#each inhalt as { f, geraete } (f.id)}
+        <section class:ziel={ziel && auswahl.id === ziel.regal_id && f.ebene === ziel.ebene && f.spalte === ziel.spalte}>
+          <h5>Fach {f.ebene}{auswahl.ebenen > 1 && f.ebene === auswahl.ebenen ? ' · oben drauf' : ''}<span>{f.stueck || 'leer'}</span></h5>
+          {#each geraete.slice(0, 4) as g (g.id)}<p><i style="background:{g.konzern.farbe}"></i><span>{g.name}</span><em>{g.anzahl}</em></p>{/each}
+          {#if geraete.length > 4}<details><summary>+ {geraete.length - 4} weitere</summary>{#each geraete.slice(4) as g (g.id)}<p><i style="background:{g.konzern.farbe}"></i><span>{g.name}</span><em>{g.anzahl}</em></p>{/each}</details>{/if}
+        </section>
+      {/each}
+    </aside>
+  {/if}
+  <div class="hilfe">Regal anklicken = Inhalt · Ziehen = drehen · Mausrad / zwei Finger = zoomen · Rechte Maustaste / zwei Finger schieben = verschieben</div>
 </div>
 
 <style>
+  .inhalt { position: absolute; top: 58px; right: 10px; bottom: 34px; width: 290px; max-width: 62%; overflow: auto; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); font-size: 12.5px; z-index: 2; }
+  .inhalt.links { right: auto; left: 10px; bottom: 90px; }
+  .inhalt header { position: sticky; top: 0; display: flex; align-items: baseline; gap: 8px; padding: 10px 12px; background: var(--flaeche); border-bottom: 1px solid var(--linie); }
+  .inhalt header b { font-size: 16px; } .inhalt header span { color: var(--grau); }
+  .inhalt header button { margin-left: auto; border: 1px solid var(--linie); background: none; border-radius: var(--r-klein); padding: 2px 7px; cursor: pointer; }
+  .inhalt section { padding: 8px 12px; border-bottom: 1px solid var(--linie); }
+  .inhalt section.ziel { box-shadow: inset 3px 0 0 var(--rot); }
+  .inhalt h5 { margin: 0 0 3px; font-size: 12px; color: var(--grau); font-weight: 600; display: flex; justify-content: space-between; }
+  .inhalt p { margin: 2px 0; display: flex; gap: 7px; align-items: baseline; }
+  .inhalt p i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .inhalt p span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .inhalt p em { font-style: normal; font-weight: 600; }
+  .inhalt summary { cursor: pointer; color: var(--grau); }
   .drei { position: relative; border-radius: var(--r); overflow: hidden; background: var(--hell); border: 1px solid var(--linie); }
   .drei { min-width: 0; width: 100%; }
   .drei :global(canvas) { display: block; touch-action: none; width: 100% !important; height: 100% !important; }

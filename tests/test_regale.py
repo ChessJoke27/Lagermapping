@@ -45,3 +45,10 @@ def test_natuerliche_reihenfolge(client, chef):
     for n in ("R10", "R2", "R1"):
         client.post("/api/admin/regale", json={"name": n, "x": 0, "y": 0}, headers=chef)
     assert [r["name"] for r in client.get("/api/regale").json()["regale"]] == ["R1", "R2", "R10"]
+
+
+def test_faecher_nennen_firmen_fuer_3d(client, lager):
+    for firma, n in ((lager["lidl"], 1), (lager["dm"], 5)):
+        client.post("/api/admin/geraete", headers=lager["chef"], json={"konzern_id": firma, "fach_id": lager["fach"]["R1", 1], "name": "X", "anzahl": n})
+    f = next(f for r in client.get("/api/regale").json()["regale"] for f in r["faecherliste"] if f["id"] == lager["fach"]["R1", 1])
+    assert f["stueck"] == 6 and [n for _, n in f["firmen"]] == [5, 1]

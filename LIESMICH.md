@@ -102,6 +102,8 @@ Ohne Autostart von Hand starten: `start_mac.command`.
     entlang im Kreis, danach die Regale in der Raummitte Reihe für Reihe. Vorher kommt eine Vorschau.
 - **3D-Ansicht:** Bei den Wänden gibt es drei Modi. „Automatisch“ blendet die Wand aus, durch die man
   schaut. Dazu kommen „Durchsichtig“ und „Niedrig“.
+  Kartons zeigen ungefähr, wie voll ein Fach ist (Etikett in Firmenfarbe, keine genaue Stückzahl).
+  **Regal anklicken** zeigt, was in welchem Fach liegt.
 - **Weg zum Fach:** Beim Anklicken eines Treffers berechnet das Programm den Weg vom Eingang zum Fach
   um Regale und Hindernisse herum. Er wird als Person, die das Paket holt, als laufende Pfeile oder als
   Fußspuren gezeigt. Die gewählten Ansichten merkt sich der Browser.

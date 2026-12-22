@@ -98,4 +98,6 @@
   .zahl { text-align: right; font-weight: 600; }
   .code { font-family: ui-monospace, monospace; word-break: break-all; max-width: 180px; }
   .rechts { text-align: right; }
+  /* iPad: Bereich und Codes stehen auch unter „Bearbeiten“ */
+  @media (max-width: 1100px) { th:nth-child(3), td:nth-child(3), th:nth-child(6), td:nth-child(6) { display: none; } }
 </style>
