@@ -182,13 +182,13 @@
   .wahl .plus { border-style: dashed; color: var(--grau); }
   .neuk { display: flex; gap: 8px; margin-top: 8px; }
   .neuk input { flex: 1; padding: 9px 12px; border: 1px solid var(--linie); border-radius: var(--r); font-size: 16px; }
-  .zeile { display: flex; gap: 16px; align-items: flex-start; }
+  .zeile { display: flex; flex-wrap: wrap; gap: 0 16px; align-items: flex-start; }
   .vorschlaege { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
   .vorschlaege small { color: var(--grau); margin-right: 4px; }
   .vorschlaege button { border: 1px solid var(--linie); background: var(--flaeche); border-radius: var(--r); padding: 5px 12px; cursor: pointer; font-size: 14px; }
   .vorschlaege button span { color: var(--grau); font-size: 12px; }
   .vorschlaege button.an { border-color: #dc2626; background: var(--rot-hell); }
-  .name { flex: 1; }
+  .name { flex: 1 1 260px; }
   .zuletzt {
     display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 4px 0 14px;
     background: var(--gruen-hell); border: 1px solid var(--gruen-linie); padding: 10px 14px; border-radius: var(--r); font-size: 14px;

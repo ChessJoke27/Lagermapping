@@ -3,6 +3,15 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.4.0
+- Ein Gerät öffnet sich jetzt als eigene, große Ansicht über das ganze Fenster statt als Kasten vor abgedunkeltem Hintergrund. Zurück mit Esc oder „Zurück“
+- Links aufgeräumt: Regal, Fach und Stückzahl groß auf einen Blick, darunter die Angaben und alle Knöpfe einheitlich im Raster
+- 3D realistischer: Betonboden, Blechregale, Kartons mit Klebeband und Etikett, Holztische, Fußmatte am Eingang, Person mit Warnweste
+- Eigene Lichtstimmung im Dunkelmodus: warme Lampen, das gesuchte Fach leuchtet rot in die Umgebung
+- Die 3D-Knöpfe liegen gesammelt am Rand; die Bedienhilfe erscheint nur noch auf Knopfdruck
+- Umlagern in der Geräteansicht zeigt den Grundriss zum Anklicken
+- Auf langsamen Geräten vereinfacht sich die 3D-Ansicht von selbst
+
 ## 2.3.0
 - 3D-Ansicht neu: Kartons in den Regalen zeigen ungefähr, wie voll ein Fach ist (Etikett in Firmenfarbe). Das gesuchte Fach ist rot umrahmt, das Schild nennt Regal und Fach
 - Die Kamera sucht sich selbst den besten Blick: Fach und Weg liegen frei zwischen den Knöpfen, Regale davor werden durchsichtig

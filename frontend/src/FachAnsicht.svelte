@@ -31,12 +31,12 @@
   let weg = $derived(lager && ziel ? wegPlanen({ raum: lager.raum, regale: lager.regale, elemente: lager.elemente, ziel }) : null);
 </script>
 
-<Modal titel={ort ? `Regal ${ort.regal.name} · Fach ${ort.fach.ebene}${ort.regal.faecher > 1 ? ` · Abschnitt ${ort.fach.spalte}` : ''}` : 'Fach'} breit {onschliessen}>
+<Modal titel={ort ? `Regal ${ort.regal.name} · Fach ${ort.fach.ebene}${ort.regal.faecher > 1 ? ` · Abschnitt ${ort.fach.spalte}` : ''}` : 'Fach'} voll {onschliessen}>
   {#if fehler}
     <p class="fehler">{fehler}</p>
   {:else if lager && ort}
     <div class="raster">
-      <div>
+      <div class="links">
         {#if inhalt.length === 0}
           <p class="leer">Dieses Fach ist leer.</p>
         {:else}
@@ -55,16 +55,19 @@
           </div>
         {/if}
       </div>
-      <Lager3D raum={lager.raum} regale={lager.regale} elemente={lager.elemente} {ziel} {weg} hoehe={480} />
+      <div class="rechts"><Lager3D raum={lager.raum} regale={lager.regale} elemente={lager.elemente} {ziel} {weg} fuellen /></div>
     </div>
   {:else}
-    <p>Lade …</p>
+    <p class="grau" style="padding:20px">Lade …</p>
   {/if}
 </Modal>
 
 <style>
-  .raster { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 20px; align-items: start; }
-  @media (max-width: 900px) { .raster { grid-template-columns: 1fr; } }
+  .raster { display: grid; grid-template-columns: 420px minmax(0, 1fr); height: 100%; }
+  .links { overflow-y: auto; padding: 20px; background: var(--flaeche); border-right: 1px solid var(--linie); }
+  .rechts { min-width: 0; min-height: 0; }
+  @media (max-width: 1000px) { .raster { grid-template-columns: 330px minmax(0, 1fr); } }
+  @media (max-width: 760px) { .raster { display: block; height: auto; } .links { border-right: 0; } .rechts { height: 72vh; } }
   .grau { color: var(--grau); margin-top: 0; }
   .leer { font-size: 18px; }
   .fehler { color: var(--rot-text); }

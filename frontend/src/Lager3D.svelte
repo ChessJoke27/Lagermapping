@@ -7,6 +7,8 @@
   // Maße kommen in cm aus der Datenbank, intern wird in Metern gerechnet.
   import { onMount, onDestroy } from 'svelte';
   import * as THREE from 'three';
+  import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+  import * as T3 from './oberflaechen.js';
   import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
   import { ui, api } from './zustand.svelte.js';
   import { obenDrauf, innenFaecher } from './fachlage.js';
@@ -20,6 +22,7 @@
     markiert = null,   // regal_id oder Liste von regal_ids – hervorheben (Lagerplan)
     weg = null,        // Ergebnis von wegPlanen() – Weg vom Eingang zum Fach
     hoehe = 420,
+    fuellen = false,   // füllt den umgebenden Kasten ganz aus
   } = $props();
 
   // Ansichts-Einstellungen (merkt sich der Browser)
@@ -40,18 +43,16 @@
   let sichtbar = true;
   let startZeit = 0;
   let vollbild = $state(false);
+  let umgebung = null;
   let regalObjekte = [];  // { r, gruppe, kasten, mats, deckung, ziel }
   let schilder = [];      // { s, rang }
   let auswahl = $state(null);   // angeklicktes Regal
   let inhalt = $state([]);
   let auswahlRahmen = null;
   let fensterLinks = $state(false);
+  let hilfe = $state(false);
 
   const CM = 0.01;
-  const FARBE_REGAL = 0x5b6068;
-  const FARBE_BRETT = 0xd9dadd;
-  const BRETT_DUNKEL = 0x8f9097;
-  const FARBE_MARKIERT = 0x3f3f46;
   const ROT = 0xdc2626;
 
   let markierteIds = $derived(new Set(Array.isArray(markiert) ? markiert : markiert != null ? [markiert] : []));
@@ -87,25 +88,28 @@
     ctx.fillText(text, b / 2, 68);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ toneMapped: false, map: tex, depthTest: false, transparent: true }));
     s.scale.set(groesse * (b / 128), groesse, 1);
     s.renderOrder = 10 + rang;
-    schilder.push({ s, rang });
+    schilder.push({ s, rang, gross: s.scale.clone() });
     return s;
   }
 
   /** Schilder, die sich im Bild überdecken: das wichtigere (Ziel, sonst das nähere) bleibt stehen. */
   function schilderOrdnen() {
     const h = Math.tan((kamera.fov * Math.PI) / 360);
-    const liste = schilder.map(({ s, rang }) => {
+    const px = 2 / (box.clientHeight || hoehe);
+    const liste = schilder.map(({ s, rang, gross }) => {
       const d = s.position.distanceTo(kamera.position);
+      s.scale.copy(gross).multiplyScalar(Math.min(1, d / (rang > 5 ? 7.5 : 6))); // aus der Nähe nicht riesig werden
       const p = s.position.clone().project(kamera);
       const hh = s.scale.y / 2 / (d * h), hb = (s.scale.x / 2 / (d * h)) / kamera.aspect;
       return { s, rang, d, x: p.x, y: p.y, hb, hh };
     }).sort((a, b) => b.rang - a.rang || a.d - b.d);
     const da = [];
     for (const l of liste) {
-      const frei = da.every((o) => Math.abs(o.x - l.x) > o.hb + l.hb || Math.abs(o.y - l.y) > (o.hh + l.hh) * 1.02);
+      const unterLeiste = l.rang < 5 && (l.y < -1 + 56 * px || (l.y > 1 - 56 * px && l.x > 0));
+      const frei = !unterLeiste && da.every((o) => Math.abs(o.x - l.x) > o.hb + l.hb || Math.abs(o.y - l.y) > (o.hh + l.hh) * 1.02);
       l.s.visible = frei;
       if (frei) da.push(l);
     }
@@ -137,7 +141,7 @@
         for (let i = 0; i < stapel; i++) {
           const hh = Math.min(platz * 0.94 - y, (platz / stapel) * (0.55 + rnd() * 0.38));
           if (hh < 0.05) break;
-          liste.push({ x: x0 + x + b / 2, y: y0 + y + hh / 2, z: 0.01, b: b * 0.95, h: hh, t: t * (0.74 + rnd() * 0.14), farbe, ton: rnd(),
+          liste.push({ dreh: (rnd() - 0.5) * 0.07, x: x0 + x + b / 2, y: y0 + y + hh / 2, z: 0.01, b: b * 0.95, h: hh, t: t * (0.74 + rnd() * 0.14), farbe, ton: rnd(),
             ziel: istZiel && ziel && f.ebene === ziel.ebene && f.spalte === ziel.spalte });
           y += hh + 0.003;
         }
@@ -145,35 +149,54 @@
       }
     }
     if (!liste.length) return;
-    const matK = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .95 });
-    const matE = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8 });
-    mats.push(matK, matE);
-    const kiste = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), matK, liste.length);
+    const grund = { color: 0xffffff, roughness: .92, metalness: 0 };
+    const seite = new THREE.MeshStandardMaterial({ ...grund, map: T3.kartonSeite() });
+    const deckel = new THREE.MeshStandardMaterial({ ...grund, map: T3.kartonDeckel() });
+    const matE = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .7 });
+    const matB = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .6, map: T3.aufkleber() });
+    mats.push(seite, deckel, matE, matB);
+    const kiste = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), [seite, seite, deckel, deckel, seite, seite], liste.length);
     const seiten = r.zugang === 'beidseitig' ? [1, -1] : [1];
-    const etikett = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), matE, liste.length * seiten.length);
-    const o = new THREE.Object3D(), c = new THREE.Color();
+    const streifen = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), matE, liste.length * seiten.length);
+    const etikett = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), matB, liste.length * seiten.length);
+    const o = new THREE.Object3D(), c = new THREE.Color(), v = new THREE.Vector3(), oben = new THREE.Vector3(0, 1, 0);
     liste.forEach((k, i) => {
-      o.rotation.set(0, 0, 0); o.position.set(k.x, k.y, k.z); o.scale.set(k.b, k.h, k.t); o.updateMatrix();
+      o.rotation.set(0, k.dreh, 0); o.position.set(k.x, k.y, k.z); o.scale.set(k.b, k.h, k.t); o.updateMatrix();
       kiste.setMatrixAt(i, o.matrix);
-      kiste.setColorAt(i, k.ziel ? c.set(0xe5484d) : c.setHSL(0.085, 0.33, (ui.dunkel ? 0.42 : 0.62) + k.ton * 0.1));
+      kiste.setColorAt(i, k.ziel ? c.set(0xe04347) : c.setHSL(0.083 + k.ton * 0.012, 0.36, (ui.dunkel ? 0.46 : 0.56) + k.ton * 0.12));
+      const eb = Math.min(0.13, k.b * 0.62), eh = Math.min(0.085, k.h * 0.42), sh = eh * 0.34;
       seiten.forEach((sz, j) => {
-        o.rotation.set(0, sz > 0 ? 0 : Math.PI, 0);
-        o.position.set(k.x, k.y - k.h * 0.16, k.z + sz * (k.t / 2 + 0.002)); o.scale.set(k.b * 0.62, Math.min(0.07, k.h * 0.34), 1); o.updateMatrix();
-        etikett.setMatrixAt(i * seiten.length + j, o.matrix);
-        etikett.setColorAt(i * seiten.length + j, k.ziel ? c.set(0xffffff) : c.set(k.farbe));
+        const n = i * seiten.length + j;
+        const setzen = (mesh, dy, hh, vor) => {
+          v.set(k.b * 0.12 * sz, dy, sz * (k.t / 2 + vor)).applyAxisAngle(oben, k.dreh);
+          o.rotation.set(0, k.dreh + (sz > 0 ? 0 : Math.PI), 0); o.position.set(k.x + v.x, k.y + v.y, k.z + v.z); o.scale.set(eb, hh, 1); o.updateMatrix();
+          mesh.setMatrixAt(n, o.matrix);
+        };
+        setzen(etikett, -k.h * 0.1, eh, 0.0015);
+        setzen(streifen, -k.h * 0.1 + eh / 2 - sh / 2, sh, 0.0025);
+        etikett.setColorAt(n, c.set(0xffffff));
+        streifen.setColorAt(n, k.ziel ? c.set(0xb91c1c) : c.set(k.farbe));
       });
     });
     kiste.castShadow = kiste.receiveShadow = true;
-    g.add(kiste, etikett);
+    g.add(kiste, etikett, streifen);
   }
 
   // ------------------------------------------------------------ Regale
 
+  /** Weicher Schatten direkt unter Möbeln – lässt sie auf dem Boden stehen statt schweben. */
+  function kontakt(gruppe, w, t) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.36, t + 0.36),
+      new THREE.MeshBasicMaterial({ map: T3.kontaktschatten(), color: 0x000000, transparent: true, opacity: ui.dunkel ? .75 : .5, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.004; m.renderOrder = 1; m.userData.ohneSchatten = true;
+    gruppe.add(m);
+  }
+
   function regalBauen(r, istZiel, istMarkiert) {
     const g = new THREE.Group();
     const w = r.breite * CM, t = r.tiefe * CM, h = r.hoehe * CM;
-    const matPfosten = new THREE.MeshStandardMaterial({ color: istMarkiert ? (ui.dunkel ? 0xc9a46b : 0x18181b) : FARBE_REGAL, roughness: .55, metalness: .25 });
-    const matBrett = new THREE.MeshStandardMaterial({ color: istMarkiert ? 0xb08d57 : ui.dunkel ? BRETT_DUNKEL : FARBE_BRETT, roughness: .75 });
+    const matPfosten = new THREE.MeshStandardMaterial({ color: istMarkiert ? (ui.dunkel ? 0xc9a46b : 0x18181b) : 0x4d5866, roughness: .42, metalness: .55 });
+    const matBrett = new THREE.MeshStandardMaterial({ color: istMarkiert ? 0xb08d57 : ui.dunkel ? 0x85888f : 0xc6c9cd, roughness: .5, metalness: .35, map: T3.blech() });
     const mats = [matPfosten, matBrett];
     // Teile sammeln und je Material gebündelt zeichnen (viel schneller auf iPad und älteren Rechnern)
     const teile = new Map([[matPfosten, []], [matBrett, []]]);
@@ -203,22 +226,26 @@
       g.add(m);
     }
     kartonsBauen(r, g, w, t, h, innen, mats, istZiel);
+    kontakt(g, w, t);
 
     if (istZiel && ziel) {
       const fw = w / r.faecher, fh = h / innen;
       const oben = obenDrauf(r, ziel.ebene);
       const hoch = oben ? 0.42 : fh * 0.96;
       const fach = new THREE.Mesh(new THREE.BoxGeometry(fw * 1.02, hoch, t * 1.06),
-        new THREE.MeshBasicMaterial({ color: ROT, transparent: true, opacity: .2, depthWrite: false }));
+        new THREE.MeshBasicMaterial({ toneMapped: false, color: ROT, transparent: true, opacity: .2, depthWrite: false }));
       fach.position.set(-w / 2 + fw * (ziel.spalte - 0.5), oben ? h + hoch / 2 + 0.01 : fh * (ziel.ebene - 1) + fh / 2 + 0.01, 0);
       fach.renderOrder = 6;
       g.add(fach);
       // kräftiger Rahmen um das Fach (Linien sind im Browser immer nur 1 px breit, daher Balken)
-      const mr = new THREE.MeshBasicMaterial({ color: ROT }), d = 0.022, B = fw * 1.02, T = t * 1.06;
+      const mr = new THREE.MeshBasicMaterial({ toneMapped: false, color: ROT }), d = 0.022, B = fw * 1.02, T = t * 1.06;
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(d, hoch, d), mr); m.position.set(fach.position.x + sx * B / 2, fach.position.y, sz * T / 2); g.add(m); }
       for (const sy of [-1, 1]) for (const sz of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(B + d, d, d), mr); m.position.set(fach.position.x, fach.position.y + sy * hoch / 2, sz * T / 2); g.add(m); }
       for (const sy of [-1, 1]) for (const sx of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(d, d, T), mr); m.position.set(fach.position.x + sx * B / 2, fach.position.y + sy * hoch / 2, 0); g.add(m); }
       zielObjekte.push({ art: 'fach', obj: fach });
+      const schein = new THREE.PointLight(0xff4a3d, ui.dunkel ? 1.6 : .5, 1.8, 2); // roter Schein auf die Umgebung
+      schein.position.set(fach.position.x, fach.position.y, t / 2 + 0.3);
+      g.add(schein);
     }
 
     g.position.copy(mitte(r));
@@ -240,17 +267,17 @@
 
   function raumBauen() {
     const bw = raum.breite * CM, bt = raum.tiefe * CM;
-    const boden = new THREE.Mesh(new THREE.PlaneGeometry(bw, bt), new THREE.MeshStandardMaterial({ color: ui.dunkel ? 0x34343a : 0xe3e2de, roughness: 1 }));
+    const boden = new THREE.Mesh(new THREE.PlaneGeometry(bw, bt),
+      new THREE.MeshStandardMaterial({ color: ui.dunkel ? 0x6d6d74 : 0xd3d2cf, roughness: ui.dunkel ? .5 : .72, metalness: 0, map: T3.beton(bw / 2.5, bt / 2.5) }));
     boden.receiveShadow = true;
     boden.rotation.x = -Math.PI / 2;
     boden.position.set(bw / 2, 0, bt / 2);
     scene.add(boden);
-    const punkte = [];
-    for (let x = 1; x < bw; x++) punkte.push(x, 0.002, 0, x, 0.002, bt);
-    for (let z = 1; z < bt; z++) punkte.push(0, 0.002, z, bw, 0.002, z);
-    const rasterGeo = new THREE.BufferGeometry();
-    rasterGeo.setAttribute('position', new THREE.Float32BufferAttribute(punkte, 3));
-    scene.add(new THREE.LineSegments(rasterGeo, new THREE.LineBasicMaterial({ color: ui.dunkel ? 0x2c2c33 : 0xe6e6ea })));
+    // Umgebung außerhalb des Raums: weicher Schatten, damit das Lager nicht in der Luft hängt
+    const draussen = new THREE.Mesh(new THREE.PlaneGeometry(bw + 4, bt + 4),
+      new THREE.MeshBasicMaterial({ map: T3.kontaktschatten(), color: 0x000000, transparent: true, opacity: ui.dunkel ? .6 : .22, depthWrite: false }));
+    draussen.rotation.x = -Math.PI / 2; draussen.position.set(bw / 2, -0.02, bt / 2);
+    scene.add(draussen);
 
     waende = [];
     const wh = wandModus === 'niedrig' ? 0.5 : raumHoehe;
@@ -284,11 +311,12 @@
       if (u < laenge) stuecke.push([u, laenge, 0, wh]);
 
       const mat = new THREE.MeshStandardMaterial({
-        color: wandModus === 'niedrig' ? 0x52525b : (ui.dunkel ? 0x34343c : 0xe2e2e6), roughness: .95, transparent: true,
+        color: wandModus === 'niedrig' ? 0x7c7d85 : (ui.dunkel ? 0x65656c : 0xebe9e5), roughness: .95, transparent: true, map: T3.putz(),
         opacity: wandModus === 'niedrig' ? .35 : wandModus === 'durchsichtig' ? .18 : 1,
         depthWrite: wandModus === 'auto', side: THREE.DoubleSide,
       });
-      const kantenMat = new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: wandModus === 'auto' ? 1 : .5 });
+      const leiste = new THREE.MeshStandardMaterial({ color: 0x5d5f66, roughness: .8 });
+      const kantenMat = new THREE.LineBasicMaterial({ color: ui.dunkel ? 0x5a5b63 : 0xb9b7b1, transparent: true, opacity: wandModus === 'auto' ? .8 : .5 });
       const gruppe = new THREE.Group();
       for (const [u1, u2, y1, y2] of stuecke) {
         if (u2 - u1 < 0.005 || y2 - y1 < 0.005) continue;
@@ -296,7 +324,14 @@
         const geo = new THREE.BoxGeometry(quer ? dicke : u2 - u1, y2 - y1, quer ? u2 - u1 : dicke);
         const m = new THREE.Mesh(geo, mat);
         m.position.set(x, (y1 + y2) / 2, z);
+        m.receiveShadow = true;
         gruppe.add(m);
+        if (y1 === 0 && wandModus !== 'niedrig') { // Sockelleiste
+          const [lx, lz] = wandPunkt(wand, (u1 + u2) / 2, 0.008, bw, bt);
+          const l = new THREE.Mesh(new THREE.BoxGeometry(quer ? 0.016 : u2 - u1, 0.09, quer ? u2 - u1 : 0.016), leiste);
+          l.position.set(lx, 0.045, lz);
+          gruppe.add(l);
+        }
         const k = new THREE.LineSegments(new THREE.EdgesGeometry(geo), kantenMat);
         k.position.copy(m.position);
         gruppe.add(k);
@@ -361,7 +396,8 @@
         const [ex, ez] = p(uS + (uF - uS) * Math.cos(winkel), richtung * b * Math.sin(winkel));
         const blattLaenge = Math.hypot(ex - hx, ez - hz);
         const blatt = new THREE.Mesh(new THREE.BoxGeometry(blattLaenge, th * 0.97, 0.035),
-          new THREE.MeshStandardMaterial({ color: 0x9aa0a8, transparent: true, opacity: .45 }));
+          new THREE.MeshStandardMaterial({ color: 0xa9adb3, roughness: .5, metalness: .25, transparent: true, opacity: .82 }));
+        blatt.castShadow = true;
         blatt.position.set((hx + ex) / 2, th * 0.97 / 2, (hz + ez) / 2);
         blatt.rotation.y = -Math.atan2(ez - hz, ex - hx);
         scene.add(blatt);
@@ -377,17 +413,22 @@
           bogenPunkte.push(new THREE.Vector3(bx, 0.006, bz));
         }
         scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(bogenPunkte), new THREE.LineBasicMaterial({ color: 0xb4b5bc })));
-        const [fx, fz] = p(a + b / 2, Math.min(b, 1) / 2);
-        const flaeche = new THREE.Mesh(new THREE.PlaneGeometry(quer ? Math.min(b, 1) : b, quer ? b : Math.min(b, 1)),
-          new THREE.MeshBasicMaterial({ color: 0xb08d57, transparent: true, opacity: weg && Number(raum.start_tuer ?? -1) === e.id ? .3 : .12, depthWrite: false }));
-        flaeche.rotation.x = -Math.PI / 2;
-        flaeche.position.set(fx, 0.004, fz);
-        scene.add(flaeche);
+        // Fußmatte innen und „Eingang“ an der Tür, an der der Weg beginnt
+        if (weg?.start?.tuer?.id === e.id) {
+          const [fx, fz] = p(a + b / 2, 0.34);
+          const matte = new THREE.Mesh(new THREE.BoxGeometry(quer ? 0.5 : b * 0.82, 0.012, quer ? b * 0.82 : 0.5),
+            new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 1 }));
+          matte.position.set(fx, 0.006, fz); matte.receiveShadow = true;
+          scene.add(matte);
+          const ein = schild('Eingang', { ...(ui.dunkel ? { farbe: '#26262b', schrift: '#c9a46b' } : { schrift: '#8a6a35' }), groesse: 0.24, rang: 2 });
+          ein.position.set(sx, th + 0.25, sz);
+          scene.add(ein);
+        }
       } else {
         const unten = 0.9, h = (e.hoehe || 120) * CM;
         const [gx, gz] = p(a + b / 2, -0.05);
         const glas = new THREE.Mesh(new THREE.BoxGeometry(quer ? 0.02 : b, h, quer ? b : 0.02),
-          new THREE.MeshStandardMaterial({ color: 0xc3dbe8, transparent: true, opacity: .4 }));
+          new THREE.MeshStandardMaterial({ color: ui.dunkel ? 0x1b2a44 : 0xcfe4f2, emissive: ui.dunkel ? 0x14233f : 0xbfdcf0, emissiveIntensity: ui.dunkel ? .5 : .55, roughness: .08, metalness: .1, transparent: true, opacity: ui.dunkel ? .8 : .7 }));
         glas.position.set(gx, unten + h / 2, gz);
         scene.add(glas);
         const rahmen = new THREE.LineSegments(new THREE.EdgesGeometry(glas.geometry), new THREE.LineBasicMaterial({ color: farbe }));
@@ -399,14 +440,16 @@
 
     const w = e.breite * CM, t = e.tiefe * CM, h = e.hoehe * CM;
     const g = new THREE.Group();
-    const ruhig = ui.dunkel ? ({ werkbank: 0x80694c, tisch: 0x80694c }[e.typ] ?? 0x6c6d75) : { werkbank: 0xb89f7c, tisch: 0xb89f7c, saeule: 0xb9bac0, schrank: 0x9b9ca6, regal_eigen: 0x8b8d96 }[e.typ] ?? 0xa9aab1;
-    const mat = new THREE.MeshStandardMaterial({ color: ruhig, roughness: .9 });
+    const holz = e.typ === 'werkbank' || e.typ === 'tisch';
+    const mat = new THREE.MeshStandardMaterial({ color: { werkbank: ui.dunkel ? 0x9a7850 : 0xc9a573, tisch: ui.dunkel ? 0x9a7850 : 0xc9a573, saeule: ui.dunkel ? 0x7a7a80 : 0xcfccc6, schrank: 0x8f959d, regal_eigen: 0x7d848d }[e.typ] ?? 0x9d9b97,
+      roughness: holz ? .55 : .85, metalness: e.typ === 'schrank' ? .3 : 0, map: holz ? T3.holz() : T3.putz() });
+    const matBein = new THREE.MeshStandardMaterial({ color: 0x4a4e55, roughness: .45, metalness: .5 });
     if (e.typ === 'werkbank' || e.typ === 'tisch') {
       const platte = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, t), mat);
       platte.position.y = h - 0.025;
       g.add(platte);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const bein = new THREE.Mesh(new THREE.BoxGeometry(0.05, h - 0.05, 0.05), mat);
+        const bein = new THREE.Mesh(new THREE.BoxGeometry(0.05, h - 0.05, 0.05), matBein);
         bein.position.set(sx * (w / 2 - 0.05), (h - 0.05) / 2, sz * (t / 2 - 0.05));
         g.add(bein);
       }
@@ -427,13 +470,14 @@
         mat);
       block.position.y = h / 2;
       g.add(block);
-      const kanten = new THREE.LineSegments(new THREE.EdgesGeometry(block.geometry), new THREE.LineBasicMaterial({ color: 0x8a8b93 }));
+      const kanten = new THREE.LineSegments(new THREE.EdgesGeometry(block.geometry), new THREE.LineBasicMaterial({ color: 0x77787e, transparent: true, opacity: .45 }));
       kanten.position.copy(block.position);
       g.add(kanten);
     }
     g.position.copy(mitte(e));
     g.rotation.y = (-Number(e.drehung) * Math.PI) / 180;
     g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+    kontakt(g, w, t);
     scene.add(g);
   }
 
@@ -472,7 +516,7 @@
   function pfeileBauen(bahn, deckkraft = 0.95, bewegt = true) {
     const abstand = 0.32;
     const anzahl = Math.floor(bahn.gesamt / abstand) + 1;
-    const mat = new THREE.MeshBasicMaterial({ color: 0xb08d57, transparent: true, opacity: deckkraft, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({ toneMapped: false, color: 0xb08d57, transparent: true, opacity: deckkraft, depthWrite: false });
     const pfeile = new THREE.InstancedMesh(pfeilForm(), mat, anzahl);
     pfeile.renderOrder = 3;
     scene.add(pfeile);
@@ -483,7 +527,7 @@
         const s = versatz + i * abstand;
         if (s > bahn.gesamt) { hilf.scale.set(0, 0, 0); } else {
           const { pos, winkel } = bahn.an(s);
-          hilf.position.set(pos.x, 0.012, pos.z);
+          hilf.position.set(pos.x, 0.018, pos.z);
           hilf.rotation.set(0, winkel, 0);
           hilf.scale.setScalar(1);
         }
@@ -543,6 +587,14 @@
     beinL.position.set(-0.09, 0.9, 0); beinR.position.set(0.09, 0.9, 0);
     const rumpf = new THREE.Mesh(new THREE.CapsuleGeometry(0.155, 0.32, 8, 20), hemd);
     rumpf.position.y = 1.17; rumpf.scale.set(1.18, 1, .78); rumpf.castShadow = true;
+    const weste = new THREE.Mesh(new THREE.CapsuleGeometry(0.162, 0.26, 8, 20), new THREE.MeshStandardMaterial({ color: 0xf0b323, roughness: .8, emissive: 0xf0b323, emissiveIntensity: .12 }));
+    weste.position.y = 1.18; weste.scale.set(1.18, 1, .8); weste.castShadow = true;
+    const reflex = new THREE.MeshStandardMaterial({ color: 0xe8eaed, roughness: .3, metalness: .4, emissive: 0xffffff, emissiveIntensity: .15 });
+    for (const y of [1.08, 1.2]) {
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.1645, 0.1645, 0.03, 24, 1, true), reflex);
+      band.position.y = y; band.scale.set(1.18, 1, .8); p.add(band);
+    }
+    p.add(weste);
     const kopf = new THREE.Mesh(new THREE.SphereGeometry(0.115, 24, 18), haut);
     kopf.position.y = 1.62; kopf.scale.set(.92, 1.1, 1); kopf.castShadow = true;
     const haar = new THREE.Mesh(new THREE.SphereGeometry(0.121, 24, 12, 0, Math.PI * 2, 0, Math.PI * .52), new THREE.MeshStandardMaterial({ color: 0x4a3f38, roughness: 1 }));
@@ -563,7 +615,7 @@
     // Ziel-Markierung am Standpunkt
     const ende = bahn.punkte.at(-1);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 40),
-      new THREE.MeshBasicMaterial({ color: ROT, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false }));
+      new THREE.MeshBasicMaterial({ toneMapped: false, color: ROT, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(ende.x, 0.013, ende.z);
     scene.add(ring);
@@ -648,7 +700,7 @@
   /** Kamera so weit weg, dass alle Punkte in den Bereich zwischen den Knopfleisten passen. */
   function einpassen(richtung, punkte) {
     const hoehePx = box?.clientHeight || hoehe;
-    const oben = 1 - (2 * 62) / hoehePx, unten = -1 + (2 * (weg ? 84 : 40)) / hoehePx, rand = .9;
+    const oben = 1 - (2 * 58) / hoehePx, unten = -1 + (2 * 92) / hoehePx, rand = Math.max(.6, 1 - 130 / (box?.clientWidth || 900)); // Platz für das Schild am Rand
     const k = kamera.clone();
     const ziel = new THREE.Box3().setFromPoints(punkte).getCenter(new THREE.Vector3());
     let abstand = 5;
@@ -672,7 +724,7 @@
     if (zr && ziel) {
       const h = zr.r.hoehe * CM, m = mitte(zr.r);
       punkte.push(m.clone().setY(obenDrauf(zr.r, ziel.ebene) ? h + 0.2 : (h / innenFaecher(zr.r)) * (ziel.ebene - 0.5)));
-      if (weg?.punkte?.length && wegModus !== 'aus') { const e = weg.punkte.at(-1); for (const y of [0.2, 1.3]) punkte.push(new THREE.Vector3(e[0] * CM, y, e[1] * CM)); }
+      if (weg?.punkte?.length && wegModus !== 'aus') { const e = weg.punkte.at(-1); for (const y of [0.02, 1.3]) punkte.push(new THREE.Vector3(e[0] * CM, y, e[1] * CM)); }
     }
     for (const o of regalObjekte) {
       const soll = o.istZiel || !punkte.some((q) => strahlTrifft(kamera.position, q, o.kasten)) ? 1 : 0.13;
@@ -764,37 +816,72 @@
     animationen = [];
     regalObjekte = []; schilder = []; auswahlRahmen = null; auswahl = null;
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(ui.dunkel ? 0x121215 : 0xefeff1);
-    scene.add(new THREE.HemisphereLight(0xffffff, ui.dunkel ? 0x6b6b75 : 0xb9b4aa, ui.dunkel ? 1.5 : 1.75));
-    const sonne = new THREE.DirectionalLight(0xfff6e8, ui.dunkel ? .75 : 1.6);
-    const mx = (raum.breite * CM) / 2, mz = (raum.tiefe * CM) / 2, um = Math.hypot(mx, mz) + 0.5;
-    sonne.position.set(mx + 3.5, 11, mz + 4.5); sonne.target.position.set(mx, 0, mz);
+    scene.background = new THREE.Color(ui.dunkel ? 0x101013 : 0xe9e9ec);
+    scene.environment = umgebung;
+    const rb = raum.breite * CM, rt = raum.tiefe * CM, um = Math.hypot(rb, rt) / 2 + 0.5;
+    // Hell: Tageslicht. Dunkel: Abend im Lager – kühles Restlicht, dazu warme Deckenlampen.
+    scene.add(ui.dunkel ? new THREE.HemisphereLight(0xaab4cc, 0x35333a, .8) : new THREE.HemisphereLight(0xffffff, 0xc4bfb6, 1.4));
+    const sonne = new THREE.DirectionalLight(ui.dunkel ? 0xffeedd : 0xfff6ea, ui.dunkel ? .7 : 2.0);
+    sonne.position.set(rb / 2 + (ui.dunkel ? 1.6 : 3.2), 12, rt / 2 + (ui.dunkel ? 2.2 : 4.2)); sonne.target.position.set(rb / 2, 0, rt / 2);
     sonne.castShadow = true;
-    sonne.shadow.mapSize.set(2048, 2048); sonne.shadow.radius = 5; sonne.shadow.bias = -0.0004; sonne.shadow.normalBias = 0.02;
+    sonne.shadow.mapSize.set(2048, 2048); sonne.shadow.radius = 6; sonne.shadow.bias = -0.0004; sonne.shadow.normalBias = 0.02;
     Object.assign(sonne.shadow.camera, { left: -um, right: um, top: um, bottom: -um, near: 1, far: 26 });
     scene.add(sonne, sonne.target);
+    if (ui.dunkel) {
+      const n = Math.max(1, Math.min(4, Math.round(rt / 3)));
+      for (let i = 0; i < n; i++) {
+        const lampe = new THREE.PointLight(0xffe3c2, 3.6, 7, 1.5);
+        lampe.position.set(rb / 2, raumHoehe + 0.25, (rt / n) * (i + 0.5));
+        scene.add(lampe);
+      }
+    }
     raumBauen();
     for (const r of regale) regalBauen(r, ziel?.regal_id === r.id, markierteIds.has(r.id));
     for (const e of elemente) elementBauen(e);
     wegBauen();
+    scene.traverse((o) => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial) m.envMapIntensity = ui.dunkel ? .16 : .42; });
+    renderer.shadowMap.needsUpdate = true;
     if (kameraNeu) kameraSetzen();
     startZeit = uhr.getElapsedTime();
+    renderer.shadowMap.autoUpdate = stufe === 0 && !!weg?.punkte?.length && wegModus === 'person';
+    if (stufe > 1) einfacher();
   }
 
   function aufraeumen() {
     scene?.traverse((o) => {
       o.geometry?.dispose();
       if (o.isInstancedMesh || o.isLight) o.dispose?.();
-      if (o.material) {
-        o.material.map?.dispose();
-        o.material.dispose();
-      }
+      for (const m of [o.material].flat()) { if (!m) continue; m.map?.dispose(); m.dispose(); }
     });
   }
+
+  // Läuft es zu langsam (älteres iPad, alter iMac), wird die Darstellung in zwei Stufen einfacher
+  let stufe = 0, bilder = 0, messAb = 0;
+  function tempoPruefen() {
+    const jetzt = performance.now();
+    if (gemerkt('lager3d-qualitaet', '') === 'hoch' || stufe > 1 || document.hidden) return;
+    if (!messAb || jetzt - letztesBild > 1000) { messAb = jetzt; bilder = -3; } // Aufbau und Pausen nicht mitzählen
+    letztesBild = jetzt;
+    if (++bilder === 0) messAb = jetzt;
+    if (bilder < 1 || (bilder < 40 && jetzt - messAb < 2500)) return;
+    const ms = (jetzt - messAb) / bilder;
+    bilder = 0; messAb = jetzt;
+    if (ms < 42) return;
+    stufe++;
+    if (stufe === 1) { renderer.setPixelRatio(1); groesse(); }
+    renderer.shadowMap.autoUpdate = false; // Stufe 1: Schatten nur noch von den Möbeln
+    if (stufe === 2) { renderer.setPixelRatio(.75); groesse(); einfacher(); }
+  }
+  function einfacher() { // ohne Schatten und Spiegelungen
+    scene.environment = null;
+    scene.traverse((o) => { if (o.isDirectionalLight) o.castShadow = false; });
+  }
+  let letztesBild = 0;
 
   function zeichnen() {
     frame = requestAnimationFrame(zeichnen);
     if (!sichtbar) return;
+    tempoPruefen();
     const s = uhr.getElapsedTime();
     for (const z of zielObjekte) {
       if (z.art === 'fach') z.obj.material.emissiveIntensity = 0.35 + 0.35 * (0.5 + 0.5 * Math.sin(s * 4));
@@ -811,7 +898,7 @@
 
   function groesse() {
     const b = box.clientWidth;
-    const h = vollbild ? box.clientHeight || window.innerHeight : hoehe;
+    const h = vollbild || fuellen ? box.clientHeight || window.innerHeight : hoehe;
     if (!b || !h) return;
     // false: Größe nur intern setzen – per CSS füllt die Zeichenfläche immer genau den Kasten.
     // Sonst bleibt sie nach dem Vollbild breit und schiebt das Fenster zur Seite.
@@ -887,6 +974,13 @@
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.NeutralToneMapping ?? THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    try { // Spiegelungen auf Metall und Glas; ältere Grafikkarten können das nicht – dann eben ohne
+      const p = new THREE.PMREMGenerator(renderer);
+      umgebung = p.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+      p.dispose();
+    } catch { umgebung = null; }
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     box.appendChild(renderer.domElement);
     renderer.domElement.addEventListener('pointerdown', runter);
@@ -954,35 +1048,36 @@
     <a class="knopf klein" href={location.href} target="_blank" rel="noopener">Im Browser öffnen</a>
   </div>
 {/if}
-<div class="drei" class:vollbild class:aus={kein3d} bind:this={box} style="height: {vollbild ? '100%' : hoehe + 'px'}">
+<div class="drei" class:vollbild class:fuellen class:aus={kein3d} bind:this={box} style:height={vollbild || fuellen ? null : hoehe + 'px'}>
   <div class="leiste oben">
-    <div class="gruppe" role="group" aria-label="Wände">
-      <span>Wände</span>
-      {#each [['auto', 'Automatisch'], ['durchsichtig', 'Durchsichtig'], ['niedrig', 'Niedrig']] as [m, text]}
-        <button class:an={wandModus === m} onclick={() => wandSetzen(m)}>{text}</button>
-      {/each}
-    </div>
-    <div class="rechts">
-      <button class="einzeln" onclick={neuAusrichten}>Ansicht zurücksetzen</button>
-      {#if vollbild}
-        <button class="einzeln stark" onclick={vollbildAus}>✕ Vollbild beenden</button>
-      {:else}
-        <button class="einzeln stark" onclick={vollbildAn}>⛶ Vollbild</button>
-      {/if}
-    </div>
+    <button class="einzeln" onclick={() => (hilfe = !hilfe)} class:an={hilfe} aria-pressed={hilfe}>Bedienung</button>
+    <button class="einzeln" onclick={neuAusrichten}>Ansicht zurücksetzen</button>
+    <button class="einzeln" class:an={vollbild} onclick={() => (vollbild ? vollbildAus() : vollbildAn())}>{vollbild ? 'Vollbild beenden' : 'Vollbild'}</button>
   </div>
-  {#if weg}
-    <div class="leiste unten">
+  {#if hilfe}
+    <div class="hilfe">
+      <span><b>Ziehen</b> drehen</span><span><b>Mausrad</b> oder zwei Finger: näher und weiter</span>
+      <span><b>Rechte Maustaste</b> oder zwei Finger schieben: verschieben</span><span><b>Regal anklicken</b> zeigt den Inhalt</span>
+    </div>
+  {/if}
+  <div class="leiste unten">
+    {#if weg}
       <div class="gruppe" role="group" aria-label="Weg zum Fach">
         <span>Weg</span>
         {#each [['person', 'Person'], ['pfeile', 'Pfeile'], ['spuren', 'Fußspuren'], ['aus', 'Aus']] as [m, text]}
           <button class:an={wegModus === m} onclick={() => wegSetzen(m)}>{text}</button>
         {/each}
+        {#if wegModus !== 'aus'}<button class="trenn" onclick={nochmal}>Nochmal</button>{/if}
       </div>
-      {#if wegModus !== 'aus'}<button class="einzeln" onclick={nochmal}>↻ Nochmal</button>{/if}
       {#if !weg.ok}<span class="hinweis">Kein freier Weg gefunden – Gang zu eng?</span>{/if}
+    {/if}
+    <div class="gruppe rechts" role="group" aria-label="Wände">
+      <span>Wände</span>
+      {#each [['auto', 'Automatisch'], ['durchsichtig', 'Durchsichtig'], ['niedrig', 'Niedrig']] as [m, text]}
+        <button class:an={wandModus === m} onclick={() => wandSetzen(m)}>{text}</button>
+      {/each}
     </div>
-  {/if}
+  </div>
   {#if auswahl}
     <aside class="inhalt" class:links={fensterLinks}>
       <header><b>{auswahl.name}</b><span>{(auswahl.faecherliste ?? []).reduce((n, f) => n + f.stueck, 0)} Stück</span>
@@ -996,12 +1091,11 @@
       {/each}
     </aside>
   {/if}
-  <div class="hilfe">Regal anklicken = Inhalt · Ziehen = drehen · Mausrad / zwei Finger = zoomen · Rechte Maustaste / zwei Finger schieben = verschieben</div>
 </div>
 
 <style>
-  .inhalt { position: absolute; top: 58px; right: 10px; bottom: 34px; width: 290px; max-width: 62%; overflow: auto; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); font-size: 12.5px; z-index: 2; }
-  .inhalt.links { right: auto; left: 10px; bottom: 90px; }
+  .inhalt { position: absolute; top: 54px; right: 10px; bottom: 58px; width: 290px; max-width: 62%; overflow: auto; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); font-size: 12.5px; z-index: 2; }
+  .inhalt.links { right: auto; left: 10px; }
   .inhalt header { position: sticky; top: 0; display: flex; align-items: baseline; gap: 8px; padding: 10px 12px; background: var(--flaeche); border-bottom: 1px solid var(--linie); }
   .inhalt header b { font-size: 16px; } .inhalt header span { color: var(--grau); }
   .inhalt header button { margin-left: auto; border: 1px solid var(--linie); background: none; border-radius: var(--r-klein); padding: 2px 7px; cursor: pointer; }
@@ -1019,16 +1113,14 @@
   .drei.vollbild { position: fixed; inset: 0; z-index: 500; border-radius: 0; border: 0; width: 100vw; height: 100vh !important; height: 100dvh !important; }
   .drei:fullscreen { width: 100vw; height: 100vh !important; border-radius: 0; }
   .vollbild .gruppe button, .vollbild .einzeln { font-size: 16px; padding: 10px 14px; }
-  .rechts { display: flex; gap: 8px; }
-  .einzeln.stark { background: var(--dunkel); color: var(--auf-dunkel); border-color: var(--dunkel); }
-  .einzeln.stark:hover { background: var(--dunkel-hover); }
   .leiste { position: absolute; left: 10px; right: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; pointer-events: none; }
   .leiste > * { pointer-events: auto; }
-  .oben { top: 10px; justify-content: space-between; }
-  .unten { bottom: 34px; }
+  .oben { top: 10px; justify-content: flex-end; }
+  .unten { bottom: 10px; }
+  .gruppe.rechts { margin-left: auto; }
   .gruppe {
     display: inline-flex; align-items: center; gap: 2px; background: color-mix(in srgb, var(--flaeche) 92%, transparent);
-    border: 1px solid var(--linie); border-radius: var(--r); padding: 3px; box-shadow: 0 2px 8px rgb(0 0 0 / .06);
+    border: 1px solid var(--linie); border-radius: var(--r); padding: 3px;
   }
   .gruppe span { font-size: 12px; font-weight: 600; color: var(--grau); padding: 0 6px 0 6px; text-transform: uppercase; letter-spacing: .05em; }
   .gruppe button, .einzeln {
@@ -1036,13 +1128,17 @@
   }
   .gruppe button:hover { background: var(--hell); }
   .gruppe button.an { background: var(--dunkel); color: var(--auf-dunkel); }
-  .einzeln { background: color-mix(in srgb, var(--flaeche) 92%, transparent); border: 1px solid var(--linie); padding: 8px 12px; box-shadow: 0 2px 8px rgb(0 0 0 / .06); }
+  .gruppe button.trenn { border-left: 1px solid var(--linie); border-radius: 0; margin-left: 3px; }
+  .einzeln { background: color-mix(in srgb, var(--flaeche) 92%, transparent); border: 1px solid var(--linie); padding: 8px 12px; }
   .einzeln:hover { border-color: var(--grau); }
+  .einzeln.an { background: var(--dunkel); color: var(--auf-dunkel); border-color: var(--dunkel); }
+  .drei.fuellen { height: 100%; border: 0; border-radius: 0; }
   .hinweis { background: var(--gelb-hell); color: var(--gelb-text); font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: var(--r); }
   .hilfe {
-    position: absolute; left: 10px; bottom: 8px; font-size: 12px; color: var(--grau);
-    background: color-mix(in srgb, var(--flaeche) 92%, transparent); padding: 3px 8px; border-radius: var(--r-klein); pointer-events: none;
+    position: absolute; right: 10px; top: 54px; z-index: 3; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--grau);
+    background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); padding: 10px 14px;
   }
+  .hilfe b { color: var(--text); font-weight: 600; }
   .aus { display: none; }
   .kein3d { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px; border: 1px dashed var(--linie); border-radius: var(--r); color: var(--grau); }
   .kein3d b { color: var(--text); }

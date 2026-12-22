@@ -5,13 +5,16 @@
 
 <script>
   // Dialogfenster über der Seite. Schließt mit Esc oder Klick daneben.
+  // voll: eigene Ansicht über das ganze Fenster (statt eines Kastens vor abgedunkeltem Hintergrund).
   import { onMount } from 'svelte';
-  let { titel = '', breit = false, mittel = false, onschliessen, children, fuss } = $props();
+  let { titel = '', breit = false, mittel = false, voll = false, onschliessen, children, fuss, kopf } = $props();
   const ich = {};
 
   onMount(() => {
     stapel.push(ich);
-    return () => stapel.splice(stapel.indexOf(ich), 1);
+    const wurzel = document.documentElement, vorher = wurzel.style.overflow;
+    if (voll) wurzel.style.overflow = 'hidden'; // die Seite darunter soll nicht mitscrollen
+    return () => { stapel.splice(stapel.indexOf(ich), 1); if (voll) wurzel.style.overflow = vorher; };
   });
 
   function taste(e) {
@@ -24,11 +27,12 @@
 
 <svelte:window onkeydown={taste} />
 
-<div class="hintergrund" role="presentation" onmousedown={(e) => e.target === e.currentTarget && onschliessen?.()}>
-  <div class="fenster" class:breit class:mittel role="dialog" aria-modal="true" aria-label={titel}>
+<div class="hintergrund" class:voll role="presentation" onmousedown={(e) => e.target === e.currentTarget && onschliessen?.()}>
+  <div class="fenster" class:breit class:mittel class:voll role="dialog" aria-modal="true" aria-label={titel}>
     <div class="kopf">
-      <h2>{titel}</h2>
-      {#if onschliessen}
+      {#if voll}<button class="zurueck" onclick={onschliessen}><span>‹</span> Zurück <kbd>Esc</kbd></button>{/if}
+      {#if kopf}{@render kopf()}{:else}<h2>{titel}</h2>{/if}
+      {#if onschliessen && !voll}
         <button class="zu" onclick={onschliessen} aria-label="Schließen">✕</button>
       {/if}
     </div>
@@ -48,6 +52,15 @@
   }
   .fenster.breit { width: min(1400px, 100%); }
   .fenster.mittel { width: min(780px, 100%); }
+  .hintergrund.voll { padding: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr); background: var(--bg); animation: none; }
+  .fenster.voll { width: 100%; height: 100vh; height: 100dvh; max-height: none; border: 0; border-radius: 0; box-shadow: none; background: var(--bg); }
+  .voll .kopf { justify-content: flex-start; padding: 0 20px; height: 60px; flex: none; background: var(--flaeche); gap: 18px; }
+  .voll .inhalt { flex: 1; min-height: 0; padding: 0; }
+  .zurueck { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--linie); background: var(--flaeche); border-radius: var(--r); padding: 7px 12px; font-size: 14px; font-weight: 550; cursor: pointer; flex: none; }
+  .zurueck:hover { border-color: var(--linie-stark); background: var(--hell); }
+  .zurueck span { font-size: 18px; line-height: 1; }
+  kbd { font-family: var(--mono); font-size: 11.5px; color: var(--grau); border: 1px solid var(--linie); border-radius: var(--r-klein); padding: 1px 5px; }
+  @media (max-width: 700px) { kbd { display: none; } .voll .kopf { padding: 0 12px; gap: 12px; } }
   .kopf { display: flex; align-items: center; justify-content: space-between; padding: 16px 22px 12px; gap: 12px; border-bottom: 1px solid var(--linie); }
   h2 { margin: 0; font-size: 17px; font-weight: 600; }
   .zu {

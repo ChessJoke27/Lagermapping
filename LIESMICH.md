@@ -104,6 +104,9 @@ Ohne Autostart von Hand starten: `start_mac.command`.
   schaut. Dazu kommen „Durchsichtig“ und „Niedrig“.
   Kartons zeigen ungefähr, wie voll ein Fach ist (Etikett in Firmenfarbe, keine genaue Stückzahl).
   **Regal anklicken** zeigt, was in welchem Fach liegt.
+  Auf langsamen Geräten wird die Darstellung von selbst einfacher (ohne Schatten und Spiegelungen).
+- **Geräteansicht:** Ein Gerät öffnet sich als eigene Ansicht über das ganze Fenster. Zurück geht es mit
+  **Esc** oder „Zurück“ oben links.
 - **Weg zum Fach:** Beim Anklicken eines Treffers berechnet das Programm den Weg vom Eingang zum Fach
   um Regale und Hindernisse herum. Er wird als Person, die das Paket holt, als laufende Pfeile oder als
   Fußspuren gezeigt. Die gewählten Ansichten merkt sich der Browser.
