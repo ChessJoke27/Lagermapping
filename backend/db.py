@@ -188,6 +188,29 @@ MIGRATIONEN = [
     );
     CREATE INDEX einzelgeraet_status ON einzelgeraet(status);
     """,
+    # v7: Seriennummer nur noch je Gerät eindeutig (kurze Nummern wie „01“ gibt es bei mehreren Geräten),
+    #     dazu die Verbindung zu „Unterwegs“, damit eine Rückgabe nicht doppelt zählt
+    """
+    DROP TABLE IF EXISTS einzelgeraet_neu;
+    CREATE TABLE einzelgeraet_neu (
+        id            INTEGER PRIMARY KEY,
+        seriennummer  TEXT NOT NULL COLLATE NOCASE,
+        konzern_id    INTEGER NOT NULL REFERENCES konzern(id),
+        name          TEXT NOT NULL COLLATE NOCASE,
+        status        TEXT NOT NULL CHECK (status IN ('lager', 'raus', 'versand', 'versendet')),
+        fach_id       INTEGER REFERENCES fach(id) ON DELETE SET NULL,
+        letzter_fach  INTEGER REFERENCES fach(id) ON DELETE SET NULL,
+        unterwegs_id  INTEGER REFERENCES unterwegs(id) ON DELETE SET NULL,
+        geaendert     TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+        UNIQUE (konzern_id, name, seriennummer)
+    );
+    INSERT INTO einzelgeraet_neu (id, seriennummer, konzern_id, name, status, fach_id, letzter_fach, geaendert)
+    SELECT id, seriennummer, konzern_id, name, status, fach_id, letzter_fach, geaendert FROM einzelgeraet;
+    DROP TABLE einzelgeraet;
+    ALTER TABLE einzelgeraet_neu RENAME TO einzelgeraet;
+    CREATE INDEX einzelgeraet_status ON einzelgeraet(status);
+    CREATE INDEX einzelgeraet_sn ON einzelgeraet(seriennummer);
+    """,
 ]
 
 BILDER_ORDNER = DATEN_ORDNER / "bilder"
@@ -218,7 +241,7 @@ def verbindung() -> Iterator[sqlite3.Connection]:
 def migrieren() -> int:
     """Bringt die Datenbank auf den neuesten Stand. Gibt die Version zurück."""
     with verbindung() as con:
-        version = con.execute("PRAGMA user_version").fetchone()[0]
+        version = vorher = con.execute("PRAGMA user_version").fetchone()[0]
         for nummer, sql in enumerate(MIGRATIONEN[version:], start=version + 1):
             con.executescript(sql)
             con.execute(f"PRAGMA user_version = {nummer}")
@@ -226,6 +249,9 @@ def migrieren() -> int:
         gruppe_entfernen(con)
         ohne_angabe_umbenennen(con)
         artikel_abgleichen(con)
+        if vorher < 7 <= version:
+            from .einzeln import reparieren
+            reparieren(con)
         return version
 
 

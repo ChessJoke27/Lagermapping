@@ -7,6 +7,7 @@
   import FachWahl from './FachWahl.svelte';
   import GeraetForm from './GeraetForm.svelte';
   import ArtikelForm from './ArtikelForm.svelte';
+  import SnWahl from './SnWahl.svelte';
   import ArtikelBild from './ArtikelBild.svelte';
   import { wegPlanen } from './wegsuche.js';
   import { admin, api, aktion, melden, bestaetigen, geaendert } from './zustand.svelte.js';
@@ -23,6 +24,8 @@
   let menge = $state(1);
   let person = $state('');
   let zielFach = $state(null);
+  let snWahl = $state([]);        // gewählte Seriennummern
+  let snOffen = $state(false);     // es fehlt noch eine Auswahl
   let arbeitet = $state(false);
 
   let aktuelleId = gid;
@@ -45,6 +48,7 @@
     modus = m;
     menge = m === 'umlagern' ? g.anzahl : 1;
     zielFach = null;
+    snWahl = [];
   }
 
   let zielText = $derived.by(() => {
@@ -63,7 +67,7 @@
       `${menge} Stück entnehmen`, false);
     if (!ok) return;
     arbeitet = true;
-    const r = await aktion(`/api/geraete/${g.id}/entnahme`, { method: 'POST', body: { anzahl: menge, person, rueckgabe } });
+    const r = await aktion(`/api/geraete/${g.id}/entnahme`, { method: 'POST', body: { anzahl: menge, person, rueckgabe, seriennummern: snWahl } });
     arbeitet = false;
     if (!r) return;
     geaendert();
@@ -86,7 +90,7 @@
     if (!ok) return;
     arbeitet = true;
     const r = await aktion(`/api/admin/geraete/${g.id}/umlagern`, {
-      method: 'POST', body: { fach_id: zielFach, anzahl: menge },
+      method: 'POST', body: { fach_id: zielFach, anzahl: menge, seriennummern: snWahl },
     });
     arbeitet = false;
     if (!r) return;
@@ -132,6 +136,10 @@
           </div>
           {#if g.regal.beschreibung}<p class="beschr">Regal steht: {g.regal.beschreibung}</p>{/if}
           <p class="menge"><b>{g.anzahl}</b> Stück in diesem Fach</p>
+          {#if g.seriennummern?.length}
+            <details class="nummern"><summary>{g.seriennummern.length} Seriennummer{g.seriennummern.length === 1 ? '' : 'n'} erfasst</summary>
+              {g.seriennummern.map((n) => n.seriennummer).join(' · ')}</details>
+          {/if}
           {#if g.notiz}<p class="notiz">{g.notiz}</p>{/if}
         </div>
 
@@ -179,6 +187,7 @@
               <button onclick={() => (menge = Math.min(g.anzahl, menge + 1))} disabled={menge >= g.anzahl}>+</button>
             </div>
             <button class="knopf klein alle" onclick={() => (menge = g.anzahl)}>Alle {g.anzahl}</button>
+            <SnWahl nummern={g.seriennummern} gesamt={g.anzahl} {menge} bind:wahl={snWahl} bind:offen={snOffen} frage="Welche nehmen Sie mit?" />
             <label class="feld">
               <span>Wer holt ab? (optional)</span>
               <input bind:value={person} placeholder="z. B. Herr Meier, Edeka Rostock" maxlength="80" />
@@ -191,7 +200,7 @@
             <div class="reihe">
               <button class="knopf" onclick={() => (modus = 'ansicht')}>Abbrechen</button>
               <button class="knopf gruen" onclick={entnehmen}
-                disabled={arbeitet || !(menge >= 1 && menge <= g.anzahl)}>{menge} Stück entnehmen</button>
+                disabled={arbeitet || snOffen || !(menge >= 1 && menge <= g.anzahl)}>{menge} Stück entnehmen</button>
             </div>
           </div>
         {:else if modus === 'umlagern'}
@@ -208,12 +217,13 @@
                 <span class="grau">von {g.anzahl}</span>
               </div>
             {/if}
+            <SnWahl nummern={g.seriennummern} gesamt={g.anzahl} {menge} bind:wahl={snWahl} bind:offen={snOffen} frage="Welche ziehen um?" />
             <p class="grau">Neues Fach wählen:</p>
             <FachWahl regale={lager.regale} bind:wert={zielFach} aktuell={g.fach.id} />
             <div class="reihe">
               <button class="knopf" onclick={() => (modus = 'ansicht')}>Abbrechen</button>
               <button class="knopf haupt" onclick={umlagern}
-                disabled={arbeitet || !zielFach || !(menge >= 1 && menge <= g.anzahl)}>
+                disabled={arbeitet || snOffen || !zielFach || !(menge >= 1 && menge <= g.anzahl)}>
                 {zielFach ? `Nach ${zielText}` : 'Fach wählen'}
               </button>
             </div>
@@ -253,6 +263,8 @@
 {/if}
 
 <style>
+  .nummern { font-size: 13px; color: var(--grau); overflow-wrap: anywhere; }
+  .nummern summary { cursor: pointer; }
   .raster { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 22px; align-items: start; }
   @media (max-width: 900px) { .raster { grid-template-columns: 1fr; } }
   .konzern { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; margin-bottom: 12px; }

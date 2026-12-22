@@ -1,7 +1,7 @@
 """Aufräumen und Hinweise für den Chef.
 
 - Hinweise auf der Startseite: Artikel unter Mindestbestand, lange unterwegs, Sicherung auf externem Speicher
-- Geräte vielen auf einmal einer anderen Firma zuordnen (z. B. aus „Ohne Angabe“)
+- Geräte vielen auf einmal einer anderen Firma zuordnen (z. B. aus „flex|pos“)
 - Dasselbe Gerät liegt verstreut in mehreren Fächern → in einem Fach zusammenlegen
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from . import db
+from . import db, einzeln
 from .verwaltung import fach_kurz, konzern_name, nur_chef, protokoll, zusammenfuehren
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(nur_chef)])
@@ -82,6 +82,7 @@ def konzern_zuordnen(d: Umzug) -> dict:
         for name in d.namen:
             rows = con.execute("SELECT * FROM geraet WHERE konzern_id=? AND name=? COLLATE NOCASE",
                                (d.von, name)).fetchall()
+            einzeln.umhaengen(con, (d.von, name), (d.nach, name))  # Seriennummern wechseln die Firma mit
             for g in rows:
                 zusammenfuehren(con, d.nach, g["fach_id"], g["name"], g["anzahl"], g["notiz"] or "")
                 con.execute("DELETE FROM geraet WHERE id=?", (g["id"],))
@@ -89,13 +90,15 @@ def konzern_zuordnen(d: Umzug) -> dict:
             # Stammdaten (Beschreibung, Codes, Bild …) mitnehmen, sofern es sie beim Ziel noch nicht gibt
             alt = con.execute("SELECT * FROM artikel WHERE konzern_id=? AND name=? COLLATE NOCASE", (d.von, name)).fetchone()
             if alt:
-                ziel = con.execute("SELECT id FROM artikel WHERE konzern_id=? AND name=? COLLATE NOCASE", (d.nach, name)).fetchone()
+                ziel = con.execute("SELECT id, codes FROM artikel WHERE konzern_id=? AND name=? COLLATE NOCASE", (d.nach, name)).fetchone()
                 if ziel:
+                    # Teilenummern beider Artikel behalten
+                    codes = "\n".join(dict.fromkeys(c for c in (ziel["codes"] + "\n" + alt["codes"]).splitlines() if c.strip()))
                     con.execute("""UPDATE artikel SET beschreibung=COALESCE(NULLIF(beschreibung,''),?),
-                                   bereich=COALESCE(NULLIF(bereich,''),?), codes=COALESCE(NULLIF(codes,''),?),
+                                   bereich=COALESCE(NULLIF(bereich,''),?), codes=?,
                                    piktogramm=COALESCE(NULLIF(piktogramm,''),?), bild=COALESCE(NULLIF(bild,''),?),
                                    mindestbestand=COALESCE(mindestbestand,?), sollbestand=COALESCE(sollbestand,?)
-                                   WHERE id=?""", (alt["beschreibung"], alt["bereich"], alt["codes"], alt["piktogramm"],
+                                   WHERE id=?""", (alt["beschreibung"], alt["bereich"], codes, alt["piktogramm"],
                                                    alt["bild"], alt["mindestbestand"], alt["sollbestand"], ziel[0]))
                     con.execute("DELETE FROM artikel WHERE id=?", (alt["id"],))
                 else:
@@ -141,6 +144,7 @@ def zusammenlegen(d: Zusammenlegen) -> dict:
         summe = sum(g["anzahl"] for g in andere)
         con.execute("UPDATE geraet SET anzahl=anzahl+?, geaendert=datetime('now','localtime') WHERE id=?", (summe, z["id"]))
         for g in andere:
+            einzeln.einbuchen(con, [e["id"] for e in einzeln.im_fach(con, g["konzern_id"], g["name"], g["fach_id"])], z["fach_id"])
             con.execute("DELETE FROM geraet WHERE id=?", (g["id"],))
             protokoll(con, "Umgelagert", geraet=z["name"], konzern=konzern_name(con, z["konzern_id"]),
                       von=fach_kurz(con, g["fach_id"]), nach=fach_kurz(con, z["fach_id"]), anzahl=g["anzahl"])

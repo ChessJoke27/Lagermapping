@@ -3,6 +3,16 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.2.1
+- Seriennummern stimmen jetzt immer mit dem Bestand überein – auch bei „Gerät entnehmen“, Aufräumen, Umbenennen, Inventur, „Unterwegs“ und wenn ein Regal gelöscht oder verkleinert wird
+- Ist nicht klar, welches Gerät gemeint ist, fragt das Programm nach der Seriennummer, statt zu raten
+- Dieselbe kurze Seriennummer (z. B. „01“) darf es bei verschiedenen Geräten geben
+- Beim Scannen gibt es immer den Knopf „Anderes Gerät“, falls das falsche vorgeschlagen wird
+- Eine Firma lässt sich löschen, auch wenn noch Geräte als „raus“ gemerkt sind (mit Rückfrage)
+- Bondrucker, Mäuse und Tastaturen mit „USB“ im Namen bekommen das richtige Symbol
+- Der Abgleich mit Business Central legt „Ohne Angabe“ nicht mehr neben flex|pos neu an
+- Beim Zusammenführen zweier Geräte bleiben alle Teilenummern erhalten
+
 ## 2.2.0
 - Fächer werden jetzt so gezählt wie im Lager: Das oberste Fach ist die Fläche oben auf dem Regal (bei 5 Fächern: 1–4 im Regal, 5 oben drauf). Das gilt für 3D-Ansicht, Weg, Fachauswahl und Anzeige („Fach 5 – oben auf dem Regal“).
 - Scannen „Rein“: „Neues Gerät anlegen“ ist sofort da – ohne vorher suchen zu müssen.

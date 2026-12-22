@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import db
+from . import db, einzeln
 from .verwaltung import (angemeldet, artikel_sichern, fach_kurz, konzern_name, nur_chef, protokoll,
                          zusammenfuehren)
 
@@ -284,8 +284,11 @@ def unterwegs() -> list:
         rows = con.execute(
             "SELECT u.*, k.name AS konzern_name, k.farbe AS konzern_farbe FROM unterwegs u "
             "JOIN konzern k ON k.id=u.konzern_id ORDER BY u.zeit DESC").fetchall()
+        nummern: Dict[int, List[dict]] = {}
+        for e in con.execute("SELECT * FROM einzelgeraet WHERE unterwegs_id IS NOT NULL AND status='raus' ORDER BY seriennummer"):
+            nummern.setdefault(e["unterwegs_id"], []).extend(einzeln.kurz([e]))
     return [{"id": r["id"], "name": r["name"], "anzahl": r["anzahl"], "person": r["person"], "zeit": r["zeit"],
-             "fach_id": r["fach_id"], "fach": r["fach_text"],
+             "fach_id": r["fach_id"], "fach": r["fach_text"], "seriennummern": nummern.get(r["id"], []),
              "konzern": {"id": r["konzern_id"], "name": r["konzern_name"], "farbe": r["konzern_farbe"]}} for r in rows]
 
 
@@ -293,6 +296,7 @@ class Rueckgabe(BaseModel):
     zurueck: int = Field(..., ge=0)          # so viele kommen zurück ins Lager
     fach_id: Optional[int] = None            # sonst ins ursprüngliche Fach
     person: str = Field("", max_length=80)
+    seriennummern: List[int] = []            # welche Einzelgeräte zurückkommen
 
 
 @offen.post("/api/unterwegs/{uid}/zurueck")
@@ -310,6 +314,8 @@ def zurueckbringen(uid: int, d: Rueckgabe) -> dict:
             fach = d.fach_id or u["fach_id"]
             if not fach or not con.execute("SELECT 1 FROM fach WHERE id=?", (fach,)).fetchone():
                 raise HTTPException(400, "Das ursprüngliche Fach gibt es nicht mehr – bitte ein Fach wählen.")
+            nummern = con.execute("SELECT * FROM einzelgeraet WHERE unterwegs_id=? AND status='raus' ORDER BY seriennummer", (uid,)).fetchall()
+            einzeln.einbuchen(con, einzeln.auswaehlen(nummern, u["anzahl"], d.zurueck, d.seriennummern, u["name"]), fach)
             gid = zusammenfuehren(con, u["konzern_id"], fach, u["name"], d.zurueck, u["notiz"])
             protokoll(con, "Zurückgebracht", u["name"], u["konzern_name"], nach=fach_kurz(con, fach),
                       anzahl=d.zurueck, person=d.person or u["person"])
@@ -437,7 +443,9 @@ PIKTO_STICHWORT = [  # genauer als der Bereich – zuerst prüfen (Name und „W
     (r"lwl|glasfaser|pigtail", "glasfaser"), (r"\btae|rj11|telefon|repeater", "telefon"), (r"patchkabel|netzwerkkabel|cat\.?\s?6", "netzwerkkabel"),
     (r"hdmi|displayport|\bdp\b|dvi|vga", "videokabel"), (r"netzteil|power supply", "netzteil"),
     (r"netzkabel|stromkabel|power cable|kaltger", "stromkabel"), (r"adapter|kupplung", "adapter"),
-    (r"usb-hub|usb hub|\bhub\b", "hub"), (r"usb", "usbkabel"), (r"kabel|cable", "kabel"),
+    (r"\bmaus\b|\bmouse\b", "maus"), (r"tastatur|keyboard", "tastatur"),
+    (r"usb-hub|usb hub|\bhub\b", "hub"),
+    (r"\busb\b.*(kabel(?!los)|cable)|(kabel(?!los)|cable).*\busb\b", "usbkabel"), (r"kabel(?!los)|cable", "kabel"),
     (r"kvm", "kvm"), (r"switch", "switch"), (r"router", "router"), (r"firewall|fortigate|barracuda", "firewall"),
     (r"access point|access-point|\bap\d", "accesspoint"),
     (r"thin client|mini-pc", "thin-client"), (r"ssd|hdd|festplatte", "festplatte"), (r"server|storeserver", "server"),
@@ -450,9 +458,10 @@ PIKTO_STICHWORT = [  # genauer als der Bereich – zuerst prüfen (Name und „W
     (r"handscanner|gryphon|xenon", "handscanner"), (r"top down|kamera", "kamera"), (r"scanner|magellan", "scanner"),
     (r"ladeschale|cradle|ladegerät|ladestation", "ladeschale"), (r"nfc|rfid|legic|kartenleser|reader", "kartenleser"),
     (r"terminal|ccv|ingenico|verifone|lane|pinpad|v-box", "ec-terminal"), (r"mde|tc57", "mde"),
-    (r"schloss|lock", "schloss"), (r"schlüssel", "schluessel"), (r"maus|mouse", "maus"), (r"tastatur|keyboard", "tastatur"),
+    (r"schloss|lock", "schloss"), (r"schlüssel", "schluessel"), 
     (r"lautsprecher", "lautsprecher"), (r"headset|vocovo|kopfhörer", "headset"), (r"halterung|vesa", "halterung"),
     (r"relais|controllerbox|controller", "relais"), (r"ampel|led", "ampel"), (r"player", "mediaplayer"),
+    (r"\busb", "usbkabel"),  # erst ganz am Schluss: „USB“ steht auch bei Druckern, Mäusen und Scannern dabei
 ]
 
 
@@ -466,6 +475,18 @@ def pikto_vorschlag(name: str, bereich: str) -> str:
         if b.startswith(schluessel):
             return p
     return ""
+
+
+def piktogramme_berichtigen() -> None:
+    """Einmalig: Geräte, die nur wegen „USB“ im Namen ein Kabelsymbol bekommen hatten (z. B. Bondrucker mit PUSB)."""
+    with db.verbindung() as con:
+        if con.execute("SELECT 1 FROM einstellung WHERE schluessel='pikto_usb'").fetchone():
+            return
+        for r in con.execute("SELECT id, name, beschreibung, bereich FROM artikel WHERE piktogramm='usbkabel'").fetchall():
+            p = pikto_vorschlag(r["beschreibung"] + " " + r["name"], r["bereich"])
+            if p and "kabel" not in p:
+                con.execute("UPDATE artikel SET piktogramm=? WHERE id=?", (p, r["id"]))
+        con.execute("INSERT INTO einstellung(schluessel, wert) VALUES('pikto_usb', '1')")
 
 
 @admin.post("/piktogramme/automatisch")
@@ -512,6 +533,7 @@ def nachbestellen() -> list:
 class InventurEintrag(BaseModel):
     id: int
     ist: int = Field(..., ge=0, le=1000000)
+    seriennummern: List[int] = []  # welche Einzelgeräte fehlen
 
 
 class Inventur(BaseModel):
@@ -528,6 +550,8 @@ def inventur(d: Inventur) -> dict:
                             "WHERE g.id=?", (e.id,)).fetchone()
             if not g or g["anzahl"] == e.ist:
                 continue
+            nummern = einzeln.im_fach(con, g["konzern_id"], g["name"], g["fach_id"])
+            einzeln.ausbuchen(con, einzeln.auswaehlen(nummern, g["anzahl"], g["anzahl"] - e.ist, e.seriennummern, g["name"]))
             if e.ist == 0:
                 con.execute("DELETE FROM geraet WHERE id=?", (e.id,))
             else:
@@ -608,8 +632,18 @@ def bc_zusammenfassen(zeilen: List[dict]) -> List[dict]:
     return list(erg.values())
 
 
+def _firma_ohne_angabe(con: sqlite3.Connection, zeilen: List[dict]) -> List[dict]:
+    """„Ohne Angabe“ heißt im Programm „flex|pos“ – sonst würde der Abgleich die alte Firma neu anlegen."""
+    namen = {r[0].lower() for r in con.execute("SELECT name FROM konzern")}
+    if "ohne angabe" not in namen and "flex|pos" in namen:
+        for z in zeilen:
+            if z["firma"].lower() == "ohne angabe":
+                z["firma"] = "flex|pos"
+    return zeilen
+
+
 def _bc_vergleich(con: sqlite3.Connection, zeilen: List[dict]) -> dict:
-    zeilen = bc_zusammenfassen(zeilen)
+    zeilen = bc_zusammenfassen(_firma_ohne_angabe(con, zeilen))
     konzerne = {r["name"].lower(): r["id"] for r in con.execute("SELECT id, name FROM konzern")}
     bestand = {(r["konzern_id"], r["name"].lower()): r["n"] for r in con.execute(
         "SELECT konzern_id, name, SUM(anzahl) AS n FROM geraet GROUP BY konzern_id, name COLLATE NOCASE")}
@@ -640,7 +674,7 @@ async def bc_stammdaten(request: Request) -> dict:
     zeilen = bc_lesen(await request.body())
     neu = aktualisiert = 0
     with db.verbindung() as con:
-        for z in zeilen:
+        for z in _firma_ohne_angabe(con, zeilen):
             k = con.execute("SELECT id FROM konzern WHERE name=?", (z["firma"],)).fetchone()
             kid = k[0] if k else con.execute("INSERT INTO konzern (name) VALUES (?)", (z["firma"],)).lastrowid
             vorher = con.execute("SELECT 1 FROM artikel WHERE konzern_id=? AND name=?", (kid, z["name"])).fetchone()

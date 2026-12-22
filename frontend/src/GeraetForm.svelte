@@ -4,6 +4,7 @@
   import { onMount } from 'svelte';
   import { api, aktion, melden, geaendert } from './zustand.svelte.js';
   import FachWahl from './FachWahl.svelte';
+  import SnWahl from './SnWahl.svelte';
 
   let { geraet = null, startFach = null, onfertig, onabbrechen } = $props();
   const neu = !geraet;
@@ -18,6 +19,8 @@
   let fachId = $state(startFach);
   let neuerKonzern = $state(null);
   let speichert = $state(false);
+  let snWahl = $state([]);      // Anzahl verkleinert: welche Seriennummern fehlen
+  let snOffen = $state(false);
   let zuletzt = $state([]);
   let vorschlaege = $state([]);   // „Wo ist Platz?“
   let namensFeld;
@@ -44,6 +47,7 @@
     !konzernId ? 'Bitte eine Firma wählen.' :
     !name.trim() ? 'Bitte den Gerätenamen eingeben.' :
     !(anzahl >= 1) ? 'Die Anzahl muss mindestens 1 sein.' :
+    snOffen ? 'Bitte wählen, welche Geräte fehlen.' :
     neu && !fachId ? 'Bitte ein Fach wählen.' : ''
   );
 
@@ -78,7 +82,7 @@
         }
       } else {
         const r = await aktion(`/api/admin/geraete/${geraet.id}`, {
-          method: 'PUT', body: { konzern_id: konzernId, name, anzahl: Number(anzahl), notiz },
+          method: 'PUT', body: { konzern_id: konzernId, name, anzahl: Number(anzahl), notiz, seriennummern: snWahl },
         });
         if (r) { melden('Änderungen gespeichert.'); geaendert(); onfertig?.(); }
       }
@@ -129,6 +133,10 @@
       </div>
     </div>
   </div>
+
+  {#if !neu}
+    <SnWahl nummern={geraet.seriennummern} gesamt={geraet.anzahl} menge={geraet.anzahl - Number(anzahl)} bind:wahl={snWahl} bind:offen={snOffen} frage="Welche Geräte sind nicht mehr da?" />
+  {/if}
 
   <label class="feld">
     <span>Notiz (optional)</span>

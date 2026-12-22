@@ -17,7 +17,7 @@ from typing import Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from . import db
+from . import db, einzeln
 
 router = APIRouter()
 
@@ -290,6 +290,7 @@ class Entnahme(BaseModel):
     anzahl: int = Field(..., ge=1, le=10000)
     person: str = Field("", max_length=80)
     rueckgabe: bool = False  # „kommt evtl. zurück“ → unter „Unterwegs“ merken
+    seriennummern: List[int] = []  # Einzelgeräte (IDs), falls bekannt ist, welche mitgehen
 
 
 RUECKGAENGIG_FRIST = 15 * 60  # Sekunden
@@ -302,6 +303,8 @@ def entnehmen(gid: int, daten: Entnahme) -> dict:
         g = geraet_laden(con, gid)
         if daten.anzahl > g["anzahl"]:
             raise HTTPException(400, f"Im Fach liegen nur {g['anzahl']} Stück.")
+        nummern = einzeln.im_fach(con, g["konzern_id"], g["name"], g["fach_id"])
+        einzel = einzeln.auswaehlen(nummern, g["anzahl"], daten.anzahl, daten.seriennummern, g["name"])
         rest = g["anzahl"] - daten.anzahl
         if rest == 0:
             con.execute("DELETE FROM geraet WHERE id = ?", (gid,))
@@ -314,7 +317,10 @@ def entnehmen(gid: int, daten: Entnahme) -> dict:
             unterwegs_id = con.execute(
                 "INSERT INTO unterwegs (konzern_id, name, notiz, fach_id, fach_text, anzahl, person) VALUES (?,?,?,?,?,?,?)",
                 (g["konzern_id"], g["name"], g["notiz"], g["fach_id"], von, daten.anzahl, daten.person.strip())).lastrowid
-        protokoll(con, "Entnahme" + (" (Rückgabe möglich)" if daten.rueckgabe else ""), g["name"], g["konzern_name"],
+        einzeln.ausbuchen(con, einzel, unterwegs_id)
+        sn = ", ".join(z["seriennummer"] for z in nummern if z["id"] in einzel)
+        protokoll(con, "Entnahme" + (" (Rückgabe möglich)" if daten.rueckgabe else ""),
+                  g["name"] + (f" (SN {sn})" if sn else ""), g["konzern_name"],
                   von=von, anzahl=daten.anzahl, person=daten.person)
         verlauf_id = con.execute("SELECT last_insert_rowid()").fetchone()[0]
     jetzt = time.time()
@@ -323,7 +329,7 @@ def entnehmen(gid: int, daten: Entnahme) -> dict:
     token = secrets.token_urlsafe(12)
     _entnahmen[token] = {"zeit": jetzt, "konzern_id": g["konzern_id"], "fach_id": g["fach_id"], "name": g["name"],
                          "notiz": g["notiz"], "anzahl": daten.anzahl, "unterwegs_id": unterwegs_id,
-                         "verlauf_id": verlauf_id}
+                         "verlauf_id": verlauf_id, "einzel": einzel}
     return {"rest": rest, "rueckgaengig": token}
 
 
@@ -340,6 +346,12 @@ def entnahme_rueckgaengig(d: EntnahmeZurueck) -> dict:
     with db.verbindung() as con:
         if not con.execute("SELECT 1 FROM fach WHERE id=?", (e["fach_id"],)).fetchone():
             raise HTTPException(400, "Das Fach gibt es nicht mehr.")
+        # Inzwischen zurückgebracht oder zurückgescannt? Dann würde „Rückgängig“ doppelt zählen.
+        u = con.execute("SELECT anzahl FROM unterwegs WHERE id=?", (e["unterwegs_id"],)).fetchone() if e["unterwegs_id"] else None
+        noch_raus = all(con.execute("SELECT 1 FROM einzelgeraet WHERE id=? AND status='raus'", (i,)).fetchone() for i in e["einzel"])
+        if (e["unterwegs_id"] and (not u or u[0] != e["anzahl"])) or not noch_raus:
+            raise HTTPException(400, "Davon wurde inzwischen schon etwas zurückgebucht.")
+        einzeln.einbuchen(con, e["einzel"], e["fach_id"])
         gid = zusammenfuehren(con, e["konzern_id"], e["fach_id"], e["name"], e["anzahl"], e["notiz"])
         if e["unterwegs_id"]:
             con.execute("DELETE FROM unterwegs WHERE id=?", (e["unterwegs_id"],))
@@ -362,11 +374,13 @@ class GeraetAendern(BaseModel):
     name: str = Field(..., min_length=1, max_length=150)
     anzahl: int = Field(..., ge=1, le=100000)
     notiz: str = Field("", max_length=300)
+    seriennummern: List[int] = []  # wird die Anzahl kleiner: welche Einzelgeräte fehlen
 
 
 class Umlagern(BaseModel):
     fach_id: int
     anzahl: Optional[int] = Field(None, ge=1)  # None = alle
+    seriennummern: List[int] = []  # welche Einzelgeräte mitwandern
 
 
 admin = APIRouter(prefix="/api/admin", dependencies=[Depends(angemeldet)])
@@ -390,6 +404,9 @@ def geraet_aendern(gid: int, d: GeraetAendern) -> dict:
     with db.verbindung() as con:
         alt = geraet_laden(con, gid)
         kname = konzern_name(con, d.konzern_id)
+        nummern = einzeln.im_fach(con, alt["konzern_id"], alt["name"], alt["fach_id"])
+        einzeln.ausbuchen(con, einzeln.auswaehlen(nummern, alt["anzahl"], alt["anzahl"] - d.anzahl, d.seriennummern, alt["name"]))
+        dazu = 0
         if (alt["name"], alt["konzern_id"]) != (name, d.konzern_id):
             # Umbenannt: Stammdaten (Beschreibung, Codes, Bild …) mitnehmen, wenn sonst niemand den
             # alten Namen nutzt und es den neuen noch nicht gibt.
@@ -400,9 +417,19 @@ def geraet_aendern(gid: int, d: GeraetAendern) -> dict:
                 con.execute("UPDATE artikel SET konzern_id=?, name=? WHERE konzern_id=? AND name=?",
                             (d.konzern_id, name, alt["konzern_id"], alt["name"]))
             artikel_sichern(con, d.konzern_id, name)
+            # Seriennummern mitnehmen: aus diesem Fach immer, alles andere (raus, Versand) nur, wenn der alte Name ausstirbt
+            einzeln.umhaengen(con, (alt["konzern_id"], alt["name"]), (d.konzern_id, name), alt["fach_id"] if andere else None)
+            if not andere:
+                con.execute("UPDATE unterwegs SET konzern_id=?, name=? WHERE konzern_id=? AND name=? COLLATE NOCASE",
+                            (d.konzern_id, name, alt["konzern_id"], alt["name"]))
+            # Liegt das Gerät unter dem neuen Namen schon in diesem Fach? Dann zusammenzählen statt doppelt führen.
+            for z in con.execute("SELECT id, anzahl FROM geraet WHERE konzern_id=? AND name=? COLLATE NOCASE AND fach_id=? AND id<>?",
+                                 (d.konzern_id, name, alt["fach_id"], gid)).fetchall():
+                dazu += z["anzahl"]
+                con.execute("DELETE FROM geraet WHERE id=?", (z["id"],))
         con.execute(
             "UPDATE geraet SET konzern_id=?, name=?, anzahl=?, notiz=?, geaendert=datetime('now','localtime')"
-            " WHERE id=?", (d.konzern_id, name, d.anzahl, d.notiz.strip(), gid))
+            " WHERE id=?", (d.konzern_id, name, d.anzahl + dazu, d.notiz.strip(), gid))
         aenderungen = []
         if alt["name"] != name:
             aenderungen.append(f"Name: {alt['name']} → {name}")
@@ -426,6 +453,8 @@ def umlagern(gid: int, d: Umlagern) -> dict:
         if d.fach_id == g["fach_id"]:
             raise HTTPException(400, "Das Gerät liegt bereits in diesem Fach.")
         von, nach = fach_kurz(con, g["fach_id"]), fach_kurz(con, d.fach_id)
+        einzel = einzeln.auswaehlen(einzeln.im_fach(con, g["konzern_id"], g["name"], g["fach_id"]), g["anzahl"], menge,
+                                    d.seriennummern, g["name"])
         if menge == g["anzahl"]:
             # Alles umlagern: Eintrag verschieben bzw. mit vorhandenem im Zielfach zusammenführen
             ziel = con.execute(
@@ -442,10 +471,7 @@ def umlagern(gid: int, d: Umlagern) -> dict:
         else:
             con.execute("UPDATE geraet SET anzahl = anzahl - ? WHERE id = ?", (menge, gid))
             neue_id = zusammenfuehren(con, g["konzern_id"], d.fach_id, g["name"], menge, g["notiz"])
-        # Geräte mit Seriennummer wandern mit (sonst stimmt ihr Platz nicht mehr)
-        con.execute("""UPDATE einzelgeraet SET fach_id=?, geaendert=datetime('now','localtime') WHERE id IN (
-                         SELECT id FROM einzelgeraet WHERE status='lager' AND konzern_id=? AND name=? COLLATE NOCASE
-                         AND fach_id=? ORDER BY id LIMIT ?)""", (d.fach_id, g["konzern_id"], g["name"], g["fach_id"], menge))
+        einzeln.einbuchen(con, einzel, d.fach_id)
         protokoll(con, "Umgelagert", g["name"], g["konzern_name"], von=von, nach=nach, anzahl=menge)
     return {"id": neue_id}
 
@@ -455,6 +481,7 @@ def geraet_loeschen(gid: int) -> dict:
     with db.verbindung() as con:
         g = geraet_laden(con, gid)
         con.execute("DELETE FROM geraet WHERE id = ?", (gid,))
+        einzeln.loeschen(con, g["konzern_id"], g["name"], g["fach_id"])
         protokoll(con, "Gelöscht", g["name"], g["konzern_name"], von=fach_kurz(con, g["fach_id"]),
                   anzahl=g["anzahl"])
     return {"ok": True}
@@ -492,12 +519,23 @@ def konzern_aendern(kid: int, d: KonzernDaten) -> dict:
 
 
 @chef.delete("/konzerne/{kid}")
-def konzern_loeschen(kid: int) -> dict:
+def konzern_loeschen(kid: int, trotzdem: bool = False) -> dict:
+    """Firma löschen. Sind noch Geräte außer Haus gemeldet, wird erst nachgefragt (409, code=ausser_haus)."""
     with db.verbindung() as con:
         name = konzern_name(con, kid)
         n = con.execute("SELECT COUNT(*) FROM geraet WHERE konzern_id=?", (kid,)).fetchone()[0]
         if n:
             raise HTTPException(409, f"{name} hat noch {n} Lagerplätze mit Geräten. Erst diese löschen oder umbuchen.")
+        im_versand = con.execute("SELECT COUNT(*) FROM einzelgeraet WHERE konzern_id=? AND status='versand'", (kid,)).fetchone()[0]
+        if im_versand:
+            raise HTTPException(409, f"Von {name} liegen noch {im_versand} Geräte im Versandregal. Erst dort als „Versendet“ abhaken.")
+        raus = con.execute("SELECT COUNT(*) FROM einzelgeraet WHERE konzern_id=? AND status='raus' AND unterwegs_id IS NULL",
+                           (kid,)).fetchone()[0]
+        raus += con.execute("SELECT COALESCE(SUM(anzahl),0) FROM unterwegs WHERE konzern_id=?", (kid,)).fetchone()[0]
+        if raus and not trotzdem:
+            raise HTTPException(409, {"code": "ausser_haus", "stueck": raus,
+                                      "fehler": f"Von {name} {'sind' if raus > 1 else 'ist'} noch {raus} Gerät{'e' if raus > 1 else ''} als „raus“ oder „unterwegs“ gemerkt."})
+        con.execute("DELETE FROM einzelgeraet WHERE konzern_id=?", (kid,))
         con.execute("DELETE FROM konzern WHERE id=?", (kid,))
         (db.LOGO_ORDNER / f"k{kid}.png").unlink(missing_ok=True)
         protokoll(con, "Firma gelöscht", konzern=name)
@@ -605,6 +643,13 @@ def regal_aendern(rid: int, d: RegalDaten, umlagern: bool = False, tauschen: boo
             protokoll(con, "Umgelagert", g["name"], konzern_name(con, g["konzern_id"]),
                       von=f"{alt['name']}-F{g['ebene']}-A{g['spalte']}", nach=f"{d.name.strip()}-F{e}-A{s_}",
                       anzahl=g["anzahl"], person="Regal verkleinert")
+        # Seriennummern (Lager und Versand) ziehen in dasselbe Fach um wie ihre Geräte
+        for f in con.execute("SELECT id, ebene, spalte FROM fach WHERE regal_id=? AND (ebene > ? OR spalte > ?)",
+                             (rid, d.ebenen, d.faecher)).fetchall():
+            ziel = con.execute("SELECT id FROM fach WHERE regal_id=? AND ebene=? AND spalte=?",
+                               (rid, min(f["ebene"], d.ebenen), min(f["spalte"], d.faecher))).fetchone()[0]
+            con.execute("UPDATE einzelgeraet SET fach_id=? WHERE fach_id=?", (ziel, f["id"]))
+            con.execute("UPDATE einzelgeraet SET letzter_fach=? WHERE letzter_fach=?", (ziel, f["id"]))
         con.execute("DELETE FROM fach WHERE regal_id=? AND (ebene > ? OR spalte > ?)", (rid, d.ebenen, d.faecher))
         if getauscht:
             con.execute("UPDATE regal SET name=? WHERE id=?", (getauscht["name"], getauscht["id"]))
@@ -655,6 +700,11 @@ def regal_loeschen(rid: int, mit_inhalt: bool = False) -> dict:
         r = con.execute("SELECT name FROM regal WHERE id=?", (rid,)).fetchone()
         if not r:
             raise HTTPException(404, "Regal nicht gefunden.")
+        im_versand = con.execute("SELECT COUNT(*) FROM einzelgeraet e JOIN fach f ON f.id=e.fach_id "
+                                 "WHERE f.regal_id=? AND e.status='versand'", (rid,)).fetchone()[0]
+        if im_versand:
+            raise HTTPException(409, f"In Regal {r[0]} warten noch {im_versand} Geräte auf den Versand. Erst unter "
+                                     "Verwaltung → Versand als „Versendet“ abhaken.")
         inhalt = con.execute(
             "SELECT g.id, g.name, g.anzahl, k.name AS konzern, f.ebene, f.spalte FROM geraet g"
             " JOIN fach f ON f.id=g.fach_id JOIN konzern k ON k.id=g.konzern_id WHERE f.regal_id=?", (rid,)).fetchall()
@@ -671,6 +721,8 @@ def regal_loeschen(rid: int, mit_inhalt: bool = False) -> dict:
                       anzahl=g["anzahl"], person="mit Regal gelöscht")
         papierkorb = _regal_sichern(con, rid)
         con.execute("DELETE FROM geraet WHERE fach_id IN (SELECT id FROM fach WHERE regal_id=?)", (rid,))
+        con.execute("DELETE FROM einzelgeraet WHERE status='lager' AND fach_id IN (SELECT id FROM fach WHERE regal_id=?)", (rid,))
+        con.execute("DELETE FROM einstellung WHERE schluessel='versand_regal' AND wert=?", (str(rid),))
         con.execute("DELETE FROM regal WHERE id=?", (rid,))
         protokoll(con, "Regal gelöscht", von=r[0])
     return {"ok": True, "papierkorb": papierkorb}
@@ -684,6 +736,10 @@ def _regal_sichern(con: sqlite3.Connection, rid: int) -> dict:
         "geraete": [dict(g) for g in con.execute(
             "SELECT g.*, k.name AS konzern, k.farbe AS konzern_farbe FROM geraet g JOIN fach f ON f.id=g.fach_id"
             " JOIN konzern k ON k.id=g.konzern_id WHERE f.regal_id=?", (rid,))],
+        "einzel": [dict(e) for e in con.execute(
+            "SELECT e.seriennummer, e.name, e.fach_id, k.name AS konzern FROM einzelgeraet e JOIN fach f ON f.id=e.fach_id"
+            " JOIN konzern k ON k.id=e.konzern_id WHERE e.status='lager' AND f.regal_id=?", (rid,))],
+        "versandregal": bool(con.execute("SELECT 1 FROM einstellung WHERE schluessel='versand_regal' AND wert=?", (str(rid),)).fetchone()),
     }
 
 
@@ -738,6 +794,13 @@ def wiederherstellen(d: Wiederherstellen) -> dict:
                             (kid, fid, g["name"], g["anzahl"], g.get("notiz") or ""))
                 protokoll(con, "Wiederhergestellt", g["name"], g.get("konzern") or "", nach=r["name"], anzahl=g["anzahl"],
                           person="Rückgängig")
+            for e in p.get("einzel", []):
+                k = con.execute("SELECT id FROM konzern WHERE name=? COLLATE NOCASE", (e.get("konzern"),)).fetchone()
+                if k and fach_neu.get(e.get("fach_id")):
+                    con.execute("INSERT OR IGNORE INTO einzelgeraet (seriennummer, konzern_id, name, status, fach_id) VALUES (?,?,?,'lager',?)",
+                                (e["seriennummer"], k[0], e["name"], fach_neu[e["fach_id"]]))
+            if p.get("versandregal"):
+                con.execute("INSERT OR REPLACE INTO einstellung(schluessel, wert) VALUES('versand_regal', ?)", (str(rid),))
             protokoll(con, "Regal wiederhergestellt", nach=r["name"])
             ids["regale"].append(rid)
         for e in d.elemente:
@@ -765,6 +828,7 @@ def zuruecksetzen(d: Zuruecksetzen) -> dict:
     sicherung = backup_erstellen("vor-neuanfang")
     with db.verbindung() as con:
         con.execute("DELETE FROM geraet")
+        con.execute("DELETE FROM einzelgeraet")
         con.execute("DELETE FROM unterwegs")
         if d.was == "alles":
             con.execute("DELETE FROM artikel")
@@ -773,7 +837,7 @@ def zuruecksetzen(d: Zuruecksetzen) -> dict:
             con.execute("DELETE FROM element")
             con.execute("DELETE FROM konzern")
             con.execute("DELETE FROM verlauf")
-            con.execute("DELETE FROM einstellung WHERE schluessel = 'start_tuer'")
+            con.execute("DELETE FROM einstellung WHERE schluessel IN ('start_tuer', 'versand_regal')")
         protokoll(con, "Neu begonnen", nach="alle Geräte gelöscht" if d.was == "geraete" else "komplettes Lager gelöscht",
                   von=f"Sicherung: {sicherung.name}")
     return {"ok": True, "sicherung": sicherung.name}

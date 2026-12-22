@@ -3,6 +3,8 @@
   import { onMount } from 'svelte';
   import { api, aktion, melden, bestaetigen, geaendert } from './zustand.svelte.js';
 
+  import SnWahl from './SnWahl.svelte';
+
   let regale = $state([]);
   let regalId = $state(null);
   let faecher = $state([]);   // [{ fach, inhalt: [{ id, name, anzahl, ist }] }]
@@ -22,7 +24,7 @@
     const liste = [];
     for (const f of [...r.faecherliste].sort((a, b) => b.ebene - a.ebene || a.spalte - b.spalte)) {
       const inhalt = f.eintraege ? await api(`/api/faecher/${f.id}`) : [];
-      liste.push({ fach: f, regal: r, inhalt: inhalt.map((g) => ({ ...g, ist: g.anzahl })) });
+      liste.push({ fach: f, regal: r, inhalt: inhalt.map((g) => ({ ...g, ist: g.anzahl, fehlen: [], offen: false })) });
     }
     faecher = liste;
     laedt = false;
@@ -34,7 +36,7 @@
     const text = abweichungen.map((g) => `${g.name}: ${g.anzahl} → ${g.ist}`).join('\n');
     if (!(await bestaetigen(`${abweichungen.length} Abweichungen übernehmen?\n\n${text}`, 'Übernehmen', false))) return;
     const r = await aktion('/api/admin/inventur', {
-      method: 'POST', body: { eintraege: abweichungen.map((g) => ({ id: g.id, ist: Number(g.ist) })) },
+      method: 'POST', body: { eintraege: abweichungen.map((g) => ({ id: g.id, ist: Number(g.ist), seriennummern: g.fehlen })) },
     });
     if (r) {
       melden(`${r.geaendert} Mengen korrigiert. Steht im Verlauf unter „Inventur“.`);
@@ -79,13 +81,14 @@
               <button onclick={() => (g.ist = Number(g.ist) + 1)}>+</button>
             </div>
           </div>
+          <SnWahl nummern={g.seriennummern} gesamt={g.anzahl} menge={g.anzahl - Number(g.ist)} bind:wahl={g.fehlen} bind:offen={g.offen} frage="Welche fehlen?" />
         {/each}
       </div>
     {/each}
     <div class="knoepfe">
       {#if abweichungen.length}
         <span class="hinweis">{abweichungen.length} Abweichung{abweichungen.length === 1 ? '' : 'en'}</span>
-        <button class="knopf haupt" onclick={uebernehmen}>Übernehmen</button>
+        <button class="knopf haupt" disabled={abweichungen.some((g) => g.offen)} onclick={uebernehmen}>Übernehmen</button>
       {:else}
         <button class="knopf gruen" onclick={regalFertig}>✓ Regal stimmt – weiter</button>
       {/if}

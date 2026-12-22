@@ -44,18 +44,33 @@
   async function pruefen() {
     if (!sn.trim() && !code.trim()) return;
     info = await api(`/api/admin/scan/pruefen?sn=${encodeURIComponent(sn.trim())}&code=${encodeURIComponent(code.trim())}`);
+    andere = false;
     if (info.einzel) wahl = { konzern_id: info.einzel.konzern_id, name: info.einzel.name, konzern: info.einzel.konzern };
     else if (info.artikel.length === 1) wahl = info.artikel[0];
     else wahl = null;
+    await nachPruefung();
+  }
+  async function nachPruefung() {
     if (info.einzel?.status === 'raus') fachId = info.einzel.letzter_fach_id;
     else if (info.einzel?.status === 'lager') { fachId = null; andererPlatz = true; }
     else if (wahl && modus === 'rein') await platzVorschlaege();
   }
 
+  // Kurze Seriennummern („01“) gibt es bei mehreren Geräten
+  let andere = $state(false);
+  async function einzelWaehlen(e) {
+    info.einzel = e; info.mehrere = [];
+    wahl = { konzern_id: e.konzern_id, name: e.name, konzern: e.konzern };
+    await nachPruefung();
+  }
+  function anderesGeraet() {
+    info.einzel = null; info.mehrere = []; info.plaetze = []; wahl = null; fachId = null; andererPlatz = false; andere = true;
+  }
+
   async function umlagern() {
     arbeitet = true;
     try {
-      const r = await api('/api/admin/scan/umlagern', { method: 'POST', body: { seriennummer: sn.trim(), fach_id: fachId } });
+      const r = await api('/api/admin/scan/umlagern', { method: 'POST', body: { seriennummer: sn.trim(), fach_id: fachId, konzern_id: info.einzel.konzern_id, name: info.einzel.name } });
       fertig = { ...r, ziel: 'umlagern' }; geaendert();
     } catch (e) { melden(e.message, 'fehler'); }
     arbeitet = false;
@@ -116,6 +131,7 @@
   }
 
   let gleichesZurueck = $derived(modus === 'rein' && info?.einzel?.status === 'raus');
+  const STATUS = { lager: 'im Lager', raus: 'gerade raus', versand: 'im Versandregal', versendet: 'schon versendet' };
   let bekanntImLager = $derived(info?.einzel?.status === 'lager');
 </script>
 
@@ -128,7 +144,7 @@
   {#if fertig}
     <div class="ergebnis" class:versand={fertig.versand}>
       {#if modus === 'raus'}
-        <b>✓ {fertig.name} ist raus.</b><span>Kam aus {fertig.fach}.</span>
+        <b>✓ {fertig.name} ist raus.</b><span>Kam aus {fertig.fach}. {fertig.hinweis ?? ''}</span>
       {:else if fertig.ziel === 'umlagern'}
         <b>Bitte umräumen nach: {fertig.fach}</b><span>{fertig.name} ist jetzt dort eingetragen.</span>
       {:else if fertig.versand}
@@ -153,7 +169,7 @@
           onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), weiter('sn'))} />
       </label>
       {#if modus === 'raus' && (!sn.trim() || (info && !info.einzel))}
-        <label>Teilenummer <span class="grau">{sn.trim() ? '(Seriennummer ist noch unbekannt)' : '(für Geräte ohne Seriennummer)'}</span>
+        <label>Teilenummer <span class="grau">{sn.trim() ? (info?.mehrere?.length ? '(Seriennummer gibt es mehrfach)' : '(Seriennummer ist noch unbekannt)') : '(für Geräte ohne Seriennummer)'}</span>
           <input class="txt" bind:this={codeFeld} bind:value={code} placeholder="Teilenummer scannen"
             onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), pruefen())} />
         </label>
@@ -164,8 +180,17 @@
     {/if}
 
     {#if info}
-      {#if bekanntImLager && modus === 'rein'}
-        <div class="geraet"><span class="grau">Gerät</span><b>{info.einzel.name}</b><span class="grau">liegt in {info.einzel.fach}</span></div>
+      {#if info.mehrere?.length}
+        <div class="auswahl">
+          <p class="grau">Die Seriennummer {sn} gibt es bei mehreren Geräten. Welches ist es?</p>
+          {#each info.mehrere as m (m.id)}
+            <button class="treffer" onclick={() => einzelWaehlen(m)}>{m.name} <span class="grau">· {m.konzern} · {STATUS[m.status]}</span><span class="nehmen">Auswählen ›</span></button>
+          {/each}
+          <button class="knopf klein" onclick={anderesGeraet}>Keins davon</button>
+        </div>
+      {:else if bekanntImLager && modus === 'rein'}
+        <div class="geraet"><span class="grau">Gerät</span><b>{info.einzel.name}</b><span class="grau">liegt in {info.einzel.fach}</span>
+          <button class="knopf klein" onclick={anderesGeraet}>Anderes Gerät</button></div>
         <p>Dieses Gerät ist schon im Lager. In ein anderes Fach umlagern?</p>
         {#if regale.length}<FachWahl {regale} raum={lagerplan?.raum} elemente={lagerplan?.elemente ?? []} bind:wert={fachId} aktuell={info.einzel.fach_id} />{/if}
         <div class="knoepfe fertigleiste">
@@ -174,20 +199,22 @@
         </div>
       {:else if info.einzel?.status === 'versand'}
         <p class="warnung">Dieses Gerät liegt im Versandregal ({info.einzel.fach}) und geht an flex|pos.</p>
+        <div class="knoepfe"><button class="knopf klein" onclick={anderesGeraet}>Es ist ein anderes Gerät</button></div>
       {:else if modus === 'raus' && info.einzel?.status === 'raus'}
-        <p class="warnung">Dieses Gerät ist schon raus.</p>
+        <p class="warnung">{info.einzel.name} (SN {info.einzel.seriennummer}) ist schon raus.</p>
+        <div class="knoepfe"><button class="knopf klein" onclick={anderesGeraet}>Es ist ein anderes Gerät</button></div>
       {:else}
         <!-- Welches Gerät ist es? -->
         {#if wahl}
           <div class="geraet"><span class="grau">Gerät</span><b>{wahl.name}</b><span class="grau">{wahl.konzern}</span>
-            {#if !info.einzel}<button class="knopf klein" onclick={() => (wahl = null)}>Anderes wählen</button>{/if}</div>
+            <button class="knopf klein" onclick={() => (info.einzel ? anderesGeraet() : (wahl = null))}>Anderes Gerät</button></div>
         {:else if sn.trim() || code.trim()}
           <div class="auswahl">
             {#if info.artikel.length > 1}
               <p class="grau">Diese Teilenummer passt zu mehreren Geräten:</p>
               {#each info.artikel as a (a.konzern_id + a.name)}<button class="knopf" onclick={() => waehlen({ ...a, konzern: { name: a.konzern } })}>{a.name} · {a.konzern}</button>{/each}
             {:else}
-              <p class="grau">{code.trim() ? 'Teilenummer unbekannt' : 'Seriennummer unbekannt'} – bitte das Gerät auswählen (die Teilenummer wird dann gemerkt):</p>
+              <p class="grau">{andere ? 'Anderes Gerät mit derselben Seriennummer' : code.trim() ? 'Teilenummer unbekannt' : 'Seriennummer unbekannt'} – bitte das Gerät auswählen (die Teilenummer wird dann gemerkt):</p>
             {/if}
             <input class="txt" bind:value={suche} oninput={geraetSuchen} placeholder="Gerät suchen, z. B. TM-T88"
               onkeydown={(e) => e.key === 'Enter' && treffer.length && (e.preventDefault(), waehlen(treffer[0]))} />

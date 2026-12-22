@@ -31,7 +31,15 @@
   }
   async function konzernLoeschen(k) {
     if (!(await bestaetigen(`Firma ${k.name} wirklich löschen?`, 'Löschen'))) return;
-    if (await aktion(`/api/admin/konzerne/${k.id}`, { method: 'DELETE' })) { melden(`${k.name} gelöscht.`); geaendert(); konzerneLaden(); }
+    try {
+      await api(`/api/admin/konzerne/${k.id}`, { method: 'DELETE' });
+    } catch (e) {
+      if (e.code !== 'ausser_haus') return melden(e.message, 'fehler');
+      // Es sind noch Geräte „raus“ gemerkt (z. B. längst verbaut): ein zweites Mal nachfragen
+      if (!(await bestaetigen(`${e.message}\n\nMit der Firma werden auch diese Merker gelöscht. Der Verlauf bleibt.`, 'Trotzdem löschen'))) return;
+      if (!(await aktion(`/api/admin/konzerne/${k.id}?trotzdem=true`, { method: 'DELETE' }))) return;
+    }
+    melden(`${k.name} gelöscht.`); geaendert(); konzerneLaden();
   }
   async function konzernNeu() {
     if (!neuName.trim()) return;

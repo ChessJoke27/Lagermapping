@@ -1,5 +1,5 @@
 <script>
-  // Aufräumen: Geräte einer Firma zuordnen (z. B. aus „Ohne Angabe“) und verstreute Geräte zusammenlegen.
+  // Aufräumen: Geräte einer Firma zuordnen (z. B. aus „flex|pos“) und verstreute Geräte zusammenlegen.
   import { onMount } from 'svelte';
   import { api, melden, bestaetigen, geaendert } from './zustand.svelte.js';
 
@@ -66,7 +66,7 @@
 
 <section class="karte">
   <h2>Geräte einer Firma zuordnen</h2>
-  <p class="grau">Zum Beispiel alles aus „Ohne Angabe“ der richtigen Firma geben. Mehrere Geräte anhaken und auf einmal verschieben.</p>
+  <p class="grau">Zum Beispiel Geräte aus „flex|pos“ der richtigen Firma geben. Mehrere Geräte anhaken und auf einmal verschieben.</p>
   <div class="zeile">
     <label>Von
       <select bind:value={von} onchange={listeLaden}>

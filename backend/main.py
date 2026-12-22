@@ -19,7 +19,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import db
+from . import db, einzeln
 from .artikel import logo_url
 from .daten_io import auto_backup_starten, einrichtung as einrichtung_router, router as daten_router
 from .drucken import router as druck_router
@@ -27,7 +27,7 @@ from .netz import router as netz_router
 from .verwaltung import router as verwaltung_router
 from . import artikel as artikel_modul
 
-VERSION = "2.2.0"
+VERSION = "2.2.1"
 HOST = "127.0.0.1"
 PORT = 8765
 FRONTEND = db.BASIS / "frontend" / "dist"
@@ -61,6 +61,7 @@ async def _lebenszyklus(app):
     from .aktualisieren import taeglich_pruefen_starten
     taeglich_pruefen_starten()
     artikel_modul.logos_zuschneiden()
+    artikel_modul.piktogramme_berichtigen()
     if sys.platform == "darwin":  # Programm mit Symbol in „Programme“ und im Dock (siehe mac_app.py)
         from .mac_app import einrichten as mac_app_einrichten
         threading.Thread(target=mac_app_einrichten, daemon=True).start()
@@ -281,7 +282,8 @@ def fach_inhalt(fach_id: int) -> list:
     """Was liegt in einem Fach? (für Lagerplan und Umlagern)"""
     with db.verbindung() as con:
         rows = con.execute(BESTAND_SQL + " AND f.id = ? ORDER BY k.name, g.name", (fach_id,)).fetchall()
-    return [dict(_treffer(r), konzern={"id": r["konzern_id"], "name": r["konzern_name"], "farbe": r["konzern_farbe"], "logo": logo_url(r["konzern_id"])})
+        nummern = {r["id"]: einzeln.kurz(einzeln.im_fach(con, r["konzern_id"], r["name"], fach_id)) for r in rows}
+    return [dict(_treffer(r), seriennummern=nummern[r["id"]], konzern={"id": r["konzern_id"], "name": r["konzern_name"], "farbe": r["konzern_farbe"], "logo": logo_url(r["konzern_id"])})
             for r in rows]
 
 
@@ -289,9 +291,10 @@ def fach_inhalt(fach_id: int) -> list:
 def geraet(gid: int) -> dict:
     with db.verbindung() as con:
         row = con.execute(BESTAND_SQL + " AND g.id = ?", (gid,)).fetchone()
-    if not row:
-        raise HTTPException(404, "Gerät nicht gefunden.")
-    return dict(_treffer(row), konzern={"id": row["konzern_id"], "name": row["konzern_name"],
+        if not row:
+            raise HTTPException(404, "Gerät nicht gefunden.")
+        nummern = einzeln.kurz(einzeln.im_fach(con, row["konzern_id"], row["name"], row["fach_id"]))
+    return dict(_treffer(row), seriennummern=nummern, konzern={"id": row["konzern_id"], "name": row["konzern_name"],
                                          "farbe": row["konzern_farbe"], "logo": logo_url(row["konzern_id"])})
 
 
@@ -302,7 +305,7 @@ def geraetenamen() -> list:
         rows = con.execute(
             "SELECT name FROM geraet GROUP BY name COLLATE NOCASE "
             "UNION SELECT name FROM artikel "
-            "UNION SELECT geraet FROM verlauf WHERE geraet != '' ORDER BY 1 COLLATE NOCASE"
+            "UNION SELECT geraet FROM verlauf WHERE geraet != '' AND geraet NOT LIKE '% (SN %' ORDER BY 1 COLLATE NOCASE"
         ).fetchall()
     gesehen, namen = set(), []
     for (n,) in rows:

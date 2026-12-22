@@ -1,11 +1,14 @@
 <script>
   // Mitgenommen mit möglicher Rückgabe – auf der Startseite. Zurückbringen geht ohne PIN.
   import Modal from './Modal.svelte';
+  import SnWahl from './SnWahl.svelte';
   import { api, aktion, melden, geaendert, daten } from './zustand.svelte.js';
 
   let liste = $state([]);
   let offen = $state(null);
   let zurueck = $state(0);
+  let snWahl = $state([]);
+  let snOffen = $state(false);
 
   async function laden() { liste = await api('/api/unterwegs').catch(() => []); }
   $effect(() => { daten.version; laden(); });
@@ -16,11 +19,11 @@
     return `${tag}.${m}. ${t.slice(0, 5)}`;
   }
 
-  function oeffnen(u) { offen = u; zurueck = Math.min(1, u.anzahl); }
+  function oeffnen(u) { offen = u; zurueck = Math.min(1, u.anzahl); snWahl = []; }
 
   async function erledigen() {
     const u = offen;
-    const r = await aktion(`/api/unterwegs/${u.id}/zurueck`, { method: 'POST', body: { zurueck } });
+    const r = await aktion(`/api/unterwegs/${u.id}/zurueck`, { method: 'POST', body: { zurueck, seriennummern: snWahl } });
     if (!r) return;
     offen = null;
     geaendert();
@@ -56,13 +59,14 @@
         <button class:an={zurueck === n} onclick={() => (zurueck = n)}>{n === 0 ? 'Keins' : n === offen.anzahl ? `Alle ${n}` : n}</button>
       {/each}
     </div>
+    <div class="snz"><SnWahl nummern={offen.seriennummern} gesamt={offen.anzahl} menge={zurueck} bind:wahl={snWahl} bind:offen={snOffen} frage="Welche kommen zurück?" /></div>
     <p class="grau">
       {#if zurueck}{zurueck} Stück kommen zurück in <b>{offen.fach}</b>.{/if}
       {#if offen.anzahl - zurueck}{offen.anzahl - zurueck} Stück {offen.anzahl - zurueck === 1 ? 'wurde' : 'wurden'} verbaut.{/if}
     </p>
     {#snippet fuss()}
       <button class="knopf" onclick={() => (offen = null)}>Abbrechen</button>
-      <button class="knopf gruen" onclick={erledigen}>Übernehmen</button>
+      <button class="knopf gruen" disabled={snOffen} onclick={erledigen}>Übernehmen</button>
     {/snippet}
   </Modal>
 {/if}
@@ -77,4 +81,5 @@
   .text small { color: var(--grau); }
   .gross button { min-width: 64px; font-size: 18px; }
   .grau { color: var(--grau); }
+  .snz { margin-top: 14px; }
 </style>
