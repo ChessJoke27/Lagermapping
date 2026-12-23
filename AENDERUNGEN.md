@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.6.3
+- Der Computer heißt im Lagerplan und beim Blick wieder „Computer“. Nur das Schild über ihm in der 3D-Ansicht bleibt weg, weil es die Sicht verdeckt hat
+
 ## 2.6.2
 - Der Begriff „Computer“ ist weg: Im Lagerplan heißt er jetzt „Startpunkt“, in der 3D-Ansicht gibt es kein Schild mehr, und der Blick heißt „Auf Augenhöhe“
 - 3D-Ansicht: Stellflächen sind mit einer schwarzen Linie markiert, Pfeile und Fußspuren sind gelb

@@ -1211,7 +1211,7 @@
       <div class="gruppe links" role="group" aria-label="Blick">
         <span>Blick</span>
         <button class:an={blickModus === 'oben'} onclick={() => blickSetzen('oben')}>Von oben</button>
-        <button class:an={blickModus === 'augen'} onclick={() => blickSetzen('augen')}>Auf Augenhöhe</button>
+        <button class:an={blickModus === 'augen'} onclick={() => blickSetzen('augen')}>Vom {weg.start?.computer ? 'Computer' : 'Eingang'}</button>
       </div>
     {/if}
     <button class="einzeln" onclick={() => (hilfe = !hilfe)} class:an={hilfe} aria-pressed={hilfe}>Bedienung</button>

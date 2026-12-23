@@ -216,9 +216,13 @@ MIGRATIONEN = [
     """
     ALTER TABLE regal ADD COLUMN art TEXT NOT NULL DEFAULT 'regal';
     """,
-    # v9: Der Platz, an dem man nachschaut, heißt „Startpunkt“ (bis 2.6.1 „Computer“)
+    # v9: nur in 2.6.2 – der Computer hieß dort „Startpunkt“
     """
     UPDATE element SET bezeichnung = 'Startpunkt' WHERE typ = 'computer' AND bezeichnung = 'Computer';
+    """,
+    # v10: … und heißt wieder „Computer“
+    """
+    UPDATE element SET bezeichnung = 'Computer' WHERE typ = 'computer' AND bezeichnung = 'Startpunkt';
     """,
 ]
 

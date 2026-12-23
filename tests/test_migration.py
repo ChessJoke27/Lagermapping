@@ -41,13 +41,13 @@ def test_gruppe_wird_entfernt(client, chef, lager):
         assert not con.execute("SELECT 1 FROM artikel WHERE name LIKE '%[Gruppe]%'").fetchone()
 
 
-def test_computer_heisst_startpunkt(tmp_path, monkeypatch):
+def test_computer_behaelt_seinen_namen(tmp_path, monkeypatch):
     pfad = tmp_path / "v8.db"
     con = sqlite3.connect(pfad)
     for sql in db.MIGRATIONEN[:8]:
         con.executescript(sql)
-    con.executescript("PRAGMA user_version = 8; INSERT INTO element (typ, bezeichnung) VALUES ('computer','Computer'),('computer','Mein Platz');")
+    con.executescript("PRAGMA user_version = 8; INSERT INTO element (typ, bezeichnung) VALUES ('computer','Computer'),('computer','Mein Platz'),('computer','Startpunkt');")
     con.close()
     monkeypatch.setattr(db, "DB_PFAD", pfad)
     db.migrieren()
-    assert [r[0] for r in sqlite3.connect(pfad).execute("SELECT bezeichnung FROM element WHERE typ='computer' ORDER BY id")] == ["Startpunkt", "Mein Platz"]
+    assert [r[0] for r in sqlite3.connect(pfad).execute("SELECT bezeichnung FROM element WHERE typ='computer' ORDER BY id")] == ["Computer", "Mein Platz", "Computer"]
