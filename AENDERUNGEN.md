@@ -3,6 +3,10 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.6.1
+- 3D-Ansicht: Pfeile und Fußspuren auf dem Boden sind jetzt schwarz wie die Regalstangen und nicht mehr mit den Stellflächen zu verwechseln
+- Dunkelmodus: Boden etwas heller, damit der Weg gut zu sehen ist
+
 ## 2.6.0
 - Neu: Der Computer lässt sich im Lagerplan einzeichnen. Alle Wege beginnen dann dort, wo man nachschaut, statt an der Tür
 - Neu: „Blick vom Computer“ zeigt das Lager auf Augenhöhe, so wie man davor steht. Ziehen = umsehen, Regale vor dem Ziel sind durchsichtig

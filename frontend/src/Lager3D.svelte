@@ -57,6 +57,7 @@
 
   const CM = 0.01;
   const ROT = 0xdc2626;
+  const WEG = 0x121317; // Pfeile und Fußspuren: Schwarz wie die Regalstangen (nicht mit Stellflächen zu verwechseln)
 
   let markierteIds = $derived(new Set(Array.isArray(markiert) ? markiert : markiert != null ? [markiert] : []));
   let raumHoehe = $derived(Math.max(2.6, ...regale.map((r) => Number(r.hoehe) * CM + 0.3)));
@@ -360,7 +361,7 @@
   function raumBauen() {
     const bw = raum.breite * CM, bt = raum.tiefe * CM;
     const boden = new THREE.Mesh(new THREE.PlaneGeometry(bw, bt),
-      new THREE.MeshStandardMaterial({ color: ui.dunkel ? 0x6a5d4d : 0xa99a85, roughness: ui.dunkel ? .62 : .8, metalness: 0, map: T3.beton(bw / 2.5, bt / 2.5) }));
+      new THREE.MeshStandardMaterial({ color: ui.dunkel ? 0x8f7f6a : 0xa99a85, roughness: ui.dunkel ? .62 : .8, metalness: 0, map: T3.beton(bw / 2.5, bt / 2.5) }));
     boden.receiveShadow = true;
     boden.rotation.x = -Math.PI / 2;
     boden.position.set(bw / 2, 0, bt / 2);
@@ -653,7 +654,7 @@
   function pfeileBauen(bahn, deckkraft = 0.95, bewegt = true) {
     const abstand = 0.32;
     const anzahl = Math.floor(bahn.gesamt / abstand) + 1;
-    const mat = new THREE.MeshBasicMaterial({ toneMapped: false, color: 0xb08d57, transparent: true, opacity: deckkraft, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({ toneMapped: false, color: WEG, transparent: true, opacity: deckkraft, depthWrite: false });
     const pfeile = new THREE.InstancedMesh(pfeilForm(), mat, anzahl);
     pfeile.renderOrder = 3;
     scene.add(pfeile);
@@ -684,7 +685,7 @@
       const { pos, winkel } = bahn.an(i * schritt);
       const seite = i % 2 ? 1 : -1;
       const fuss = new THREE.Group();
-      const mat = new THREE.MeshBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0, depthWrite: false });
+      const mat = new THREE.MeshBasicMaterial({ toneMapped: false, color: WEG, transparent: true, opacity: 0, depthWrite: false });
       const ballen = new THREE.Mesh(sohle, mat);
       ballen.scale.set(0.045, 0.075, 1);
       ballen.position.set(0, 0, 0.04);
@@ -762,7 +763,7 @@
     if (wegModus === 'spuren') spurenBauen(bahn);
     if (wegModus !== 'person') return;
 
-    pfeileBauen(bahn, 0.75, false);
+    pfeileBauen(bahn, 0.9, false);
     const figur = personBauen();
     figurVorn = figur.p; figurVorn.userData.paket = figur.paket;
     const tempo = 1.1; // m/s
