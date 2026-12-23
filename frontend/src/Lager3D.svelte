@@ -57,7 +57,8 @@
 
   const CM = 0.01;
   const ROT = 0xdc2626;
-  const WEG = 0x121317; // Pfeile und Fußspuren: Schwarz wie die Regalstangen (nicht mit Stellflächen zu verwechseln)
+  const WEG = 0xf2bd2c;     // Pfeile und Fußspuren: gelb
+  const STELL = 0x121317;   // Markierung der Stellflächen: schwarz wie die Regalstangen
 
   let markierteIds = $derived(new Set(Array.isArray(markiert) ? markiert : markiert != null ? [markiert] : []));
   let raumHoehe = $derived(Math.max(2.6, ...regale.map((r) => Number(r.hoehe) * CM + 0.3)));
@@ -236,11 +237,11 @@
   function stellflaecheBauen(r, istZiel, istMarkiert) {
     const g = new THREE.Group();
     const w = r.breite * CM, t = r.tiefe * CM, h = bauhoehe(r);
-    // Nur das Ziel leuchtet. Andere Stellflächen: matte Bodenfarbe, damit man sie nicht für den Abholort hält.
-    const farbe = istZiel ? ROT : istMarkiert ? 0xb08d57 : ui.dunkel ? 0x77736a : 0xa9a498;
+    // Nur das Ziel leuchtet. Andere Stellflächen: schwarze Linie, damit man sie nicht für den Abholort oder den Weg hält.
+    const farbe = istZiel ? ROT : istMarkiert ? 0xb08d57 : STELL;
     // Klebeband-Rahmen und leichte Tönung
     const band = new THREE.MeshStandardMaterial({ color: farbe, roughness: .95, emissive: istZiel ? farbe : 0x000000, emissiveIntensity: istZiel ? .5 : 0 });
-    const d = istZiel ? 0.05 : 0.035;
+    const d = 0.05;
     for (const sz of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.006, d), band); m.position.set(0, 0.007, sz * (t / 2 - d / 2)); m.receiveShadow = true; g.add(m); }
     for (const sx of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(d, 0.006, t - 2 * d), band); m.position.set(sx * (w / 2 - d / 2), 0.007, 0); m.receiveShadow = true; g.add(m); }
     if (istZiel || istMarkiert) {
@@ -496,9 +497,6 @@
     g.position.set(mx * CM, 0, my * CM);
     g.rotation.y = (-Number(e.drehung) * Math.PI) / 180;
     scene.add(g);
-    const s = schild('Computer', { ...(ui.dunkel ? { farbe: '#26262b', schrift: '#8fb8f5' } : { schrift: '#1d4ed8' }), groesse: 0.24, rang: 3 });
-    s.position.set(mx * CM, y + 0.78, my * CM);
-    scene.add(s);
   }
 
   function elementBauen(e) {
@@ -1213,7 +1211,7 @@
       <div class="gruppe links" role="group" aria-label="Blick">
         <span>Blick</span>
         <button class:an={blickModus === 'oben'} onclick={() => blickSetzen('oben')}>Von oben</button>
-        <button class:an={blickModus === 'augen'} onclick={() => blickSetzen('augen')}>Vom {weg.start?.computer ? 'Computer' : 'Eingang'}</button>
+        <button class:an={blickModus === 'augen'} onclick={() => blickSetzen('augen')}>Auf Augenhöhe</button>
       </div>
     {/if}
     <button class="einzeln" onclick={() => (hilfe = !hilfe)} class:an={hilfe} aria-pressed={hilfe}>Bedienung</button>

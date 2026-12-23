@@ -905,7 +905,7 @@ def raum_aendern(d: RaumDaten) -> dict:
 # ================================================================ Raumelemente (PIN)
 
 ELEMENT_TYPEN = {
-    "tuer": "Tür", "fenster": "Fenster", "werkbank": "Werkbank", "computer": "Computer", "regal_eigen": "Regal (Eigenbedarf)",
+    "tuer": "Tür", "fenster": "Fenster", "werkbank": "Werkbank", "computer": "Startpunkt", "regal_eigen": "Regal (Eigenbedarf)",
     "schrank": "Schrank", "tisch": "Tisch", "saeule": "Säule", "sonstiges": "Hindernis",
 }
 WAND_TYPEN = {"tuer", "fenster"}

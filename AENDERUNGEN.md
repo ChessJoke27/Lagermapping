@@ -3,13 +3,17 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.6.2
+- Der Begriff „Computer“ ist weg: Im Lagerplan heißt er jetzt „Startpunkt“, in der 3D-Ansicht gibt es kein Schild mehr, und der Blick heißt „Auf Augenhöhe“
+- 3D-Ansicht: Stellflächen sind mit einer schwarzen Linie markiert, Pfeile und Fußspuren sind gelb
+
 ## 2.6.1
 - 3D-Ansicht: Pfeile und Fußspuren auf dem Boden sind jetzt schwarz wie die Regalstangen und nicht mehr mit den Stellflächen zu verwechseln
 - Dunkelmodus: Boden etwas heller, damit der Weg gut zu sehen ist
 
 ## 2.6.0
-- Neu: Der Computer lässt sich im Lagerplan einzeichnen. Alle Wege beginnen dann dort, wo man nachschaut, statt an der Tür
-- Neu: „Blick vom Computer“ zeigt das Lager auf Augenhöhe, so wie man davor steht. Ziehen = umsehen, Regale vor dem Ziel sind durchsichtig
+- Neu: Im Lagerplan lässt sich ein Startpunkt einzeichnen. Alle Wege beginnen dann dort, wo man nachschaut, statt an der Tür
+- Neu: Der Blick auf Augenhöhe zeigt das Lager auf Augenhöhe, so wie man davor steht. Ziehen = umsehen, Regale vor dem Ziel sind durchsichtig
 - 3D sieht mehr aus wie das echte Lager: brauner, fleckiger Boden, schwarze Lochwinkel-Regale, Kartons gemischt mit grauen Kisten und Klarsichtboxen, Decke mit Leuchten
 
 ## 2.5.1

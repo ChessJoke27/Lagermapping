@@ -536,7 +536,7 @@
     menueOffen = false;
     if (typ === 'computer' && computer) { // es gibt nur einen Startpunkt
       waehlen('element', computer.id);
-      return melden('Der Computer ist schon eingezeichnet – er ist jetzt ausgewählt.');
+      return melden('Der Startpunkt ist schon eingezeichnet – er ist jetzt ausgewählt.');
     }
     const t = TYPEN[typ];
     const basis = { typ, bezeichnung: t.name, breite: t.breite, tiefe: t.tiefe, hoehe: t.hoehe, drehung: 0, x: 0, y: 0, wand: '', pos: 0, anschlag: 'links', oeffnet: 'innen' };
@@ -933,12 +933,12 @@
       title="Nummeriert alle Regale ab dem Eingang: erst an den Wänden entlang, dann die Mitte Reihe für Reihe">Ab Eingang nummerieren</button>
     <div class="menue" role="presentation" onpointerdown={(e) => e.stopPropagation()}>
       <button class="knopf haupt hell" onclick={() => (menueOffen = !menueOffen)} aria-expanded={menueOffen}>
-        ＋ Tür, PC, Hindernis ▾
+        ＋ Tür, Fenster, Hindernis ▾
       </button>
       {#if menueOffen}
         <div class="aufklapp">
           <p>Startpunkt</p>
-          <button onclick={() => neuesElement('computer')}><i style="background:{TYPEN.computer.farbe}"></i>Computer (hier beginnen die Wege)</button>
+          <button onclick={() => neuesElement('computer')}><i style="background:{TYPEN.computer.farbe}"></i>Startpunkt (hier beginnen die Wege)</button>
           <p>In der Wand</p>
           {#each WAND_TYPEN as t}
             <button onclick={() => neuesElement(t)}><i style="background:{TYPEN[t].farbe}"></i>{TYPEN[t].name}</button>
@@ -1296,14 +1296,14 @@
 
       <section>
         {#if e.typ === 'computer'}
-          <h4>Startpunkt</h4>
-          <p class="klein">Hier schaut man nach, wo etwas liegt. Alle Wege in der 3D-Ansicht beginnen vor dem Computer.</p>
+          <h4>Aufstellung</h4>
+          <p class="klein">Hier schaut man nach, wo etwas liegt. Alle Wege in der 3D-Ansicht beginnen davor.</p>
           <div class="feld abstand"><span>Auf dieser Seite steht man davor</span></div>
           <div class="kompass">
             {#each RICHTUNG as d}
               <button class="r-{d.text}" class:an={Number(e.drehung) === d.grad} onclick={() => drehungSetzen('element', e, d.grad)}><b>{d.pfeil}</b>{d.text}</button>
             {/each}
-            <span class="mitte">PC</span>
+            <span class="mitte">★</span>
           </div>
         {:else}
         <h4>Art</h4>
@@ -1341,7 +1341,7 @@
         <section>
           <h4>Wegbeschreibung</h4>
           {#if computer}
-            <p class="klein">Wege beginnen am eingezeichneten Computer.{e.id === startTuerId ? ' Diese Tür ist der Eingang für „Ab Eingang nummerieren“.' : ''}</p>
+            <p class="klein">Wege beginnen am eingezeichneten Startpunkt.{e.id === startTuerId ? ' Diese Tür ist der Eingang für „Ab Eingang nummerieren“.' : ''}</p>
           {:else if e.id === startTuerId}
             <p class="start">★ Wege zu den Fächern beginnen an dieser Tür.</p>
             {#if raum.start_tuer === e.id}
@@ -1405,9 +1405,9 @@
       <p class="klein">Etwas im Plan anklicken, um es zu bearbeiten. Mehrere auswählen: <kbd>⇧</kbd>+Klick oder auf freier Fläche einen Rahmen ziehen.</p>
       {#if !computer}
         <section>
-          <h4>Wo steht der Computer?</h4>
-          <p class="klein">Ist er eingezeichnet, beginnen die Wege dort statt an der Tür.</p>
-          <button class="knopf klein" onclick={() => neuesElement('computer')}>＋ Computer einzeichnen</button>
+          <h4>Startpunkt der Wege</h4>
+          <p class="klein">Zeichnen Sie ein, wo man beim Nachschauen steht. Die Wege beginnen dann dort statt an der Tür.</p>
+          <button class="knopf klein" onclick={() => neuesElement('computer')}>＋ Startpunkt einzeichnen</button>
         </section>
       {/if}
       <section>

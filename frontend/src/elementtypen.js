@@ -8,7 +8,7 @@ export const TYPEN = {
   schrank:     { name: 'Schrank',             wand: false, farbe: '#7c3aed', breite: 100, tiefe: 60, hoehe: 200 },
   tisch:       { name: 'Tisch',               wand: false, farbe: '#ca8a04', breite: 160, tiefe: 80, hoehe: 75 },
   saeule:      { name: 'Säule',               wand: false, farbe: '#334155', breite: 40,  tiefe: 40, hoehe: 300 },
-  computer:    { name: 'Computer',            wand: false, farbe: '#2563eb', breite: 70,  tiefe: 50, hoehe: 75 },
+  computer:    { name: 'Startpunkt',          wand: false, farbe: '#2563eb', breite: 70,  tiefe: 50, hoehe: 75 },
   sonstiges:   { name: 'Hindernis',           wand: false, farbe: '#be185d', breite: 100, tiefe: 100, hoehe: 100 },
 };
 
