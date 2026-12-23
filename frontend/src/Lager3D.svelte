@@ -226,14 +226,17 @@
   function stellflaecheBauen(r, istZiel, istMarkiert) {
     const g = new THREE.Group();
     const w = r.breite * CM, t = r.tiefe * CM, h = bauhoehe(r);
-    const farbe = istZiel ? ROT : istMarkiert ? 0xffffff : 0xe3b23c;
+    // Nur das Ziel leuchtet. Andere Stellflächen: matte Bodenfarbe, damit man sie nicht für den Abholort hält.
+    const farbe = istZiel ? ROT : istMarkiert ? 0xb08d57 : ui.dunkel ? 0x77736a : 0xa9a498;
     // Klebeband-Rahmen und leichte Tönung
-    const band = new THREE.MeshStandardMaterial({ color: farbe, roughness: .7, emissive: farbe, emissiveIntensity: istZiel ? .5 : ui.dunkel ? .18 : .05 });
-    const d = 0.05;
+    const band = new THREE.MeshStandardMaterial({ color: farbe, roughness: .95, emissive: istZiel ? farbe : 0x000000, emissiveIntensity: istZiel ? .5 : 0 });
+    const d = istZiel ? 0.05 : 0.035;
     for (const sz of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.006, d), band); m.position.set(0, 0.007, sz * (t / 2 - d / 2)); m.receiveShadow = true; g.add(m); }
     for (const sx of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(d, 0.006, t - 2 * d), band); m.position.set(sx * (w / 2 - d / 2), 0.007, 0); m.receiveShadow = true; g.add(m); }
-    const ton = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * d, t - 2 * d), new THREE.MeshBasicMaterial({ color: farbe, toneMapped: false, transparent: true, opacity: istZiel ? .22 : .1, depthWrite: false }));
+    if (istZiel || istMarkiert) {
+    const ton = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * d, t - 2 * d), new THREE.MeshBasicMaterial({ color: farbe, toneMapped: false, transparent: true, opacity: .22, depthWrite: false }));
     ton.rotation.x = -Math.PI / 2; ton.position.y = 0.008; g.add(ton);
+    }
 
     const mats = [], liste = [], n = stellBelegt(r);
     const f = r.faecherliste?.[0];
@@ -262,7 +265,7 @@
     g.rotation.y = (-Number(r.drehung) * Math.PI) / 180;
     scene.add(g);
     const name = istZiel ? schild(platzName(r), { farbe: '#dc2626', schrift: '#ffffff', groesse: 0.36, rang: 9 })
-      : schild(r.name, ui.dunkel ? { farbe: '#26262b', schrift: '#e3b23c', groesse: 0.24 } : { schrift: '#8a6414', groesse: 0.24 });
+      : schild(r.name, ui.dunkel ? { farbe: '#26262b', schrift: '#d4d4d8', groesse: 0.24 } : { groesse: 0.24 });
     name.position.set(g.position.x, h + (istZiel ? 0.45 : 0.22), g.position.z);
     scene.add(name);
     const { bw, bt } = grundmasse(r);

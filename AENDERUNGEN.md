@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.5.1
+- 3D-Ansicht: Nur noch der gesuchte Ort leuchtet. Andere Stellflächen sind eine matte Bodenmarkierung und nicht mehr mit dem Abholort zu verwechseln
+
 ## 2.5.0
 - Neu: Stellflächen für große Pakete, die in kein Regal passen. Im Lagerplan mit „+ Stellfläche“ anlegen, an die richtige Stelle ziehen und Größe eintragen
 - Stellflächen sind überall wie ein Regalfach wählbar: Einlagern, Scannen, Umlagern, Inventur, Versandplatz, Excel, Schilder und Etiketten
