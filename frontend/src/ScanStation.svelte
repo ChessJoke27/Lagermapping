@@ -1,5 +1,6 @@
 <script>
   // Geräte per Scan raus- und zurückbuchen: Teilenummer + Seriennummer.
+  import { platzKurz, istStell } from './fachlage.js';
   import { onMount, tick } from 'svelte';
   import { api, melden, geaendert, istChef } from './zustand.svelte.js';
   import FachWahl from './FachWahl.svelte';
@@ -29,7 +30,7 @@
   let versandRegalWahl = $state('');
   api('/api/regale').then((l) => { regale = l.regale; lagerplan = l; }).catch(() => {});
   const fachName = (id) => {
-    for (const r of regale) { const f = r.faecherliste.find((x) => x.id === id); if (f) return `${r.name}-F${f.ebene}` + (r.faecher > 1 ? `-A${f.spalte}` : ''); }
+    for (const r of regale) { const f = r.faecherliste.find((x) => x.id === id); if (f) return platzKurz(r, f.ebene, f.spalte); }
     return '';
   };
 
@@ -150,7 +151,7 @@
       {:else if fertig.versand}
         <b>Bitte ins Versandregal legen: {fertig.fach}</b><span>{fertig.name} geht zurück an flex|pos.</span>
       {:else}
-        <b>Bitte ins Regal legen: {fertig.fach}</b><span>{fertig.anzahl > 1 ? `${fertig.anzahl} × ` : ''}{fertig.name} ist im Bestand.</span>
+        <b>Bitte hier ablegen: {fertig.fach}</b><span>{fertig.anzahl > 1 ? `${fertig.anzahl} × ` : ''}{fertig.name} ist im Bestand.</span>
       {/if}
     </div>
     <div class="knoepfe">
@@ -191,11 +192,11 @@
       {:else if bekanntImLager && modus === 'rein'}
         <div class="geraet"><span class="grau">Gerät</span><b>{info.einzel.name}</b><span class="grau">liegt in {info.einzel.fach}</span>
           <button class="knopf klein" onclick={anderesGeraet}>Anderes Gerät</button></div>
-        <p>Dieses Gerät ist schon im Lager. In ein anderes Fach umlagern?</p>
+        <p>Dieses Gerät ist schon im Lager. An einen anderen Platz umlagern?</p>
         {#if regale.length}<FachWahl {regale} raum={lagerplan?.raum} elemente={lagerplan?.elemente ?? []} bind:wert={fachId} aktuell={info.einzel.fach_id} />{/if}
         <div class="knoepfe fertigleiste">
           <button class="knopf haupt gross" disabled={arbeitet || !fachId || fachId === info.einzel.fach_id} onclick={umlagern}>
-            {fachId && fachId !== info.einzel.fach_id ? `Nach ${fachName(fachId)} umlagern` : 'Neues Fach wählen'}</button>
+            {fachId && fachId !== info.einzel.fach_id ? `Nach ${fachName(fachId)} umlagern` : 'Neuen Platz wählen'}</button>
         </div>
       {:else if info.einzel?.status === 'versand'}
         <p class="warnung">Dieses Gerät liegt im Versandregal ({info.einzel.fach}) und geht an flex|pos.</p>
@@ -241,7 +242,7 @@
           {:else if gleichesZurueck}
             <p>Das ist <b>dasselbe Gerät</b>, das rausgegeben wurde{info.einzel.letzter_fach ? ` (vorher ${info.einzel.letzter_fach})` : ''}.</p>
             <div class="platz">
-              <span>Vorausgewählt ist der alte Platz – zum Ändern einfach ein anderes Regal und Fach wählen:</span>
+              <span>Vorausgewählt ist der alte Platz – zum Ändern einfach einen anderen Platz wählen:</span>
               {#if regale.length}<FachWahl {regale} raum={lagerplan?.raum} elemente={lagerplan?.elemente ?? []} bind:wert={fachId} />{/if}
             </div>
             <div class="knoepfe fertigleiste">
@@ -256,13 +257,13 @@
                 <button class="knopf gross" disabled={arbeitet || !info.versand_fach} onclick={() => ausfuehren('versand')}>
                   Altgerät → Versand{info.versand_fach ? ` (${info.versand_fach})` : ''}</button>
               </div>
-              <p class="grau">Neues Gerät für den Bestand? Dann unten Regal und Fach wählen und bestätigen.</p>
+              <p class="grau">Neues Gerät für den Bestand? Dann unten den Platz wählen und bestätigen.</p>
             {:else}
               <label class="menge">Anzahl <input class="txt" type="number" min="1" max="999" bind:value={menge} /></label>
-              <p class="grau">Ohne Seriennummer wird nur die Stückzahl gezählt. Regal und Fach wählen und bestätigen.</p>
+              <p class="grau">Ohne Seriennummer wird nur die Stückzahl gezählt. Platz wählen und bestätigen.</p>
             {/if}
             <div class="platz">
-              <span>Platz für „Neues Gerät“ – jedes Regal und Fach ist wählbar{plaetze.length ? ', Vorschläge:' : ':'}</span>
+              <span>Platz für „Neues Gerät“ – jedes Fach und jede Stellfläche ist wählbar{plaetze.length ? ', Vorschläge:' : ':'}</span>
               {#if plaetze.length}
                 <div class="vorschlaege">
                   {#each plaetze as p (p.fach_id)}
@@ -282,7 +283,7 @@
               <div class="platz">
                 <span>„Versand“ ist gesperrt, weil noch kein Versandregal festgelegt ist. Jetzt festlegen:</span>
                 <div class="knoepfe">
-                  <select bind:value={versandRegalWahl}><option value="">Regal wählen …</option>{#each regale as r (r.id)}<option value={r.id}>{r.name}</option>{/each}</select>
+                  <select bind:value={versandRegalWahl}><option value="">Platz wählen …</option>{#each regale as r (r.id)}<option value={r.id}>{istStell(r) ? `Stellfläche ${r.name}` : `Regal ${r.name}`}</option>{/each}</select>
                   <button class="knopf klein haupt" disabled={!versandRegalWahl} onclick={versandRegalSetzen}>Als Versandregal festlegen</button>
                 </div>
               </div>

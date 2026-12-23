@@ -4,6 +4,7 @@
 // Alle Maße in cm, Koordinaten im Grundriss (x nach rechts, y nach vorne).
 
 import { istWand, wandPunkt } from './elementtypen.js';
+import { istStell } from './fachlage.js';
 
 const ZELLE = 10;
 
@@ -187,9 +188,11 @@ const laenge = (p) => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][
  * Weg vom Eingang zu einem Fach planen.
  * @returns {{ok, punkte, laenge, blick, fach, griffHoehe, start}}  punkte in cm (Grundriss)
  */
-export function wegPlanen({ raum, regale, elemente, ziel }) {
-  const regal = regale.find((r) => r.id === ziel.regal_id);
+export function wegPlanen({ raum, regale: alle, elemente, ziel }) {
+  const regal = alle.find((r) => r.id === ziel.regal_id);
   if (!regal) return null;
+  // Leere Stellflächen kann man überqueren, belegte nicht
+  const regale = alle.filter((r) => !istStell(r) || r === regal || r.faecherliste?.some((f) => f.stueck));
   const start = startPunkt(raum, elemente);
   const ax = regalAchsen(regal);
   const breite = Number(regal.breite), tiefe = Number(regal.tiefe);
@@ -198,11 +201,13 @@ export function wegPlanen({ raum, regale, elemente, ziel }) {
   const innen = Number(regal.ebenen) > 1 ? Number(regal.ebenen) - 1 : 1;
   const fachH = Number(regal.hoehe) / innen;
   const obenAuf = Number(regal.ebenen) > 1 && Number(ziel.ebene) === Number(regal.ebenen);
-  const griffHoehe = obenAuf ? Number(regal.hoehe) + 15 : fachH * (Number(ziel.ebene) - 0.5);
+  const griffHoehe = istStell(regal) ? 60 : obenAuf ? Number(regal.hoehe) + 15 : fachH * (Number(ziel.ebene) - 0.5);
 
-  // Standpunkte vor dem Regal (bei Durchgangsregalen auch dahinter)
-  const seiten = [1];
-  if (regal.zugang === 'beidseitig') seiten.push(-1);
+  // Standpunkte vor dem Regal (bei Durchgangsregalen auch dahinter, bei Stellflächen ringsum):
+  // [Seite, Richtung nach außen, halbe Ausdehnung in diese Richtung]
+  const seiten = [[1, ax.n, tiefe / 2]];
+  if (regal.zugang === 'beidseitig' || istStell(regal)) seiten.push([-1, ax.n.map((v) => -v), tiefe / 2]);
+  if (istStell(regal)) seiten.push([1, ax.u, breite / 2], [1, ax.u.map((v) => -v), breite / 2]);
 
   // alles, was zwischen Standpunkt und Fach nicht im Weg sein darf (außer dem Zielregal selbst)
   const hindernisse = [...regale.filter((r) => r.id !== regal.id), ...(elemente ?? []).filter((e) => !istWand(e))].map(rechteckVon);
@@ -212,15 +217,15 @@ export function wegPlanen({ raum, regale, elemente, ziel }) {
     const g = rasterBauen(raum, regale, elemente, abstand);
     const s = freieZelle(g, zelleVon(g, start.punkt));
     if (!s) continue;
-    for (const seite of seiten) {
-      const vor = tiefe / 2 + abstand + 15;
-      const stand = [fach[0] + ax.n[0] * vor * seite, fach[1] + ax.n[1] * vor * seite];
+    for (const [seite, n, halb] of seiten) {
+      const vor = halb + abstand + 15;
+      const stand = [fach[0] + n[0] * vor, fach[1] + n[1] * vor];
       const z = freieZelle(g, zelleVon(g, stand));
       if (!z) continue;
       // Der Standpunkt muss wirklich direkt vor dem Fach liegen: nah genug zum Greifen und
       // ohne Werkbank, Regal oder Hindernis dazwischen. Sonst ist diese Seite zugestellt.
       const standPunkt = mitteVon(z);
-      const flaeche = [fach[0] + ax.n[0] * (tiefe / 2) * seite, fach[1] + ax.n[1] * (tiefe / 2) * seite];
+      const flaeche = [fach[0] + n[0] * halb, fach[1] + n[1] * halb];
       const reichweite = abstand + 15 + 45; // Standabstand + Armlänge
       if (Math.hypot(standPunkt[0] - flaeche[0], standPunkt[1] - flaeche[1]) > reichweite) continue;
       const imWeg = hindernisse.some((h) => streckeSchneidet(standPunkt, flaeche, h));
@@ -231,7 +236,7 @@ export function wegPlanen({ raum, regale, elemente, ziel }) {
       punkte = [start.punkt, ...punkte.slice(1, -1), mitteVon(z)];
       const l = laenge(punkte);
       if (!bester || l < bester.laenge) {
-        bester = { ok: true, punkte, laenge: l, blick: [-ax.n[0] * seite, -ax.n[1] * seite], seite };
+        bester = { ok: true, punkte, laenge: l, blick: [-n[0], -n[1]], seite: istStell(regal) ? 1 : seite };
       }
     }
     if (bester) break;

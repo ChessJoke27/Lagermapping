@@ -1,4 +1,5 @@
 <script>
+  import { istStell } from './fachlage.js';
   // Fach auswählen: erst Regal, dann das Fach in einer Vorderansicht des Regals.
   // raum/elemente optional: dann gibt es einen Grundriss zum Anklicken und eine 3D-Vorschau
   let { regale, wert = $bindable(null), aktuell = null, raum = null, elemente = [] } = $props();
@@ -36,6 +37,14 @@
     if (r && r.id !== regalId) regalId = r.id;
   });
 
+  let stellplaetze = $derived(regale.filter(istStell));
+  // Stellflächen haben nur einen Platz: Antippen wählt ihn direkt aus
+  function nehmen(r) {
+    regalId = r.id;
+    const f = istStell(r) && r.faecherliste[0];
+    if (f && f.id !== aktuell) wert = f.id;
+  }
+
   let regal = $derived(regale.find((r) => r.id === regalId));
   let zeilen = $derived.by(() => {
     if (!regal) return [];
@@ -56,27 +65,42 @@
         <rect class="raum" x="0" y="0" width={raum.breite} height={raum.tiefe} />
         {#each regale as r (r.id)}
           {@const m = masse(r)}
-          <g class="pregal" class:an={r.id === regalId} role="button" tabindex="0" onclick={() => (regalId = r.id)}
-            onkeydown={(e) => e.key === 'Enter' && (regalId = r.id)}>
+          <g class="pregal" class:stell={istStell(r)} class:an={r.id === regalId} role="button" tabindex="0" onclick={() => nehmen(r)}
+            onkeydown={(e) => e.key === 'Enter' && nehmen(r)}>
             <rect x={r.x} y={r.y} width={m.w} height={m.t} rx="3" />
             <text x={Number(r.x) + m.w / 2} y={Number(r.y) + m.t / 2} style="font-size: {Math.max(14, Math.min(34, m.w * 0.5, m.t * 0.7))}px">{r.name}</text>
           </g>
         {/each}
       </svg>
       <div class="planfuss">
-        <span>Grundriss von oben – Regal anklicken</span>
+        <span>Grundriss von oben – Regal{stellplaetze.length ? ' oder Stellfläche (gestrichelt)' : ''} anklicken</span>
       </div>
     </div>
   {/if}
 
   <div class="wahl regale">
-    {#each regale as r (r.id)}
-      <button type="button" class:an={r.id === regalId} onclick={() => (regalId = r.id)}>{r.name}</button>
+    {#each regale.filter((r) => !istStell(r)) as r (r.id)}
+      <button type="button" class:an={r.id === regalId} onclick={() => nehmen(r)}>{r.name}</button>
     {/each}
   </div>
+  {#if stellplaetze.length}
+    <div class="wahl regale">
+      <span class="gruppe">Stellflächen</span>
+      {#each stellplaetze as r (r.id)}
+        <button type="button" class:an={r.id === regalId} onclick={() => nehmen(r)}>{r.name}</button>
+      {/each}
+    </div>
+  {/if}
 
   {#if regal}
     {#if regal.beschreibung}<p class="beschr">{regal.beschreibung}</p>{/if}
+    {#if istStell(regal)}
+      {@const f = regal.faecherliste[0]}
+      <button type="button" class="fach stellplatz" class:an={f.id === wert} class:aktuell={f.id === aktuell} disabled={f.id === aktuell} onclick={() => (wert = f.id)}>
+        <span class="nr">{f.id === wert ? '✓ ' : ''}Stellfläche {regal.name} · auf dem Boden</span>
+        <span class="bel">{f.id === wert ? 'ausgewählt' : f.id === aktuell ? 'steht hier' : f.eintraege ? `${f.stueck} Geräte drauf` : 'leer'}</span>
+      </button>
+    {:else}
     <div class="regal" style="--spalten: {regal.faecher}">
       {#each zeilen as z (z.ebene)}
         <span class="ebene">F{z.ebene}</span>
@@ -99,6 +123,7 @@
       <span></span>
       <span class="boden" style="grid-column: span {regal.faecher}">Boden · Fächer von unten gezählt · Abschnitte von links (von vorne gesehen)</span>
     </div>
+    {/if}
   {/if}
 {/if}
 
@@ -123,6 +148,9 @@
   .plan .raum { fill: var(--flaeche); stroke: var(--linie-stark); stroke-width: 3; }
   .pregal { cursor: pointer; }
   .pregal rect { fill: color-mix(in srgb, var(--text) 10%, var(--flaeche)); stroke: var(--grau); stroke-width: 2; }
+  .pregal.stell rect { fill: color-mix(in srgb, var(--akzent) 14%, var(--flaeche)); stroke: var(--akzent); stroke-dasharray: 9 6; }
+  .gruppe { align-self: center; font-size: 13px; color: var(--grau); margin-right: 4px; }
+  .stellplatz { width: 100%; border-style: dashed; }
   .pregal:hover rect { fill: color-mix(in srgb, var(--text) 20%, var(--flaeche)); }
   .pregal.an rect { fill: #16a34a; stroke: #15803d; }
   .pregal text { fill: var(--text); text-anchor: middle; dominant-baseline: central; font-weight: 600; pointer-events: none; }

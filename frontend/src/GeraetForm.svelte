@@ -11,6 +11,8 @@
 
   let konzerne = $state([]);
   let regale = $state([]);
+  let lagerplan = $state(null);
+  const planLaden = () => api('/api/regale').then((d) => { lagerplan = d; return d.regale; });
   let namen = $state([]);
   let konzernId = $state(geraet?.konzern.id ?? null);
   let name = $state(geraet?.name ?? '');
@@ -39,7 +41,7 @@
   const FARBEN = ['#eab308', '#1d4ed8', '#16a34a', '#dc2626', '#9333ea', '#ea580c', '#0891b2', '#db2777', '#4d7c0f', '#64748b'];
 
   async function laden() {
-    [konzerne, regale, namen] = await Promise.all([api('/api/konzerne'), api('/api/regale').then((d) => d.regale), api('/api/geraetenamen')]);
+    [konzerne, regale, namen] = await Promise.all([api('/api/konzerne'), planLaden(), api('/api/geraetenamen')]);
   }
   onMount(laden);
 
@@ -48,7 +50,7 @@
     !name.trim() ? 'Bitte den Gerätenamen eingeben.' :
     !(anzahl >= 1) ? 'Die Anzahl muss mindestens 1 sein.' :
     snOffen ? 'Bitte wählen, welche Geräte fehlen.' :
-    neu && !fachId ? 'Bitte ein Fach wählen.' : ''
+    neu && !fachId ? 'Bitte einen Platz wählen.' : ''
   );
 
   async function konzernAnlegen() {
@@ -77,7 +79,7 @@
           zuletzt = [{ name, anzahl }, ...zuletzt].slice(0, 5);
           geaendert();
           name = ''; anzahl = 1; notiz = '';
-          [regale, namen] = await Promise.all([api('/api/regale').then((d) => d.regale), api('/api/geraetenamen')]);
+          [regale, namen] = await Promise.all([planLaden(), api('/api/geraetenamen')]);
           namensFeld?.focus();
         }
       } else {
@@ -145,7 +147,7 @@
 
   {#if neu}
     <div class="feld">
-      <span>Fach</span>
+      <span>Platz (Regalfach oder Stellfläche)</span>
       {#if vorschlaege.length}
         <div class="vorschlaege">
           <small>Vorschläge:</small>
@@ -156,7 +158,7 @@
           {/each}
         </div>
       {/if}
-      <FachWahl {regale} bind:wert={fachId} />
+      <FachWahl {regale} raum={lagerplan?.raum} elemente={lagerplan?.elemente} bind:wert={fachId} />
     </div>
   {/if}
 
@@ -164,7 +166,7 @@
     <div class="zuletzt">
       <b>Gerade eingelagert:</b>
       {#each zuletzt as z}<span>{z.anzahl} × {z.name}</span>{/each}
-      <small>Firma und Fach bleiben gewählt – einfach das nächste Gerät eintippen.</small>
+      <small>Firma und Platz bleiben gewählt – einfach das nächste Gerät eintippen.</small>
     </div>
   {/if}
 

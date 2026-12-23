@@ -211,6 +211,11 @@ MIGRATIONEN = [
     CREATE INDEX einzelgeraet_status ON einzelgeraet(status);
     CREATE INDEX einzelgeraet_sn ON einzelgeraet(seriennummer);
     """,
+    # v8: Stellflächen – fester Platz auf dem Boden für Pakete, die in kein Regal passen.
+    #     Sie sind ein „Regal“ mit genau einem Fach; dadurch gilt für sie alles, was für Fächer gilt.
+    """
+    ALTER TABLE regal ADD COLUMN art TEXT NOT NULL DEFAULT 'regal';
+    """,
 ]
 
 BILDER_ORDNER = DATEN_ORDNER / "bilder"
@@ -236,6 +241,13 @@ def verbindung() -> Iterator[sqlite3.Connection]:
         raise
     finally:
         con.close()
+
+
+def platz_kurz(art: str, name: str, ebene: int, spalte: int, faecher: int) -> str:
+    """Kurzname eines Lagerplatzes: „R3-F2“, bei unterteilten Fächern „R3-F2-A1“, bei Stellflächen nur „S1“."""
+    if art == "stellflaeche":
+        return name
+    return f"{name}-F{ebene}" + (f"-A{spalte}" if faecher > 1 else "")
 
 
 def migrieren() -> int:

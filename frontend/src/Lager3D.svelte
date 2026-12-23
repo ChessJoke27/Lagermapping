@@ -11,7 +11,7 @@
   import * as T3 from './oberflaechen.js';
   import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
   import { ui, api } from './zustand.svelte.js';
-  import { obenDrauf, innenFaecher } from './fachlage.js';
+  import { obenDrauf, innenFaecher, istStell, platzName } from './fachlage.js';
   import { TYPEN, istWand, wandPunkt, wandLaenge, scharnierAmAnfang, schwenkRichtung } from './elementtypen.js';
 
   let {
@@ -148,6 +148,10 @@
         x += b + 0.012;
       }
     }
+    kartonsZeichnen(g, liste, r.zugang === 'beidseitig', mats);
+  }
+
+  function kartonsZeichnen(g, liste, beidseitig, mats) {
     if (!liste.length) return;
     const grund = { color: 0xffffff, roughness: .92, metalness: 0 };
     const seite = new THREE.MeshStandardMaterial({ ...grund, map: T3.kartonSeite() });
@@ -156,7 +160,7 @@
     const matB = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .6, map: T3.aufkleber() });
     mats.push(seite, deckel, matE, matB);
     const kiste = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), [seite, seite, deckel, deckel, seite, seite], liste.length);
-    const seiten = r.zugang === 'beidseitig' ? [1, -1] : [1];
+    const seiten = beidseitig ? [1, -1] : [1];
     const streifen = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), matE, liste.length * seiten.length);
     const etikett = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), matB, liste.length * seiten.length);
     const o = new THREE.Object3D(), c = new THREE.Color(), v = new THREE.Vector3(), oben = new THREE.Vector3(0, 1, 0);
@@ -164,7 +168,7 @@
       o.rotation.set(0, k.dreh, 0); o.position.set(k.x, k.y, k.z); o.scale.set(k.b, k.h, k.t); o.updateMatrix();
       kiste.setMatrixAt(i, o.matrix);
       kiste.setColorAt(i, k.ziel ? c.set(0xe04347) : c.setHSL(0.083 + k.ton * 0.012, 0.36, (ui.dunkel ? 0.46 : 0.56) + k.ton * 0.12));
-      const eb = Math.min(0.13, k.b * 0.62), eh = Math.min(0.085, k.h * 0.42), sh = eh * 0.34;
+      const eb = Math.min(k.gross ? 0.24 : 0.13, k.b * 0.62), eh = Math.min(k.gross ? 0.16 : 0.085, k.h * 0.42), sh = eh * 0.34;
       seiten.forEach((sz, j) => {
         const n = i * seiten.length + j;
         const setzen = (mesh, dy, hh, vor) => {
@@ -192,7 +196,82 @@
     gruppe.add(m);
   }
 
+  // ------------------------------------------------------------ Stellflächen: Markierung auf dem Boden, darauf große Pakete
+
+  const stellBelegt = (r) => r.faecherliste?.reduce((n, f) => n + f.stueck, 0) ?? 0;
+  const PAKET = 0.62; // Höhe eines großen Pakets in m
+  /** Wie hoch ist das, was hier steht? (Regal: Regalhöhe, Stellfläche: Paketstapel) */
+  function bauhoehe(r) {
+    if (!istStell(r)) return r.hoehe * CM;
+    const n = stellBelegt(r);
+    return !n ? 0.12 : n > stellRaster(r, n).length ? PAKET * 1.75 : PAKET;
+  }
+  /** Greifhöhe des Ziels über dem Boden */
+  function zielHoehe(r, ebene) {
+    const h = bauhoehe(r);
+    if (istStell(r)) return h / 2;
+    return obenDrauf(r, ebene) ? h + 0.2 : (h / innenFaecher(r)) * (ebene - 0.5);
+  }
+  /** Stellplätze auf der Fläche: so wenige wie nötig, damit einzelne Pakete groß wirken */
+  function stellRaster(r, n) {
+    const w = r.breite * CM - 0.1, t = r.tiefe * CM - 0.1;
+    const maxA = Math.max(1, Math.floor(w / 0.45)), maxB = Math.max(1, Math.floor(t / 0.45));
+    let a = 1, b = 1;
+    while (a * b < n && (a < maxA || b < maxB)) { if (b >= maxB || (a < maxA && w / a >= t / b)) a++; else b++; }
+    const plaetze = [];
+    for (let j = 0; j < b; j++) for (let i = 0; i < a; i++) plaetze.push({ x: -w / 2 + (w / a) * (i + 0.5), z: t / 2 - (t / b) * (j + 0.5), b: Math.min(1, w / a), t: Math.min(0.9, t / b) });
+    return plaetze;
+  }
+
+  function stellflaecheBauen(r, istZiel, istMarkiert) {
+    const g = new THREE.Group();
+    const w = r.breite * CM, t = r.tiefe * CM, h = bauhoehe(r);
+    const farbe = istZiel ? ROT : istMarkiert ? 0xffffff : 0xe3b23c;
+    // Klebeband-Rahmen und leichte Tönung
+    const band = new THREE.MeshStandardMaterial({ color: farbe, roughness: .7, emissive: farbe, emissiveIntensity: istZiel ? .5 : ui.dunkel ? .18 : .05 });
+    const d = 0.05;
+    for (const sz of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.006, d), band); m.position.set(0, 0.007, sz * (t / 2 - d / 2)); m.receiveShadow = true; g.add(m); }
+    for (const sx of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(d, 0.006, t - 2 * d), band); m.position.set(sx * (w / 2 - d / 2), 0.007, 0); m.receiveShadow = true; g.add(m); }
+    const ton = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * d, t - 2 * d), new THREE.MeshBasicMaterial({ color: farbe, toneMapped: false, transparent: true, opacity: istZiel ? .22 : .1, depthWrite: false }));
+    ton.rotation.x = -Math.PI / 2; ton.position.y = 0.008; g.add(ton);
+
+    const mats = [], liste = [], n = stellBelegt(r);
+    const f = r.faecherliste?.[0];
+    if (n && f) {
+      const plaetze = stellRaster(r, n), rnd = zufall(f.id * 3 + 7);
+      const farbeVon = (i) => { let q = (i + 0.5) / Math.min(n, plaetze.length * 2) * n, c = '#a1a1aa'; for (const [fc, m] of f.firmen ?? []) { c = fc; if ((q -= m) <= 0) break; } return c; };
+      for (let i = 0; i < Math.min(n, plaetze.length * 2); i++) {
+        const p = plaetze[i % plaetze.length], oben = i >= plaetze.length;
+        const hh = oben ? PAKET * (0.5 + rnd() * 0.2) : PAKET * (0.86 + rnd() * 0.14);
+        const k = oben ? 0.7 : 0.84;
+        const unten = oben ? liste[i - plaetze.length].h : 0;
+        liste.push({ gross: true, dreh: (rnd() - 0.5) * 0.12, x: p.x, z: p.z, y: 0.01 + unten + hh / 2, b: p.b * k, t: p.t * k, h: hh, farbe: farbeVon(i), ton: rnd(), ziel: istZiel });
+      }
+      kartonsZeichnen(g, liste, true, mats);
+      kontakt(g, w - 0.1, t - 0.1);
+    }
+    if (istZiel) {
+      const hoch = Math.max(h + 0.06, 0.4);
+      const fach = new THREE.Mesh(new THREE.BoxGeometry(w, hoch, t), new THREE.MeshBasicMaterial({ toneMapped: false, color: ROT, transparent: true, opacity: .16, depthWrite: false }));
+      fach.position.y = hoch / 2; fach.renderOrder = 6; g.add(fach);
+      zielObjekte.push({ art: 'fach', obj: fach });
+      const schein = new THREE.PointLight(0xff4a3d, ui.dunkel ? 1.6 : .5, 1.8, 2);
+      schein.position.set(0, hoch + 0.25, t / 2 + 0.2); g.add(schein);
+    }
+    g.position.copy(mitte(r));
+    g.rotation.y = (-Number(r.drehung) * Math.PI) / 180;
+    scene.add(g);
+    const name = istZiel ? schild(platzName(r), { farbe: '#dc2626', schrift: '#ffffff', groesse: 0.36, rang: 9 })
+      : schild(r.name, ui.dunkel ? { farbe: '#26262b', schrift: '#e3b23c', groesse: 0.24 } : { schrift: '#8a6414', groesse: 0.24 });
+    name.position.set(g.position.x, h + (istZiel ? 0.45 : 0.22), g.position.z);
+    scene.add(name);
+    const { bw, bt } = grundmasse(r);
+    const kasten = new THREE.Box3(new THREE.Vector3(Number(r.x) * CM, 0, Number(r.y) * CM), new THREE.Vector3((Number(r.x) + bw) * CM, h, (Number(r.y) + bt) * CM));
+    regalObjekte.push({ r, gruppe: g, kasten, mats, deckung: 1, istZiel });
+  }
+
   function regalBauen(r, istZiel, istMarkiert) {
+    if (istStell(r)) return stellflaecheBauen(r, istZiel, istMarkiert);
     const g = new THREE.Group();
     const w = r.breite * CM, t = r.tiefe * CM, h = r.hoehe * CM;
     const matPfosten = new THREE.MeshStandardMaterial({ color: istMarkiert ? (ui.dunkel ? 0xc9a46b : 0x18181b) : 0x4d5866, roughness: .42, metalness: .55 });
@@ -722,8 +801,7 @@
     const zr = regalObjekte.find((o) => o.istZiel);
     const punkte = [];
     if (zr && ziel) {
-      const h = zr.r.hoehe * CM, m = mitte(zr.r);
-      punkte.push(m.clone().setY(obenDrauf(zr.r, ziel.ebene) ? h + 0.2 : (h / innenFaecher(zr.r)) * (ziel.ebene - 0.5)));
+      punkte.push(mitte(zr.r).setY(zielHoehe(zr.r, ziel.ebene)));
       if (weg?.punkte?.length && wegModus !== 'aus') { const e = weg.punkte.at(-1); for (const y of [0.02, 1.3]) punkte.push(new THREE.Vector3(e[0] * CM, y, e[1] * CM)); }
     }
     for (const o of regalObjekte) {
@@ -771,8 +849,8 @@
     if (zielRegal) {
       const v = vorderseite(zielRegal);
       const m = mitte(zielRegal);
-      const h = zielRegal.hoehe * CM;
-      const fachHoehe = ziel ? (obenDrauf(zielRegal, ziel.ebene) ? h + 0.2 : (h / innenFaecher(zielRegal)) * (ziel.ebene - 0.5)) : h * 0.6;
+      const h = bauhoehe(zielRegal);
+      const fachHoehe = ziel ? zielHoehe(zielRegal, ziel.ebene) : h * 0.6;
       // Diese Punkte müssen im Bild sein: Regal mit Schild und (falls gezeigt) der ganze Weg
       const kasten = regalObjekte.find((o) => o.r.id === zielRegal.id).kasten;
       const muss = [];
@@ -788,14 +866,18 @@
           const k = new THREE.Box3(new THREE.Vector3(e.x * CM, 0, e.y * CM), new THREE.Vector3((Number(e.x) + bw) * CM, e.hoehe * CM, (Number(e.y) + bt) * CM));
           return [k, k];
         })];
-      const winkel0 = Math.atan2(seite.x, seite.z);
+      let winkel0 = Math.atan2(seite.x, seite.z);
+      if (istStell(zielRegal)) { // auf die lange Seite schauen, von der Raummitte aus
+        const { bw: sb, bt: st } = grundmasse(zielRegal);
+        winkel0 = sb >= st ? (m.z < bt / 2 ? 0 : Math.PI) : (m.x < bw / 2 ? Math.PI / 2 : -Math.PI / 2);
+      }
       let beste = null;
-      for (const hoehenwinkel of [38, 48, 58, 68]) for (const dreh of [0, 15, -15, 30, -30, 45, -45, 60, -60]) {
+      for (const hoehenwinkel of [38, 48, 58, 68]) for (const dreh of [0, 15, -15, 30, -30, 45, -45, 60, -60, ...(istStell(zielRegal) ? [90, -90, 120, -120, 150, -150, 180] : [])]) {
         const a = winkel0 + (dreh * Math.PI) / 180, e = (hoehenwinkel * Math.PI) / 180;
         const richtung = new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
         const lage = einpassen(richtung, muss);
         const verdeckt = sicht.reduce((n, q, i) => n + sichtSperren.filter((k) => strahlTrifft(lage.pos, q, k)).length * (i ? 2 : 3), 0);
-        const wert = verdeckt * 1.2 + Math.abs(dreh) / 40 + Math.abs(hoehenwinkel - 45) / 14 + lage.abstand * 0.12;
+        const wert = verdeckt * 1.2 + Math.abs(dreh) / (istStell(zielRegal) ? 160 : 40) + Math.abs(hoehenwinkel - 45) / 14 + lage.abstand * 0.12 + (istStell(zielRegal) ? lage.pos.distanceTo(sicht[0]) * 0.3 : 0);
         if (!beste || wert < beste.wert) beste = { ...lage, wert };
       }
       kamera.position.copy(beste.pos);
@@ -1080,11 +1162,11 @@
   </div>
   {#if auswahl}
     <aside class="inhalt" class:links={fensterLinks}>
-      <header><b>{auswahl.name}</b><span>{(auswahl.faecherliste ?? []).reduce((n, f) => n + f.stueck, 0)} Stück</span>
+      <header><b>{istStell(auswahl) ? `Stellfläche ${auswahl.name}` : auswahl.name}</b><span>{(auswahl.faecherliste ?? []).reduce((n, f) => n + f.stueck, 0)} Stück</span>
         <button onclick={() => zeigeRegal(null)} aria-label="Schließen">✕</button></header>
       {#each inhalt as { f, geraete } (f.id)}
         <section class:ziel={ziel && auswahl.id === ziel.regal_id && f.ebene === ziel.ebene && f.spalte === ziel.spalte}>
-          <h5>Fach {f.ebene}{auswahl.ebenen > 1 && f.ebene === auswahl.ebenen ? ' · oben drauf' : ''}<span>{f.stueck || 'leer'}</span></h5>
+          <h5>{#if istStell(auswahl)}Auf dem Boden{:else}Fach {f.ebene}{/if}{auswahl.ebenen > 1 && f.ebene === auswahl.ebenen ? ' · oben drauf' : ''}<span>{f.stueck || 'leer'}</span></h5>
           {#each geraete.slice(0, 4) as g (g.id)}<p><i style="background:{g.konzern.farbe}"></i><span>{g.name}</span><em>{g.anzahl}</em></p>{/each}
           {#if geraete.length > 4}<details><summary>+ {geraete.length - 4} weitere</summary>{#each geraete.slice(4) as g (g.id)}<p><i style="background:{g.konzern.farbe}"></i><span>{g.name}</span><em>{g.anzahl}</em></p>{/each}</details>{/if}
         </section>

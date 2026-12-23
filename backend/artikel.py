@@ -149,7 +149,7 @@ def platz(konzern_id: int, name: str = "", bereich: str = "") -> list:
         for r in con.execute("SELECT fach_id, COUNT(*) AS n FROM geraet WHERE konzern_id=? AND anzahl>0 "
                              "GROUP BY fach_id ORDER BY n DESC LIMIT 3", (konzern_id,)):
             dazu(r[0], "Fach dieser Firma", 2)
-        for r in con.execute("SELECT f.id FROM fach f JOIN regal r ON r.id=f.regal_id WHERE f.id NOT IN "
+        for r in con.execute("SELECT f.id FROM fach f JOIN regal r ON r.id=f.regal_id WHERE r.art='regal' AND f.id NOT IN "
                              "(SELECT fach_id FROM geraet WHERE anzahl>0) ORDER BY r.name, f.ebene LIMIT 3"):
             dazu(r[0], "noch nichts drin", 3)
     return sorted(vorschlaege.values(), key=lambda v: (v["rang"], v["eintraege"]))[:6]

@@ -8,6 +8,7 @@
   import GeraetForm from './GeraetForm.svelte';
   import ArtikelForm from './ArtikelForm.svelte';
   import SnWahl from './SnWahl.svelte';
+  import { platzName, istStell } from './fachlage.js';
   import ArtikelBild from './ArtikelBild.svelte';
   import { wegPlanen } from './wegsuche.js';
   import { admin, api, aktion, melden, bestaetigen, geaendert } from './zustand.svelte.js';
@@ -55,7 +56,7 @@
     if (!zielFach || !lager) return '';
     for (const r of lager.regale) {
       const f = r.faecherliste.find((f) => f.id === zielFach);
-      if (f) return `${r.name} · Fach ${f.ebene}${r.faecher > 1 ? ` · Abschnitt ${f.spalte}` : ''}`;
+      if (f) return platzName(r, f.ebene, f.spalte);
     }
     return '';
   });
@@ -134,13 +135,13 @@
   {:else if g && lager}
     <div class="raster">
       <div class="links">
-        <section class="ort" aria-label="Hier liegt es">
-          <div class="regal"><span>Regal</span><b>{g.regal.name}</b></div>
-          <div><span>Fach</span><b>{g.fach.ebene}</b></div>
+        <section class="ort" class:zwei={istStell(g.regal)} aria-label="Hier liegt es">
+          <div class="regal"><span>{istStell(g.regal) ? 'Stellfläche' : 'Regal'}</span><b>{g.regal.name}</b></div>
+          {#if !istStell(g.regal)}<div><span>Fach</span><b>{g.fach.ebene}</b></div>{/if}
           <div><span>Stück</span><b>{g.anzahl}</b></div>
         </section>
         <p class="ortstext">
-          {ganzOben ? 'Oben auf dem Regal' : `Fach ${g.fach.ebene} von unten`}{g.regal.faecher > 1 ? `, Abschnitt ${g.fach.spalte} von links` : ''}{#if g.regal.beschreibung}<br />Regal steht: {g.regal.beschreibung}{/if}{#if weg?.ok}<br />Etwa {(weg.laenge / 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} m vom Eingang{weg.seite === -1 ? ', von der Rückseite des Regals aus' : ''}{/if}
+          {istStell(g.regal) ? 'Steht auf dem Boden' : ganzOben ? 'Oben auf dem Regal' : `Fach ${g.fach.ebene} von unten`}{g.regal.faecher > 1 ? `, Abschnitt ${g.fach.spalte} von links` : ''}{#if g.regal.beschreibung}<br />{istStell(g.regal) ? 'Wo' : 'Regal steht'}: {g.regal.beschreibung}{/if}{#if weg?.ok}<br />{weg.laenge < 100 ? 'Direkt am Eingang' : `Etwa ${(weg.laenge / 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} m vom Eingang`}{weg.seite === -1 ? ', von der Rückseite des Regals aus' : ''}{/if}
         </p>
 
         {#if modus === 'ansicht'}
@@ -220,13 +221,13 @@
               </div>
             {/if}
             <SnWahl nummern={g.seriennummern} gesamt={g.anzahl} {menge} bind:wahl={snWahl} bind:offen={snOffen} frage="Welche ziehen um?" />
-            <p class="grau">Neues Fach wählen:</p>
+            <p class="grau">Neuen Platz wählen:</p>
             <FachWahl regale={lager.regale} raum={lager.raum} elemente={lager.elemente} bind:wert={zielFach} aktuell={g.fach.id} />
             <div class="reihe">
               <button class="knopf" onclick={() => (modus = 'ansicht')}>Abbrechen</button>
               <button class="knopf haupt" onclick={umlagern}
                 disabled={arbeitet || snOffen || !zielFach || !(menge >= 1 && menge <= g.anzahl)}>
-                {zielFach ? `Nach ${zielText}` : 'Fach wählen'}
+                {zielFach ? `Nach ${zielText}` : 'Platz wählen'}
               </button>
             </div>
           </div>
@@ -273,6 +274,7 @@
 
   /* Regal, Fach, Stück: auf einen Blick, auch aus zwei Metern Entfernung */
   .ort { display: grid; grid-template-columns: 1.35fr 1fr 1fr; border: 1px solid var(--linie-stark); border-radius: var(--r); overflow: hidden; }
+  .ort.zwei { grid-template-columns: 1.4fr 1fr; }
   .ort > div { padding: 10px 14px 12px; }
   .ort > div + div { border-left: 1px solid var(--linie); }
   .ort span { display: block; font-size: 12.5px; color: var(--grau); }

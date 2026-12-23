@@ -63,7 +63,7 @@
 
   <section class="karte">
     <h3>Regalschilder</h3>
-    <p class="grau">Ein großes Schild pro Regal (A4 quer) mit Regalname, Standort und Fachübersicht – zum Aufhängen oben am Regal.</p>
+    <p class="grau">Ein großes Schild pro Regal oder Stellfläche (A4 quer) mit Name, Standort und Fachübersicht – zum Aufhängen am Regal oder über der Stellfläche.</p>
     <div class="wahl">
       <button class:an={regalWahl.length === 0} onclick={() => (regalWahl = [])}>Alle Regale</button>
       {#each regale as r (r.id)}

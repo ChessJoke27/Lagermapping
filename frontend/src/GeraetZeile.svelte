@@ -1,6 +1,7 @@
 <script>
   // Ein Gerät im Suchergebnis: Gesamtzahl und alle Plätze in einer Zeile.
   import ArtikelBild from './ArtikelBild.svelte';
+  import { istStell } from './fachlage.js';
   let { g, begriff = '', oeffnen } = $props();
   // Gesuchte Wörter hervorheben (Text wird vorher sicher maskiert)
   const ersetzen = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
@@ -26,7 +27,7 @@
   <div class="plaetze">
     {#each g.plaetze as p (p.id)}
       <button onclick={() => oeffnen(p.id)} title={p.regal.beschreibung}>
-        <b>{p.regal.name}</b><span>Fach {p.fach.ebene}{oben(p) ? ' (oben drauf)' : ''}{p.regal.faecher > 1 ? ` · Abschnitt ${p.fach.spalte}` : ''}</span>
+        <b>{p.regal.name}</b><span>{#if istStell(p.regal)}Stellfläche{:else}Fach {p.fach.ebene}{oben(p) ? ' (oben drauf)' : ''}{p.regal.faecher > 1 ? ` · Abschnitt ${p.fach.spalte}` : ''}{/if}</span>
         {#if g.plaetze.length > 1}<em>{p.anzahl}</em>{/if}<i>›</i>
       </button>
     {/each}

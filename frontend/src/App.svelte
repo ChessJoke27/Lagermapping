@@ -183,7 +183,7 @@
     if (!a.bestand) return melden(`${a.name} (${a.konzern.name}) ist gerade nicht im Lager.`, 'fehler');
     const voll = await api(`/api/artikel/${a.id}`);
     if (voll.faecher.length === 1) { detailStart = 'entnahme'; detailId = voll.faecher[0].geraet_id; }
-    else { ansicht = 'suche'; suchen(a.name); melden(`${a.name} liegt in ${voll.faecher.length} Fächern.`); }
+    else { ansicht = 'suche'; suchen(a.name); melden(`${a.name} liegt an ${voll.faecher.length} Plätzen.`); }
   }
 
   // QR-Code auf dem Fachetikett mit der iPad-Kamera gescannt: …/#fach=123
@@ -388,7 +388,7 @@
           <h2 class="abschnitt">So geht's</h2>
           <ol class="hilfe tafel">
             <li><b>Gerät suchen</b> – Namen eintippen oder den Barcode scannen.</li>
-            <li><b>Platz ablesen</b> – Regal und Fach werden im Lagerplan rot gezeigt, mit Weg vom Eingang.</li>
+            <li><b>Platz ablesen</b> – Regal und Fach (oder die Stellfläche) werden im Lagerplan rot gezeigt, mit Weg vom Eingang.</li>
             <li><b>Entnehmen</b> – im Gerät auf „Gerät entnehmen“ tippen, damit der Bestand stimmt.</li>
           </ol>
         {/if}

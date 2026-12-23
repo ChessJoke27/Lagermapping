@@ -85,7 +85,7 @@ def liste(konzerne: str = Query("alle"), nach: str = Query("konzern")) -> HTMLRe
     ids = _ids(konzerne)
     with db.verbindung() as con:
         sql = ("SELECT k.id AS kid, k.name AS konzern, k.farbe, g.name, g.anzahl, g.notiz, r.name AS regal,"
-               " r.beschreibung, f.ebene, f.spalte, r.faecher, COALESCE(a.beschreibung, '') AS was"
+               " r.beschreibung, r.art, r.ebenen, f.ebene, f.spalte, r.faecher, COALESCE(a.beschreibung, '') AS was"
                " FROM geraet g JOIN konzern k ON k.id=g.konzern_id JOIN fach f ON f.id=g.fach_id"
                " JOIN regal r ON r.id=f.regal_id"
                " LEFT JOIN artikel a ON a.konzern_id=g.konzern_id AND a.name=g.name WHERE g.anzahl > 0")
@@ -104,7 +104,7 @@ def liste(konzerne: str = Query("alle"), nach: str = Query("konzern")) -> HTMLRe
     for (konzern, farbe), eintraege in gruppen.items():
         stueck = sum(e["anzahl"] for e in eintraege)
         zeilen = "".join(
-            f"<tr><td class='ort'>{escape(e['regal'])}</td><td>{e['ebene']}</td>"
+            f"<tr><td class='ort'>{escape(e['regal'])}</td><td>{'Boden' if e['art'] == 'stellflaeche' else e['ebene']}</td>"
             f"<td>{e['spalte'] if e['faecher'] > 1 else '–'}</td><td>{escape(e['name'])}"
             f"{'<div class=notiz>' + escape(e['notiz']) + '</div>' if e['notiz'] else ''}</td>"
             f"<td class='zahl'>{e['anzahl']}</td><td class='check'></td></tr>"
@@ -114,10 +114,10 @@ def liste(konzerne: str = Query("alle"), nach: str = Query("konzern")) -> HTMLRe
           <h1><i style="background:{escape(farbe)}"></i>{escape(konzern)}</h1>
           <p class="info">{len(eintraege)} Lagerplätze · {stueck} Geräte · Stand {heute}</p>
           <table>
-            <thead><tr><th>Regal</th><th>Fach</th><th>Abschnitt</th><th>Gerät</th><th>Anzahl</th><th>geprüft</th></tr></thead>
+            <thead><tr><th>Platz</th><th>Fach</th><th>Abschnitt</th><th>Gerät</th><th>Anzahl</th><th>geprüft</th></tr></thead>
             <tbody>{zeilen}</tbody>
           </table>
-          <p class="fuss">Fach = von unten gezählt · Abschnitt = von links, von vorne gesehen</p>
+          <p class="fuss">Fach = von unten gezählt, das oberste liegt oben auf dem Regal · Abschnitt = von links · Boden = Stellfläche</p>
         </section>""")
     if not teile:
         teile.append("<section><h1>Keine Geräte gefunden</h1></section>")
@@ -154,8 +154,9 @@ def _einraeumliste(rows) -> HTMLResponse:
     teile = []
     for regal, eintraege in gruppen.items():
         zeilen, letztes = [], None
+        boden = eintraege[0]["art"] == "stellflaeche"
         for e in eintraege:
-            fach = f"F{e['ebene']}" + (f"-A{e['spalte']}" if e["faecher"] > 1 else "")
+            fach = "Boden" if boden else f"F{e['ebene']}" + (f"-A{e['spalte']}" if e["faecher"] > 1 else "")
             neu = fach != letztes
             letztes = fach
             zeilen.append(
@@ -166,13 +167,13 @@ def _einraeumliste(rows) -> HTMLResponse:
         konz = sorted({e["konzern"] for e in eintraege})
         teile.append(f"""
         <section>
-          <h1>Regal {escape(regal)}</h1>
+          <h1>{'Stellfläche' if boden else 'Regal'} {escape(regal)}</h1>
           <p class="info">{', '.join(escape(k) for k in konz)} · {len(eintraege)} Posten · {sum(e['anzahl'] for e in eintraege)} Teile · Stand {heute}</p>
           <table>
             <thead><tr><th>Fach</th><th>Firma</th><th>Gerät</th><th>Anzahl</th><th>erledigt</th></tr></thead>
             <tbody>{''.join(zeilen)}</tbody>
           </table>
-          <p class="fuss">Oberstes Fach zuerst – so wie man vor dem Regal steht. Fach 1 = unten.</p>
+          <p class="fuss">{'Steht auf dem Boden.' if boden else 'Oberstes Fach zuerst (liegt oben auf dem Regal) – so wie man davor steht. Fach 1 = unten.'}</p>
         </section>""")
     css = """
       @page { size: A4; margin: 12mm; }
@@ -268,6 +269,14 @@ def regalschilder(regale: str = Query("alle")) -> HTMLResponse:
                 e=e, faecher="".join(f"<span>{'A' + str(s) if r['faecher'] > 1 else 'Fach ' + str(e)}</span>"
                                      for s in range(1, r["faecher"] + 1)))
             for e in range(r["ebenen"], 0, -1))
+        if r["art"] == "stellflaeche":
+            teile.append(f"""
+        <section>
+          <div class="name">{escape(r['name'])}</div>
+          <div class="beschr">{escape(r['beschreibung'])}</div>
+          <div class="stell">Stellfläche</div>
+        </section>""")
+            continue
         teile.append(f"""
         <section>
           <div class="name">{escape(r['name'])}</div>
@@ -281,6 +290,7 @@ def regalschilder(regale: str = Query("alle")) -> HTMLResponse:
       section:last-child { page-break-after: auto; }
       .name { font-size: 230px; font-weight: 900; line-height: 1; letter-spacing: -.02em; }
       .beschr { font-size: 28px; color: #334155; margin: 6px 0 22px; }
+      .stell { font-size: 44px; font-weight: 700; border: 5px dashed #0f172a; padding: 14px 34px; }
       .plan { display: inline-flex; flex-direction: column; gap: 4px; border-bottom: 4px solid #0f172a; padding-bottom: 6px; }
       .zeile { display: flex; gap: 4px; align-items: center; }
       .zeile b { width: 40px; font-size: 16px; }
@@ -289,7 +299,7 @@ def regalschilder(regale: str = Query("alle")) -> HTMLResponse:
       @media screen { section { border-bottom: 2px dashed #cbd5e1; } }
     """
     return _seite("Regalschilder", css, "".join(teile) or "<section>Keine Regale</section>",
-                  "Ein Schild pro Seite, A4 quer. Gut sichtbar oben am Regal anbringen.")
+                  "Ein Schild pro Seite, A4 quer. Gut sichtbar am Regal bzw. über der Stellfläche anbringen.")
 
 
 # ---------------------------------------------------------------- Fachetiketten
@@ -303,7 +313,7 @@ def fachetiketten(regale: str = Query("alle"), format: str = Query("3x8"), start
     ids = _ids(regale)
     with db.verbindung() as con:
         rows = con.execute(
-            "SELECT r.id, r.name, r.faecher, f.id AS fach_id, f.ebene, f.spalte FROM fach f JOIN regal r ON r.id=f.regal_id"
+            "SELECT r.id, r.name, r.art, r.faecher, f.id AS fach_id, f.ebene, f.spalte FROM fach f JOIN regal r ON r.id=f.regal_id"
             ).fetchall()
     rows = sorted(rows, key=lambda r: (natuerlich(r["name"]), -r["ebene"], r["spalte"]))
     if ids is not None:
@@ -312,9 +322,10 @@ def fachetiketten(regale: str = Query("alle"), format: str = Query("3x8"), start
     pro_bogen = fmt["sp"] * fmt["ze"]
     etiketten = [None] * (min(start, pro_bogen) - 1)  # schon verbrauchte Etiketten überspringen
     for r in rows:
-        teil = f"Fach {r['ebene']}" + (f" · Abschnitt {r['spalte']}" if r["faecher"] > 1 else "")
+        teil = ("Stellfläche" if r["art"] == "stellflaeche" else
+                f"Fach {r['ebene']}" + (f" · Abschnitt {r['spalte']}" if r["faecher"] > 1 else ""))
         text = (f"<div class='txt'><div class='r'>{escape(r['name'])}</div><div class='t'>{teil}</div>"
-                f"<div class='c'>{escape(r['name'])}-F{r['ebene']}" + (f"-A{r['spalte']}" if r["faecher"] > 1 else "") + "</div></div>")
+                f"<div class='c'>{escape(db.platz_kurz(r['art'], r['name'], r['ebene'], r['spalte'], r['faecher']))}</div></div>")
         etiketten.append((f"<div class='qr'>{_qr_svg(fach_qr_inhalt(r['fach_id']))}</div>" if qr else "") + text)
 
     boegen = []

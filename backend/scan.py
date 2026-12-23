@@ -334,7 +334,7 @@ class VersandRegal(BaseModel):
 def versandregal_setzen(d: VersandRegal) -> dict:
     with db.verbindung() as con:
         if d.regal_id and not con.execute("SELECT 1 FROM regal WHERE id=?", (d.regal_id,)).fetchone():
-            raise HTTPException(404, "Regal nicht gefunden.")
+            raise HTTPException(404, "Diesen Platz gibt es nicht mehr.")
         con.execute("INSERT OR REPLACE INTO einstellung(schluessel, wert) VALUES('versand_regal', ?)",
                     (str(d.regal_id or ""),))
     return {"ok": True}

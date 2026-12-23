@@ -4,6 +4,7 @@
   import { api, aktion, melden, bestaetigen, geaendert } from './zustand.svelte.js';
 
   import SnWahl from './SnWahl.svelte';
+  import { istStell } from './fachlage.js';
 
   let regale = $state([]);
   let regalId = $state(null);
@@ -55,7 +56,7 @@
 </script>
 
 <div class="karte">
-  <p class="grau">Regal wählen, Fach für Fach zählen und die gezählte Zahl eintragen. Stimmt alles: „Regal stimmt“.
+  <p class="grau">Regal oder Stellfläche wählen, Fach für Fach zählen und die gezählte Zahl eintragen. Stimmt alles: auf „stimmt – weiter“ klicken.
     Abweichungen werden erst mit „Übernehmen“ gespeichert.</p>
   <div class="wahl">
     {#each regale as r (r.id)}
@@ -69,7 +70,7 @@
   {:else}
     {#each faecher as f (f.fach.id)}
       <div class="fach">
-        <h4>Fach {f.fach.ebene}{f.regal.faecher > 1 ? ` · Abschnitt ${f.fach.spalte}` : ''}</h4>
+        <h4>{istStell(f.regal) ? `Stellfläche ${f.regal.name}` : `Fach ${f.fach.ebene}${f.regal.faecher > 1 ? ` · Abschnitt ${f.fach.spalte}` : ''}`}</h4>
         {#if !f.inhalt.length}<p class="grau klein">leer</p>{/if}
         {#each f.inhalt as g (g.id)}
           <div class="zeile" class:anders={Number(g.ist) !== g.anzahl}>
@@ -90,7 +91,7 @@
         <span class="hinweis">{abweichungen.length} Abweichung{abweichungen.length === 1 ? '' : 'en'}</span>
         <button class="knopf haupt" disabled={abweichungen.some((g) => g.offen)} onclick={uebernehmen}>Übernehmen</button>
       {:else}
-        <button class="knopf gruen" onclick={regalFertig}>✓ Regal stimmt – weiter</button>
+        <button class="knopf gruen" onclick={regalFertig}>✓ {istStell(regale.find((r) => r.id === regalId)) ? 'Stellfläche' : 'Regal'} stimmt – weiter</button>
       {/if}
     </div>
   {/if}

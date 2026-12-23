@@ -100,7 +100,7 @@
 
 <section class="karte">
   <h2>Verstreute Geräte zusammenlegen</h2>
-  <p class="grau">Diese Geräte liegen in mehreren Fächern. Auf ein Fach klicken, um alle dorthin zu legen.</p>
+  <p class="grau">Diese Geräte liegen an mehreren Plätzen. Auf einen Platz klicken, um alle dorthin zu legen.</p>
   {#if verstreut.length === 0}
     <p class="grau">Alles ordentlich – kein Gerät liegt verstreut.</p>
   {:else}

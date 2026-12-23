@@ -3,6 +3,13 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.5.0
+- Neu: Stellflächen für große Pakete, die in kein Regal passen. Im Lagerplan mit „+ Stellfläche“ anlegen, an die richtige Stelle ziehen und Größe eintragen
+- Stellflächen sind überall wie ein Regalfach wählbar: Einlagern, Scannen, Umlagern, Inventur, Versandplatz, Excel, Schilder und Etiketten
+- In 3D sind sie auf dem Boden markiert, darauf stehen große Pakete; der Weg führt um belegte Stellflächen herum
+- „Gerät einlagern“ zeigt jetzt auch den Grundriss zum Anklicken
+- Regale und Stellflächen lassen sich nicht mehr aus Versehen aus dem Raum hinausschieben
+
 ## 2.4.0
 - Ein Gerät öffnet sich jetzt als eigene, große Ansicht über das ganze Fenster statt als Kasten vor abgedunkeltem Hintergrund. Zurück mit Esc oder „Zurück“
 - Links aufgeräumt: Regal, Fach und Stückzahl groß auf einen Blick, darunter die Angaben und alle Knöpfe einheitlich im Raster

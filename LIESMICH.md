@@ -105,6 +105,9 @@ Ohne Autostart von Hand starten: `start_mac.command`.
   Kartons zeigen ungefähr, wie voll ein Fach ist (Etikett in Firmenfarbe, keine genaue Stückzahl).
   **Regal anklicken** zeigt, was in welchem Fach liegt.
   Auf langsamen Geräten wird die Darstellung von selbst einfacher (ohne Schatten und Spiegelungen).
+- **Stellflächen:** Für große Pakete, die in kein Regal passen. Unter Verwaltung → Lagerplan „＋ Stellfläche“
+  anlegen, an die richtige Stelle ziehen, rechts Name und Größe eintragen. Danach ist sie überall wie ein Regalfach
+  wählbar (Einlagern, Scannen, Umlagern, Inventur). Belegte Stellflächen umgeht der Weg, leere darf er kreuzen.
 - **Geräteansicht:** Ein Gerät öffnet sich als eigene Ansicht über das ganze Fenster. Zurück geht es mit
   **Esc** oder „Zurück“ oben links.
 - **Weg zum Fach:** Beim Anklicken eines Treffers berechnet das Programm den Weg vom Eingang zum Fach

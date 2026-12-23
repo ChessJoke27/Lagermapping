@@ -1,5 +1,6 @@
 <script>
   // Inhalt eines Fachs – z. B. nach dem Scannen des QR-Codes auf dem Fachetikett.
+  import { istStell, platzName } from './fachlage.js';
   import { onMount } from 'svelte';
   import Modal from './Modal.svelte';
   import Lager3D from './Lager3D.svelte';
@@ -31,16 +32,16 @@
   let weg = $derived(lager && ziel ? wegPlanen({ raum: lager.raum, regale: lager.regale, elemente: lager.elemente, ziel }) : null);
 </script>
 
-<Modal titel={ort ? `Regal ${ort.regal.name} · Fach ${ort.fach.ebene}${ort.regal.faecher > 1 ? ` · Abschnitt ${ort.fach.spalte}` : ''}` : 'Fach'} voll {onschliessen}>
+<Modal titel={ort ? (istStell(ort.regal) ? '' : 'Regal ') + platzName(ort.regal, ort.fach.ebene, ort.fach.spalte) : 'Fach'} voll {onschliessen}>
   {#if fehler}
     <p class="fehler">{fehler}</p>
   {:else if lager && ort}
     <div class="raster">
       <div class="links">
         {#if inhalt.length === 0}
-          <p class="leer">Dieses Fach ist leer.</p>
+          <p class="leer">{istStell(ort?.regal) ? 'Diese Stellfläche' : 'Dieses Fach'} ist leer.</p>
         {:else}
-          <p class="grau">{inhalt.length} {inhalt.length === 1 ? 'Gerät' : 'Geräte'} in diesem Fach – zum Entnehmen oder Umlagern anklicken:</p>
+          <p class="grau">{inhalt.length} {inhalt.length === 1 ? 'Gerät' : 'Geräte'} {istStell(ort?.regal) ? 'auf dieser Stellfläche' : 'in diesem Fach'} – zum Entnehmen oder Umlagern anklicken:</p>
           <div class="liste">
             {#each inhalt as g (g.id)}
               <button class="zeile" style="--farbe:{g.konzern.farbe}" onclick={() => onoeffnen(g.id)}>

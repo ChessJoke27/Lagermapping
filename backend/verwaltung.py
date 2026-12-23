@@ -30,12 +30,12 @@ _fehlversuche: List[float] = []
 
 def fach_kurz(con: sqlite3.Connection, fach_id: int) -> str:
     r = con.execute(
-        "SELECT r.name, f.ebene, f.spalte, r.faecher FROM fach f JOIN regal r ON r.id = f.regal_id WHERE f.id = ?",
+        "SELECT r.art, r.name, f.ebene, f.spalte, r.faecher FROM fach f JOIN regal r ON r.id = f.regal_id WHERE f.id = ?",
         (fach_id,),
     ).fetchone()
     if not r:
         raise HTTPException(404, "Fach nicht gefunden.")
-    return f"{r[0]}-F{r[1]}" + (f"-A{r[2]}" if r[3] > 1 else "")
+    return db.platz_kurz(*r)
 
 
 def protokoll(con: sqlite3.Connection, aktion: str, geraet: str = "", konzern: str = "",
@@ -556,6 +556,20 @@ class RegalDaten(BaseModel):
     ebenen: int = Field(4, ge=1, le=20)
     faecher: int = Field(1, ge=1, le=20)
     zugang: str = "vorne"  # vorne | beidseitig
+    art: str = "regal"     # regal | stellflaeche (Platz auf dem Boden, ohne Fächer)
+
+
+WORT = {"regal": "Regal", "stellflaeche": "Stellfläche"}
+
+
+def _stellflaeche_glatt(d: RegalDaten) -> RegalDaten:
+    """Eine Stellfläche hat immer genau einen Platz und ist von allen Seiten erreichbar."""
+    if d.art not in WORT:
+        raise HTTPException(400, "Unbekannte Art.")
+    if d.art == "stellflaeche":
+        d.ebenen = d.faecher = 1
+        d.zugang = "beidseitig"
+    return d
 
 
 class RaumDaten(BaseModel):
@@ -572,17 +586,18 @@ def _drehung(d: int) -> int:
 
 @chef.post("/regale")
 def regal_neu(d: RegalDaten) -> dict:
+    d = _stellflaeche_glatt(d)
     with db.verbindung() as con:
         try:
             cur = con.execute(
-                "INSERT INTO regal (name, beschreibung, x, y, breite, tiefe, hoehe, drehung, ebenen, faecher, zugang)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO regal (name, beschreibung, x, y, breite, tiefe, hoehe, drehung, ebenen, faecher, zugang, art)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (d.name.strip(), d.beschreibung.strip(), d.x, d.y, d.breite, d.tiefe, d.hoehe,
-                 _drehung(d.drehung), d.ebenen, d.faecher, _zugang(d.zugang)))
+                 _drehung(d.drehung), d.ebenen, d.faecher, _zugang(d.zugang), d.art))
         except sqlite3.IntegrityError:
-            raise HTTPException(409, f"Ein Regal „{d.name}“ gibt es schon.")
+            raise HTTPException(409, f"Den Namen „{d.name}“ gibt es schon.")
         db.faecher_anlegen(con, cur.lastrowid, d.ebenen, d.faecher)
-        protokoll(con, "Regal angelegt", nach=d.name.strip())
+        protokoll(con, f"{WORT[d.art]} angelegt", nach=d.name.strip())
     return {"id": cur.lastrowid}
 
 
@@ -602,8 +617,10 @@ def regal_aendern(rid: int, d: RegalDaten, umlagern: bool = False, tauschen: boo
         alt = con.execute("SELECT * FROM regal WHERE id=?", (rid,)).fetchone()
         if not alt:
             raise HTTPException(404, "Regal nicht gefunden.")
+        d.art = alt["art"]  # die Art bleibt, wie sie angelegt wurde
+        d = _stellflaeche_glatt(d)
         neuer_name = d.name.strip()
-        anderes = con.execute("SELECT id, name FROM regal WHERE name=? COLLATE NOCASE AND id<>?",
+        anderes = con.execute("SELECT id, name, art FROM regal WHERE name=? COLLATE NOCASE AND id<>?",
                               (neuer_name, rid)).fetchone()
         getauscht = None
         if anderes:
@@ -611,7 +628,7 @@ def regal_aendern(rid: int, d: RegalDaten, umlagern: bool = False, tauschen: boo
                 raise HTTPException(409, {
                     "code": "name_vergeben", "anderes_id": anderes["id"], "anderes_name": anderes["name"],
                     "alter_name": alt["name"],
-                    "fehler": f"Den Namen „{anderes['name']}“ hat schon ein anderes Regal."})
+                    "fehler": f"Den Namen „{anderes['name']}“ hat schon {'eine andere Stellfläche' if anderes['art'] == 'stellflaeche' else 'ein anderes Regal'}."})
             # Platz schaffen: das andere Regal bekommt den bisherigen Namen dieses Regals
             con.execute("UPDATE regal SET name=? WHERE id=?", (f"~tausch{rid}", anderes["id"]))
             getauscht = {"id": anderes["id"], "name": alt["name"], "vorher": anderes["name"]}
@@ -632,7 +649,7 @@ def regal_aendern(rid: int, d: RegalDaten, umlagern: bool = False, tauschen: boo
                 (d.name.strip(), d.beschreibung.strip(), d.x, d.y, d.breite, d.tiefe, d.hoehe,
                  _drehung(d.drehung), d.ebenen, d.faecher, _zugang(d.zugang), rid))
         except sqlite3.IntegrityError:
-            raise HTTPException(409, f"Ein Regal „{d.name}“ gibt es schon.")
+            raise HTTPException(409, f"Den Namen „{d.name}“ gibt es schon.")
         db.faecher_anlegen(con, rid, d.ebenen, d.faecher)
         # Geräte aus wegfallenden Fächern ins nächstgelegene Fach (oberste bzw. rechteste verbleibende Stelle)
         for g in belegt:
@@ -656,8 +673,11 @@ def regal_aendern(rid: int, d: RegalDaten, umlagern: bool = False, tauschen: boo
             protokoll(con, "Regalnamen getauscht", von=f"{alt['name']} ↔ {getauscht['vorher']}",
                       nach=f"{neuer_name} / {getauscht['name']}")
         if (alt["ebenen"], alt["faecher"], alt["name"]) != (d.ebenen, d.faecher, d.name.strip()) and not getauscht:
-            protokoll(con, "Regal geändert", von=f"{alt['name']}: {alt['ebenen']} Fächer × {alt['faecher']} Abschnitte",
-                      nach=f"{d.name.strip()}: {d.ebenen} Fächer × {d.faecher} Abschnitte")
+            if d.art == "stellflaeche":
+                protokoll(con, "Stellfläche umbenannt", von=alt["name"], nach=d.name.strip())
+            else:
+                protokoll(con, "Regal geändert", von=f"{alt['name']}: {alt['ebenen']} Fächer × {alt['faecher']} Abschnitte",
+                          nach=f"{d.name.strip()}: {d.ebenen} Fächer × {d.faecher} Abschnitte")
     return {"ok": True, "umgelagert": len(belegt), "getauscht": getauscht}
 
 
@@ -697,13 +717,13 @@ def regal_loeschen(rid: int, mit_inhalt: bool = False) -> dict:
     """Regal löschen. Liegen Geräte darin, wird erst nachgefragt (409, code=belegt);
     mit ?mit_inhalt=true werden die Geräte mitgelöscht (vorher automatisches Backup)."""
     with db.verbindung() as con:
-        r = con.execute("SELECT name FROM regal WHERE id=?", (rid,)).fetchone()
+        r = con.execute("SELECT name, art, faecher FROM regal WHERE id=?", (rid,)).fetchone()
         if not r:
             raise HTTPException(404, "Regal nicht gefunden.")
         im_versand = con.execute("SELECT COUNT(*) FROM einzelgeraet e JOIN fach f ON f.id=e.fach_id "
                                  "WHERE f.regal_id=? AND e.status='versand'", (rid,)).fetchone()[0]
         if im_versand:
-            raise HTTPException(409, f"In Regal {r[0]} warten noch {im_versand} Geräte auf den Versand. Erst unter "
+            raise HTTPException(409, f"{'Auf Stellfläche' if r[1] == 'stellflaeche' else 'In Regal'} {r[0]} warten noch {im_versand} Geräte auf den Versand. Erst unter "
                                      "Verwaltung → Versand als „Versendet“ abhaken.")
         inhalt = con.execute(
             "SELECT g.id, g.name, g.anzahl, k.name AS konzern, f.ebene, f.spalte FROM geraet g"
@@ -711,20 +731,20 @@ def regal_loeschen(rid: int, mit_inhalt: bool = False) -> dict:
         if inhalt and not mit_inhalt:
             raise HTTPException(409, {
                 "code": "belegt", "stueck": sum(g["anzahl"] for g in inhalt), "plaetze": len(inhalt),
-                "fehler": f"In Regal {r[0]} liegen noch {sum(g['anzahl'] for g in inhalt)} Geräte."})
+                "fehler": f"{'Auf Stellfläche' if r[1] == 'stellflaeche' else 'In Regal'} {r[0]} liegen noch {sum(g['anzahl'] for g in inhalt)} Geräte."})
     if inhalt:
         from .daten_io import backup_erstellen
         backup_erstellen("vor-loeschen")
     with db.verbindung() as con:
         for g in inhalt:
-            protokoll(con, "Gelöscht", g["name"], g["konzern"], von=f"{r[0]}-F{g['ebene']}-A{g['spalte']}",
-                      anzahl=g["anzahl"], person="mit Regal gelöscht")
+            protokoll(con, "Gelöscht", g["name"], g["konzern"], von=db.platz_kurz(r["art"], r["name"], g["ebene"], g["spalte"], r["faecher"]),
+                      anzahl=g["anzahl"], person=f"mit {WORT[r['art']]} gelöscht")
         papierkorb = _regal_sichern(con, rid)
         con.execute("DELETE FROM geraet WHERE fach_id IN (SELECT id FROM fach WHERE regal_id=?)", (rid,))
         con.execute("DELETE FROM einzelgeraet WHERE status='lager' AND fach_id IN (SELECT id FROM fach WHERE regal_id=?)", (rid,))
         con.execute("DELETE FROM einstellung WHERE schluessel='versand_regal' AND wert=?", (str(rid),))
         con.execute("DELETE FROM regal WHERE id=?", (rid,))
-        protokoll(con, "Regal gelöscht", von=r[0])
+        protokoll(con, f"{WORT[r['art']]} gelöscht", von=r[0])
     return {"ok": True, "papierkorb": papierkorb}
 
 
@@ -748,7 +768,7 @@ class Wiederherstellen(BaseModel):
     elemente: List[dict] = []
 
 
-REGAL_SPALTEN = ("name", "beschreibung", "x", "y", "breite", "tiefe", "hoehe", "drehung", "ebenen", "faecher", "zugang")
+REGAL_SPALTEN = ("name", "beschreibung", "x", "y", "breite", "tiefe", "hoehe", "drehung", "ebenen", "faecher", "zugang", "art")
 ELEMENT_SPALTEN = ("typ", "bezeichnung", "wand", "pos", "x", "y", "breite", "tiefe", "hoehe", "drehung", "anschlag", "oeffnet")
 
 
@@ -763,9 +783,9 @@ def wiederherstellen(d: Wiederherstellen) -> dict:
     ids = {"regale": [], "elemente": []}
     with db.verbindung() as con:
         for p in d.regale:
-            r = p.get("regal") or {}
+            r = {"art": "regal", **(p.get("regal") or {})}
             if con.execute("SELECT 1 FROM regal WHERE name=? COLLATE NOCASE", (r.get("name"),)).fetchone():
-                raise HTTPException(409, f"Es gibt inzwischen wieder ein Regal „{r.get('name')}“. "
+                raise HTTPException(409, f"Den Namen „{r.get('name')}“ gibt es inzwischen wieder. "
                                          "Bitte das erst umbenennen, dann noch einmal „Rückgängig“.")
             werte = [r.get(s) for s in REGAL_SPALTEN]
             if _frei(con, "regal", r.get("id")):
@@ -801,7 +821,7 @@ def wiederherstellen(d: Wiederherstellen) -> dict:
                                 (e["seriennummer"], k[0], e["name"], fach_neu[e["fach_id"]]))
             if p.get("versandregal"):
                 con.execute("INSERT OR REPLACE INTO einstellung(schluessel, wert) VALUES('versand_regal', ?)", (str(rid),))
-            protokoll(con, "Regal wiederhergestellt", nach=r["name"])
+            protokoll(con, f"{WORT.get(r['art'], 'Regal')} wiederhergestellt", nach=r["name"])
             ids["regale"].append(rid)
         for e in d.elemente:
             werte = [e.get(s) for s in ELEMENT_SPALTEN]
@@ -866,7 +886,7 @@ def raum_aendern(d: RaumDaten) -> dict:
         for r in con.execute("SELECT * FROM regal"):
             w, h = _grundriss(r)
             if r["x"] + w > d.breite + 0.5 or r["y"] + h > d.tiefe + 0.5:
-                raise HTTPException(409, f"Regal {r['name']} stünde dann außerhalb des Raums. Bitte erst verschieben.")
+                raise HTTPException(409, f"{r['name']} stünde dann außerhalb des Raums. Bitte erst verschieben.")
         for e in con.execute("SELECT * FROM element"):
             name = e["bezeichnung"] or ELEMENT_TYPEN.get(e["typ"], e["typ"])
             if e["typ"] in WAND_TYPEN:

@@ -287,19 +287,20 @@ def _mappe_bestand():
     ws.append(SPALTEN)
     with db.verbindung() as con:
         rows = con.execute(
-            "SELECT k.name AS konzern, g.name, g.anzahl, r.name AS regal, f.ebene, f.spalte, g.notiz"
+            "SELECT k.name AS konzern, g.name, g.anzahl, r.name AS regal, r.art, f.ebene, f.spalte, g.notiz"
             " FROM geraet g JOIN konzern k ON k.id=g.konzern_id JOIN fach f ON f.id=g.fach_id"
             " JOIN regal r ON r.id=f.regal_id WHERE g.anzahl > 0"
             " ORDER BY k.name COLLATE NOCASE, r.name COLLATE NOCASE, f.ebene, f.spalte, g.name").fetchall()
         for r in rows:
-            ws.append([r["konzern"], r["name"], r["anzahl"], r["regal"], r["ebene"], r["spalte"], r["notiz"]])
+            ws.append([r["konzern"], r["name"], r["anzahl"], r["regal"], "Boden" if r["art"] == "stellflaeche" else r["ebene"],
+                       "" if r["art"] == "stellflaeche" else r["spalte"], r["notiz"]])
 
         ws2 = wb.create_sheet("Regale")
         ws2.append(["Regal", "Beschreibung", "Fächer (übereinander)", "Abschnitte je Fach", "Breite (cm)", "Tiefe (cm)",
-                    "Höhe (cm)", "x (cm)", "y (cm)", "Drehung"])
+                    "Höhe (cm)", "x (cm)", "y (cm)", "Drehung", "Art"])
         for r in con.execute("SELECT * FROM regal ORDER BY name COLLATE NOCASE"):
             ws2.append([r["name"], r["beschreibung"], r["ebenen"], r["faecher"], r["breite"], r["tiefe"],
-                        r["hoehe"], r["x"], r["y"], r["drehung"]])
+                        r["hoehe"], r["x"], r["y"], r["drehung"], "Stellfläche" if r["art"] == "stellflaeche" else "Regal"])
 
         ws3 = wb.create_sheet("Verlauf")
         ws3.append(["Zeit", "Aktion", "Gerät", "Firma", "Von", "Nach", "Anzahl", "Wer"])
@@ -347,8 +348,8 @@ def excel_vorlage() -> Response:
         ["Firma", "Name der Firma. Neue Firmen werden automatisch angelegt."],
         ["Gerät", "Gerätebezeichnung, z. B. Bondrucker Epson TM-T88VI"],
         ["Anzahl", "Ganze Zahl ab 1"],
-        ["Regal", "Regalname genau wie im Lagerplan, z. B. R1 (das Regal muss schon existieren)"],
-        ["Fach", "Fach von unten gezählt (1 = unterster Boden)"],
+        ["Regal", "Name genau wie im Lagerplan, z. B. R1 – oder eine Stellfläche, z. B. S1 (muss schon angelegt sein)"],
+        ["Fach", "Fach von unten gezählt (1 = unterster Boden). Bei Stellflächen leer lassen oder „Boden“."],
         ["Abschnitt", "nur bei unterteilten Fächern: von links gezählt (leer lassen = 1)"],
         ["Notiz", "optional"],
         [],
@@ -401,7 +402,7 @@ def _import_pruefen(inhalt: bytes) -> List[dict]:
                             + ". Am besten die Vorlage verwenden.")
 
     with db.verbindung() as con:
-        regale = {r["name"].lower(): dict(r) for r in con.execute("SELECT id, name, ebenen, faecher FROM regal")}
+        regale = {r["name"].lower(): dict(r) for r in con.execute("SELECT id, name, ebenen, faecher, art FROM regal")}
 
     ergebnis = []
     for nr, zeile in enumerate(zeilen[1:], start=2):
@@ -427,7 +428,9 @@ def _import_pruefen(inhalt: bytes) -> List[dict]:
             fehler.append("Anzahl muss eine ganze Zahl ab 1 sein")
         regal = regale.get(regal_name.lower())
         if not regal:
-            fehler.append(f"Regal „{regal_name}“ gibt es nicht" if regal_name else "Regal fehlt")
+            fehler.append(f"„{regal_name}“ gibt es im Lagerplan nicht" if regal_name else "Regal fehlt")
+        elif regal["art"] == "stellflaeche":
+            ebene = fach = 1  # nur ein Platz: auf dem Boden
         else:
             if ebene is None or not (1 <= ebene <= regal["ebenen"]):
                 fehler.append(f"Fach muss 1–{regal['ebenen']} sein")
@@ -436,7 +439,7 @@ def _import_pruefen(inhalt: bytes) -> List[dict]:
         ergebnis.append({
             "zeile": nr, "konzern": konzern, "geraet": geraet, "anzahl": anzahl,
             "regal": regal["name"] if regal else regal_name, "regal_id": regal["id"] if regal else None,
-            "ebene": ebene, "fach": fach, "notiz": str(werte["Notiz"] or "").strip()[:300],
+            "ebene": ebene, "fach": fach, "art": regal["art"] if regal else "regal", "notiz": str(werte["Notiz"] or "").strip()[:300],
             "fehler": "; ".join(fehler),
         })
     return ergebnis

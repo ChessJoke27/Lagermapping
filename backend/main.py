@@ -27,7 +27,7 @@ from .netz import router as netz_router
 from .verwaltung import router as verwaltung_router
 from . import artikel as artikel_modul
 
-VERSION = "2.4.0"
+VERSION = "2.5.0"
 HOST = "127.0.0.1"
 PORT = 8765
 FRONTEND = db.BASIS / "frontend" / "dist"
@@ -145,7 +145,9 @@ def _woerter(text: str) -> List[str]:
 
 def fach_text(row: sqlite3.Row) -> Dict[str, str]:
     # Bezeichnungen: „Fach“ = Boden von unten gezählt, „Abschnitt“ = Unterteilung nebeneinander (von links)
-    kurz = f"{row['regal_name']}-F{row['ebene']}" + (f"-A{row['spalte']}" if row["regal_faecher"] > 1 else "")
+    kurz = db.platz_kurz(row["regal_art"], row["regal_name"], row["ebene"], row["spalte"], row["regal_faecher"])
+    if row["regal_art"] == "stellflaeche":
+        return {"kurz": kurz, "lang": f"Stellfläche {row['regal_name']} (auf dem Boden)"}
     oben = row["regal_ebenen"] > 1 and row["ebene"] == row["regal_ebenen"]  # oberstes Fach = oben auf dem Regal
     teile = [f"Regal {row['regal_name']}", f"Fach {row['ebene']}" + (" (oben auf dem Regal)" if oben else "")]
     if row["regal_faecher"] > 1:
@@ -158,7 +160,7 @@ BESTAND_SQL = """
            k.id AS konzern_id, k.name AS konzern_name, k.farbe AS konzern_farbe,
            f.id AS fach_id, f.ebene, f.spalte,
            r.id AS regal_id, r.name AS regal_name, r.beschreibung AS regal_beschreibung,
-           r.faecher AS regal_faecher, r.ebenen AS regal_ebenen,
+           r.faecher AS regal_faecher, r.ebenen AS regal_ebenen, r.art AS regal_art,
            a.id AS artikel_id, COALESCE(a.beschreibung, '') AS beschreibung, COALESCE(a.bereich, '') AS bereich,
            COALESCE(a.codes, '') AS codes, COALESCE(a.piktogramm, '') AS piktogramm, COALESCE(a.bild, '') AS bild
     FROM geraet g
@@ -202,6 +204,7 @@ def _treffer(row: sqlite3.Row) -> dict:
             "beschreibung": row["regal_beschreibung"],
             "ebenen": row["regal_ebenen"],
             "faecher": row["regal_faecher"],
+            "art": row["regal_art"],
         },
     }
 
@@ -380,7 +383,7 @@ def suche(q: str = Query("", max_length=100)) -> dict:
             rang = 0
             if tokens:
                 ft = fach_text(row)
-                heu = " ".join([row["name"], row["konzern_name"], "regal " + row["regal_name"],
+                heu = " ".join([row["name"], row["konzern_name"], ("stellfläche boden " if row["regal_art"] == "stellflaeche" else "regal ") + row["regal_name"],
                                 ft["kurz"], row["notiz"], row["beschreibung"], row["bereich"], row["codes"]])
                 heu_n = _norm(heu)
                 if unscharf:

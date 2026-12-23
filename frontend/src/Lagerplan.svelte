@@ -5,6 +5,7 @@
   // - Änderungen werden automatisch gespeichert, Strg+Z macht sie rückgängig
   import { onMount } from 'svelte';
   import Lager3D from './Lager3D.svelte';
+  import { istStell } from './fachlage.js';
   import { api, aktion, melden, bestaetigen, geaendert, ui } from './zustand.svelte.js';
   import { reihenfolgeAbEingang } from './nummerierung.js';
   import { TYPEN, WAND_TYPEN, FREI_TYPEN, istWand, elementName, wandPunkt, wandLaenge, scharnierAmAnfang, schwenkRichtung } from './elementtypen.js';
@@ -82,14 +83,14 @@
     };
     if (art === 'regal') {
       return { name: String(o.name ?? '').trim(), beschreibung: o.beschreibung ?? '', ...gemeinsam,
-        ebenen: Number(o.ebenen), faecher: Number(o.faecher), zugang: o.zugang ?? 'vorne' };
+        ebenen: Number(o.ebenen), faecher: Number(o.faecher), zugang: o.zugang ?? 'vorne', art: o.art ?? 'regal' };
     }
     return { typ: o.typ, bezeichnung: String(o.bezeichnung ?? '').trim(), wand: o.wand ?? '', pos: Number(o.pos), ...gemeinsam,
       anschlag: o.anschlag ?? 'links', oeffnet: o.oeffnet ?? 'innen' };
   }
 
   function anzeigeName(art, o) {
-    return art === 'regal' ? `Regal ${o.name}` : elementName(o);
+    return art === 'regal' ? `${istStell(o) ? 'Stellfläche' : 'Regal'} ${o.name}` : elementName(o);
   }
 
   function gueltig(art, d) {
@@ -116,6 +117,11 @@
   async function speichern(art, o, mitRueckgaengig = true, text = 'Änderung') {
     const k = schluessel(art, o.id);
     clearTimeout(timer[k]);
+    if (!(art === 'element' && istWand(o))) { // nichts darf außerhalb des Raums landen (wäre dort unsichtbar)
+      const m = masse(o);
+      o.x = begrenzen(Number(o.x) || 0, raum.breite - m.w);
+      o.y = begrenzen(Number(o.y) || 0, raum.tiefe - m.h);
+    }
     const d = daten(art, o);
     const jetzt = JSON.stringify(d);
     const vorher = gespeichert[k];
@@ -497,7 +503,7 @@
     geaendert();
     await laden();
     waehlen('regal', r.id);
-    melden(`Regal ${vorlage.name} angelegt.`);
+    melden(istStell(vorlage) ? `Stellfläche ${vorlage.name} angelegt – jetzt an die richtige Stelle ziehen und rechts die Größe eintragen.` : `Regal ${vorlage.name} angelegt.`);
   }
 
   async function elementAnlegen(vorlage) {
@@ -513,6 +519,12 @@
     let n = 1;
     while (regale.some((r) => r.name.toLowerCase() === `r${n}`)) n++;
     regalAnlegen({ name: `R${n}`, beschreibung: '', breite: 100, tiefe: 50, hoehe: 200, drehung: 0, ebenen: 4, faecher: 1, zugang: 'vorne', ...freierPlatz(100, 50) });
+  }
+
+  function neueStellflaeche() {
+    let n = 1;
+    while (regale.some((r) => r.name.toLowerCase() === `s${n}`)) n++;
+    regalAnlegen({ name: `S${n}`, beschreibung: '', breite: 120, tiefe: 80, hoehe: 120, drehung: 0, ebenen: 1, faecher: 1, zugang: 'beidseitig', art: 'stellflaeche', ...freierPlatz(120, 80) });
   }
 
   function neuesElement(typ) {
@@ -604,9 +616,11 @@
 
   // ------------------------------------------------------------ Nummerieren ab Eingang
 
+  let nurRegale = $derived(regale.filter((r) => !istStell(r))); // Stellflächen behalten beim Nummerieren ihren Namen
+
   function vorsilbe() {
     const zaehler = {};
-    for (const r of regale) {
+    for (const r of nurRegale) {
       const m = /^(.*?)(\d+)$/.exec(String(r.name).trim());
       if (m) zaehler[m[1]] = (zaehler[m[1]] ?? 0) + 1;
     }
@@ -615,9 +629,9 @@
   }
 
   async function nummerieren() {
-    if (!regale.length) return;
+    if (!nurRegale.length) return;
     const tuer = elemente.find((e) => e.id === raum.start_tuer) ?? elemente.find((e) => e.typ === 'tuer');
-    const reihe = reihenfolgeAbEingang(raum, regale, elemente);
+    const reihe = reihenfolgeAbEingang(raum, nurRegale, elemente);
     const v = vorsilbe();
     const namen = {};
     reihe.forEach((r, i) => { namen[r.id] = `${v}${i + 1}`; });
@@ -706,7 +720,7 @@
   }
 
   // Gemeinsame Eigenschaften aller ausgewählten Regale
-  let gruppenRegale = $derived(gruppe.filter((g) => g.art === 'regal').map((g) => g.o));
+  let gruppenRegale = $derived(gruppe.filter((g) => g.art === 'regal' && !istStell(g.o)).map((g) => g.o));
   function gemeinsam(feld) {
     const werte = new Set(gruppenRegale.map((r) => String(r[feld])));
     return werte.size === 1 ? [...werte][0] : '';
@@ -875,7 +889,7 @@
   let halbY = $derived(Array.from({ length: Math.floor(raum.tiefe / 50) }, (_, i) => (i + 1) * 50).filter((v) => v % 100 && v < raum.tiefe));
 
   let vorderansicht = $derived.by(() => {
-    const r = !gruppenModus && gewaehltArt === 'regal' ? gewaehlt : null;
+    const r = !gruppenModus && gewaehltArt === 'regal' && !istStell(gewaehlt) ? gewaehlt : null;
     if (!r) return [];
     const zeilen = [];
     for (let e = Number(r.ebenen); e >= 1; e--) {
@@ -905,7 +919,8 @@
 <div class="werkzeug">
   <div class="gruppe">
     <button class="knopf haupt" onclick={neuesRegal}>＋ Regal</button>
-    <button class="knopf" onclick={nummerieren} disabled={!regale.length}
+    <button class="knopf haupt hell" onclick={neueStellflaeche} title="Fester Platz auf dem Boden für Pakete, die in kein Regal passen">＋ Stellfläche</button>
+    <button class="knopf" onclick={nummerieren} disabled={!nurRegale.length}
       title="Nummeriert alle Regale ab dem Eingang: erst an den Wänden entlang, dann die Mitte Reihe für Reihe">Ab Eingang nummerieren</button>
     <div class="menue" role="presentation" onpointerdown={(e) => e.stopPropagation()}>
       <button class="knopf haupt hell" onclick={() => (menueOffen = !menueOffen)} aria-expanded={menueOffen}>
@@ -995,22 +1010,24 @@
           {@const hk = kante(r, -1)}
           {@const stueck = belegung(r)}
           {@const klein = Math.min(m.w, m.h)}
-          {@const beid = r.zugang === 'beidseitig'}
-          <g class="regal" class:an={istGewaehlt('regal', r)} class:kollision={hatProblem('regal', r)} class:belegt={stueck > 0}
-            onpointerdown={(ev) => ziehStart(ev, 'regal', r)} role="button" tabindex="-1" aria-label="Regal {r.name}">
+          {@const beid = r.zugang === 'beidseitig' && !istStell(r)}
+          <g class="regal" class:an={istGewaehlt('regal', r)} class:kollision={hatProblem('regal', r)} class:belegt={stueck > 0} class:stell={istStell(r)}
+            onpointerdown={(ev) => ziehStart(ev, 'regal', r)} role="button" tabindex="-1" aria-label={anzeigeName('regal', r)}>
             <rect x={r.x} y={r.y} width={m.w} height={m.h} rx="3" class="koerper" />
             {#each trennlinien(r) as l}<line {...l} class="trenn" />{/each}
-            <line x1={vk.x1} y1={vk.y1} x2={vk.x2} y2={vk.y2} class="front" />
-            <polygon points={pfeil(vk)} class="pfeil" />
+            {#if !istStell(r)}
+              <line x1={vk.x1} y1={vk.y1} x2={vk.x2} y2={vk.y2} class="front" />
+              <polygon points={pfeil(vk)} class="pfeil" />
+            {/if}
             {#if beid}
               <line x1={hk.x1} y1={hk.y1} x2={hk.x2} y2={hk.y2} class="front" />
               <polygon points={pfeil(hk)} class="pfeil" />
             {/if}
             <text x={r.x + m.w / 2} y={r.y + m.h / 2} class="name"
               style="font-size: {Math.min(34, Math.max(13, klein * 0.5))}px">{r.name}</text>
-            {#if klein >= 75 && Math.max(m.w, m.h) >= 110}
+            {#if klein >= (istStell(r) ? 60 : 75) && Math.max(m.w, m.h) >= 110}
               <text x={r.x + m.w / 2} y={r.y + m.h / 2 + Math.min(34, Math.max(13, klein * 0.5)) * 0.75} class="info">
-                {stueck ? `${stueck} Geräte` : 'leer'}{beid ? ' · beidseitig' : ''}
+                {stueck ? `${stueck} Geräte` : istStell(r) ? 'Stellfläche' : 'leer'}{beid ? ' · beidseitig' : ''}
               </text>
             {/if}
           </g>
@@ -1076,6 +1093,7 @@
       <span><i class="l-front"></i>Regal-Vorderseite</span>
       <span><i class="l-belegt"></i>Regal mit Geräten</span>
       <span><i class="l-leer"></i>leeres Regal</span>
+      <span><i class="l-stell"></i>Stellfläche (Boden)</span>
       <span><i class="l-hind"></i>Hindernis</span>
       <span><i class="l-tuer"></i>Tür (★ = Start für Wege)</span>
       <span><i class="l-fenster"></i>Fenster</span>
@@ -1155,7 +1173,7 @@
       <!-- ================= Regal ================= -->
       {@const r = gewaehlt}
       <div class="kopf">
-        <h3>Regal {r.name}</h3>
+        <h3>{anzeigeName('regal', r)}</h3>
         <button class="knopf klein" onclick={keineAuswahl}>Fertig</button>
       </div>
       {#each gewaehltProbleme as p}<p class="warnung">⚠ {p}</p>{/each}
@@ -1167,15 +1185,15 @@
             <input value={r.name} maxlength="20" title="Wird beim Verlassen des Feldes oder mit Enter übernommen"
               onkeydown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur(); if (ev.key === 'Escape') { ev.currentTarget.value = r.name; ev.currentTarget.blur(); } }}
               onchange={(ev) => { const n = ev.currentTarget.value.trim(); if (!n) { ev.currentTarget.value = r.name; return; } if (n !== r.name) { r.name = n; speichern('regal', r, true, 'Name geändert'); } }} /></label>
-          <label class="feld"><span>Wo steht es?</span>
-            <input bind:value={r.beschreibung} maxlength="120" placeholder="z. B. rechts neben der Werkbank" oninput={() => spaeterSpeichern('regal', r)} /></label>
+          <label class="feld"><span>{istStell(r) ? 'Wo ist sie?' : 'Wo steht es?'}</span>
+            <input bind:value={r.beschreibung} maxlength="120" placeholder={istStell(r) ? 'z. B. links neben der Tür' : 'z. B. rechts neben der Werkbank'} oninput={() => spaeterSpeichern('regal', r)} /></label>
         </div>
       </section>
 
       <section>
         <h4>Größe</h4>
-        <div class="drei">
-          {#each [['breite', 'Breite'], ['tiefe', 'Tiefe'], ['hoehe', 'Höhe']] as [feld, text]}
+        <div class={istStell(r) ? 'zwei' : 'drei'}>
+          {#each [['breite', 'Breite'], ['tiefe', 'Tiefe'], ['hoehe', 'Höhe']].slice(0, istStell(r) ? 2 : 3) as [feld, text]}
             <label class="feld einheit"><span>{text}</span>
               <div><input type="number" min="10" step="5" bind:value={r[feld]} oninput={() => spaeterSpeichern('regal', r, 900)} /><em>cm</em></div>
             </label>
@@ -1183,6 +1201,13 @@
         </div>
       </section>
 
+      {#if istStell(r)}
+        <section>
+          <h4>Belegung</h4>
+          <p class="klein">{belegung(r) ? `Hier stehen ${belegung(r)} Geräte.` : 'Noch leer.'} Beim Einlagern, Scannen und Umlagern lässt sich „{r.name}“ wie ein Regalfach auswählen.
+            Solange etwas darauf steht, führt der Weg in der 3D-Ansicht außen herum.</p>
+        </section>
+      {:else}
       <section>
         <h4>Aufteilung</h4>
         <div class="aufteilung">
@@ -1233,6 +1258,8 @@
           <span class="mitte">{r.name}</span>
         </div>
       </section>
+
+      {/if}
 
       <section>
         <h4>Position</h4>
@@ -1455,6 +1482,8 @@
   .regal, .hindernis, .wandteil { cursor: grab; }
   .regal .koerper { fill: var(--hell); stroke: var(--linie-stark); stroke-width: 2; transition: fill .1s; }
   .regal.belegt .koerper { fill: color-mix(in srgb, var(--blau) 13%, var(--flaeche)); stroke: color-mix(in srgb, var(--blau) 50%, var(--linie-stark)); }
+  .regal.stell .koerper { fill: color-mix(in srgb, var(--akzent) 12%, var(--flaeche)); stroke: var(--akzent); stroke-dasharray: 9 6; }
+  .regal.stell.belegt .koerper { fill: color-mix(in srgb, var(--akzent) 28%, var(--flaeche)); stroke: var(--akzent); }
   .regal:hover .koerper { fill: var(--linie); }
   .regal.belegt:hover .koerper { fill: color-mix(in srgb, var(--blau) 22%, var(--flaeche)); }
   .regal.an .koerper { fill: var(--blau-hell); stroke: var(--blau); stroke-width: 4; }
@@ -1495,6 +1524,7 @@
   .l-front { background: var(--dunkel); height: 5px !important; }
   .l-belegt { background: #e0e7ff; border: 1px solid #818cf8; }
   .l-leer { background: var(--hell); border: 1px solid var(--linie-stark); }
+  .l-stell { background: color-mix(in srgb, var(--akzent) 18%, var(--flaeche)); border: 1px dashed var(--akzent); }
   .l-hind { background: repeating-linear-gradient(45deg, #fce7f3, #fce7f3 3px, #f9a8d4 3px, #f9a8d4 5px); border: 1px solid #be185d; }
   .l-tuer { background: #0f766e; height: 5px !important; }
   .l-fenster { background: #0284c7; height: 5px !important; }
