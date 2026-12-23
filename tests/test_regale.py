@@ -52,3 +52,11 @@ def test_faecher_nennen_firmen_fuer_3d(client, lager):
         client.post("/api/admin/geraete", headers=lager["chef"], json={"konzern_id": firma, "fach_id": lager["fach"]["R1", 1], "name": "X", "anzahl": n})
     f = next(f for r in client.get("/api/regale").json()["regale"] for f in r["faecherliste"] if f["id"] == lager["fach"]["R1", 1])
     assert f["stueck"] == 6 and [n for _, n in f["firmen"]] == [5, 1]
+
+
+def test_computer_als_startpunkt(client, lager):
+    r = client.post("/api/admin/elemente", headers=lager["chef"], json={
+        "typ": "computer", "bezeichnung": "Computer", "x": 100, "y": 200, "breite": 70, "tiefe": 50, "hoehe": 75, "drehung": 90})
+    assert r.status_code == 200, r.text
+    e = next(e for e in client.get("/api/regale").json()["elemente"] if e["typ"] == "computer")
+    assert e["drehung"] == 90 and e["wand"] == ""

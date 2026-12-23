@@ -388,7 +388,7 @@
           <h2 class="abschnitt">So geht's</h2>
           <ol class="hilfe tafel">
             <li><b>Gerät suchen</b> – Namen eintippen oder den Barcode scannen.</li>
-            <li><b>Platz ablesen</b> – Regal und Fach (oder die Stellfläche) werden im Lagerplan rot gezeigt, mit Weg vom Eingang.</li>
+            <li><b>Platz ablesen</b> – Regal und Fach (oder die Stellfläche) werden im Lagerplan rot gezeigt, mit dem Weg dorthin.</li>
             <li><b>Entnehmen</b> – im Gerät auf „Gerät entnehmen“ tippen, damit der Bestand stimmt.</li>
           </ol>
         {/if}

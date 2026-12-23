@@ -141,7 +141,7 @@
           <div><span>Stück</span><b>{g.anzahl}</b></div>
         </section>
         <p class="ortstext">
-          {istStell(g.regal) ? 'Steht auf dem Boden' : ganzOben ? 'Oben auf dem Regal' : `Fach ${g.fach.ebene} von unten`}{g.regal.faecher > 1 ? `, Abschnitt ${g.fach.spalte} von links` : ''}{#if g.regal.beschreibung}<br />{istStell(g.regal) ? 'Wo' : 'Regal steht'}: {g.regal.beschreibung}{/if}{#if weg?.ok}<br />{weg.laenge < 100 ? 'Direkt am Eingang' : `Etwa ${(weg.laenge / 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} m vom Eingang`}{weg.seite === -1 ? ', von der Rückseite des Regals aus' : ''}{/if}
+          {istStell(g.regal) ? 'Steht auf dem Boden' : ganzOben ? 'Oben auf dem Regal' : `Fach ${g.fach.ebene} von unten`}{g.regal.faecher > 1 ? `, Abschnitt ${g.fach.spalte} von links` : ''}{#if g.regal.beschreibung}<br />{istStell(g.regal) ? 'Wo' : 'Regal steht'}: {g.regal.beschreibung}{/if}{#if weg?.ok}<br />{weg.laenge < 100 ? `Direkt am ${weg.start?.computer ? 'Computer' : 'Eingang'}` : `Etwa ${(weg.laenge / 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} m vom ${weg.start?.computer ? 'Computer' : 'Eingang'}`}{weg.seite === -1 ? ', von der Rückseite des Regals aus' : ''}{/if}
         </p>
 
         {#if modus === 'ansicht'}

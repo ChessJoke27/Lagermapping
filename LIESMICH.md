@@ -105,6 +105,9 @@ Ohne Autostart von Hand starten: `start_mac.command`.
   Kartons zeigen ungefähr, wie voll ein Fach ist (Etikett in Firmenfarbe, keine genaue Stückzahl).
   **Regal anklicken** zeigt, was in welchem Fach liegt.
   Auf langsamen Geräten wird die Darstellung von selbst einfacher (ohne Schatten und Spiegelungen).
+- **Computer als Startpunkt:** Unter Verwaltung → Lagerplan „＋ Tür, PC, Hindernis“ → „Computer“ einzeichnen und
+  einstellen, auf welcher Seite man davor steht. Alle Wege beginnen dann dort statt an der Tür. In der Geräteansicht
+  zeigt **Blick → Vom Computer** das Lager auf Augenhöhe; Ziehen = umsehen.
 - **Stellflächen:** Für große Pakete, die in kein Regal passen. Unter Verwaltung → Lagerplan „＋ Stellfläche“
   anlegen, an die richtige Stelle ziehen, rechts Name und Größe eintragen. Danach ist sie überall wie ein Regalfach
   wählbar (Einlagern, Scannen, Umlagern, Inventur). Belegte Stellflächen umgeht der Weg, leere darf er kreuzen.

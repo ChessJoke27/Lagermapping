@@ -1,9 +1,9 @@
-// Wegsuche vom Eingang zum gesuchten Fach.
+// Wegsuche vom Computer (sonst vom Eingang) zum gesuchten Fach.
 // Der Raum wird in ein 10-cm-Raster zerlegt; Regale und Hindernisse (plus etwas Abstand
 // für eine Person) sind gesperrt. A* findet den kürzesten Weg, danach wird er geglättet.
 // Alle Maße in cm, Koordinaten im Grundriss (x nach rechts, y nach vorne).
 
-import { istWand, wandPunkt } from './elementtypen.js';
+import { istWand, wandPunkt, computerVon } from './elementtypen.js';
 import { istStell } from './fachlage.js';
 
 const ZELLE = 10;
@@ -25,10 +25,16 @@ export function regalAchsen(r) {
   };
 }
 
-/** Startpunkt: gewählte Start-Tür, sonst die erste Tür, sonst Mitte der vorderen Wand. */
-export function startPunkt(raum, elemente) {
+/** Startpunkt: vor dem Computer, sonst gewählte Start-Tür, erste Tür, Mitte der vorderen Wand.
+ *  nurTuer: immer die Tür (für „Ab Eingang nummerieren“). */
+export function startPunkt(raum, elemente, nurTuer = false) {
   const tueren = (elemente ?? []).filter((e) => e.typ === 'tuer');
   const tuer = tueren.find((t) => t.id === raum.start_tuer) ?? tueren[0];
+  const computer = nurTuer ? null : computerVon(elemente);
+  if (computer) {
+    const a = regalAchsen(computer), vor = Number(computer.tiefe) / 2 + 45;
+    return { punkt: [a.mx + a.n[0] * vor, a.my + a.n[1] * vor], aussen: null, tuer: tuer ?? null, computer };
+  }
   if (!tuer) return { punkt: [raum.breite / 2, raum.tiefe - 40], aussen: [raum.breite / 2, raum.tiefe + 60], tuer: null };
   const u = Number(tuer.pos) + Number(tuer.breite) / 2;
   return {
@@ -185,7 +191,7 @@ function rechteckVon(o) {
 const laenge = (p) => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
 
 /**
- * Weg vom Eingang zu einem Fach planen.
+ * Weg vom Computer bzw. Eingang zu einem Fach planen.
  * @returns {{ok, punkte, laenge, blick, fach, griffHoehe, start}}  punkte in cm (Grundriss)
  */
 export function wegPlanen({ raum, regale: alle, elemente, ziel }) {
@@ -233,7 +239,7 @@ export function wegPlanen({ raum, regale: alle, elemente, ziel }) {
       const zellen = aStern(g, s, z);
       if (!zellen) continue;
       let punkte = glaetten(g, zellen.map(mitteVon));
-      punkte = [start.punkt, ...punkte.slice(1, -1), mitteVon(z)];
+      punkte = [start.computer ? mitteVon(s) : start.punkt, ...punkte.slice(1, -1), mitteVon(z)];
       const l = laenge(punkte);
       if (!bester || l < bester.laenge) {
         bester = { ok: true, punkte, laenge: l, blick: [-n[0], -n[1]], seite: istStell(regal) ? 1 : seite };
@@ -247,5 +253,5 @@ export function wegPlanen({ raum, regale: alle, elemente, ziel }) {
     const stand = [fach[0] + ax.n[0] * vor, fach[1] + ax.n[1] * vor];
     bester = { ok: false, punkte: [start.punkt, stand], laenge: laenge([start.punkt, stand]), blick: [-ax.n[0], -ax.n[1]], seite: 1 };
   }
-  return { ...bester, punkte: [start.aussen, ...bester.punkte], fach, griffHoehe, start };
+  return { ...bester, punkte: start.aussen ? [start.aussen, ...bester.punkte] : bester.punkte, fach, griffHoehe, start };
 }

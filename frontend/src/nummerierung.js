@@ -26,7 +26,7 @@ export function reihenfolgeAbEingang(raum, regale, elemente) {
     const m = masse(r);
     return Math.min(Number(r.y), B - Number(r.x) - m.w, T - Number(r.y) - m.h, Number(r.x)) <= WANDNAEHE;
   };
-  const start = startPunkt(raum, elemente).punkt;
+  const start = startPunkt(raum, elemente, true).punkt;
   const t0 = umfang(start);
 
   // 1. Wandregale im Kreis

@@ -8,7 +8,7 @@
   import { istStell } from './fachlage.js';
   import { api, aktion, melden, bestaetigen, geaendert, ui } from './zustand.svelte.js';
   import { reihenfolgeAbEingang } from './nummerierung.js';
-  import { TYPEN, WAND_TYPEN, FREI_TYPEN, istWand, elementName, wandPunkt, wandLaenge, scharnierAmAnfang, schwenkRichtung } from './elementtypen.js';
+  import { TYPEN, WAND_TYPEN, FREI_TYPEN, computerVon, istWand, elementName, wandPunkt, wandLaenge, scharnierAmAnfang, schwenkRichtung } from './elementtypen.js';
 
   const RASTER = 10;   // cm – Raster beim Verschieben
   const MAGNET = 15;   // cm – so nah rastet etwas an Wand oder Nachbarkante ein
@@ -293,6 +293,8 @@
   const UNTERFAHRBAR = new Set(['werkbank', 'tisch']);
   function darunterErlaubt(a, b) {
     const unten = (x, y) => x.art === 'regal' && y.art === 'element' && UNTERFAHRBAR.has(y.o.typ);
+    // Der Computer steht oft auf einem Tisch, einer Werkbank oder in einem Regal
+    if ([a, b].some((x) => x.art === 'element' && x.o.typ === 'computer')) return [a, b].some((x) => x.art === 'regal' || UNTERFAHRBAR.has(x.o.typ) || x.o.typ === 'regal_eigen');
     return unten(a, b) || unten(b, a);
   }
 
@@ -527,8 +529,15 @@
     regalAnlegen({ name: `S${n}`, beschreibung: '', breite: 120, tiefe: 80, hoehe: 120, drehung: 0, ebenen: 1, faecher: 1, zugang: 'beidseitig', art: 'stellflaeche', ...freierPlatz(120, 80) });
   }
 
+  let computer = $derived(computerVon(elemente));
+  const HINDERNISSE = FREI_TYPEN.filter((t) => t !== 'computer');
+
   function neuesElement(typ) {
     menueOffen = false;
+    if (typ === 'computer' && computer) { // es gibt nur einen Startpunkt
+      waehlen('element', computer.id);
+      return melden('Der Computer ist schon eingezeichnet – er ist jetzt ausgewählt.');
+    }
     const t = TYPEN[typ];
     const basis = { typ, bezeichnung: t.name, breite: t.breite, tiefe: t.tiefe, hoehe: t.hoehe, drehung: 0, x: 0, y: 0, wand: '', pos: 0, anschlag: 'links', oeffnet: 'innen' };
     if (t.wand) elementAnlegen({ ...basis, ...freieWandstelle(t.breite) });
@@ -924,16 +933,18 @@
       title="Nummeriert alle Regale ab dem Eingang: erst an den Wänden entlang, dann die Mitte Reihe für Reihe">Ab Eingang nummerieren</button>
     <div class="menue" role="presentation" onpointerdown={(e) => e.stopPropagation()}>
       <button class="knopf haupt hell" onclick={() => (menueOffen = !menueOffen)} aria-expanded={menueOffen}>
-        ＋ Tür, Fenster, Hindernis ▾
+        ＋ Tür, PC, Hindernis ▾
       </button>
       {#if menueOffen}
         <div class="aufklapp">
+          <p>Startpunkt</p>
+          <button onclick={() => neuesElement('computer')}><i style="background:{TYPEN.computer.farbe}"></i>Computer (hier beginnen die Wege)</button>
           <p>In der Wand</p>
           {#each WAND_TYPEN as t}
             <button onclick={() => neuesElement(t)}><i style="background:{TYPEN[t].farbe}"></i>{TYPEN[t].name}</button>
           {/each}
           <p>Im Raum (Hindernisse)</p>
-          {#each FREI_TYPEN as t}
+          {#each HINDERNISSE as t}
             <button onclick={() => neuesElement(t)}><i style="background:{TYPEN[t].farbe}"></i>{t === 'sonstiges' ? 'Sonstiges Hindernis' : TYPEN[t].name}</button>
           {/each}
         </div>
@@ -991,15 +1002,16 @@
         <rect x="0" y="0" width={raum.breite} height={raum.tiefe} class="wand" />
 
         <!-- Hindernisse -->
-        {#each elemente.filter((e) => !istWand(e)) as e (e.id)}
+        {#each elemente.filter((e) => !istWand(e)).sort((a, b) => (a.typ === 'computer') - (b.typ === 'computer')) as e (e.id)}
           {@const m = masse(e)}
           {@const klein = Math.min(m.w, m.h)}
           <g class="hindernis" class:an={istGewaehlt('element', e)} class:kollision={hatProblem('element', e)}
             style="--f:{TYPEN[e.typ]?.farbe}" onpointerdown={(ev) => ziehStart(ev, 'element', e)} role="button" tabindex="-1" aria-label={elementName(e)}>
             <rect x={e.x} y={e.y} width={m.w} height={m.h} rx={e.typ === 'saeule' ? 4 : 2} fill="url(#schraffur-{e.typ})" class="koerper" />
+            {#if e.typ === 'computer'}<polygon points={pfeil(kante(e))} style="fill: var(--f)" />{/if}
             <text x={e.x + m.w / 2} y={e.y + m.h / 2} class="elementname"
               style="font-size: {Math.min(18, Math.max(10, klein * 0.32))}px"
-              transform={m.h > m.w * 1.6 ? `rotate(-90 ${e.x + m.w / 2} ${e.y + m.h / 2})` : undefined}>{elementName(e)}</text>
+              transform={m.h > m.w * 1.6 ? `rotate(-90 ${e.x + m.w / 2} ${e.y + m.h / 2})` : undefined}>{e.typ === 'computer' ? '★ ' : ''}{elementName(e)}</text>
           </g>
         {/each}
 
@@ -1049,7 +1061,7 @@
               <line x1={f.start[0]} y1={f.start[1]} x2={f.ende[0]} y2={f.ende[1]} class="glas mitte" />
             {/if}
             <line x1={f.start[0]} y1={f.start[1]} x2={f.ende[0]} y2={f.ende[1]} class="griff" />
-            <text x={f.text[0]} y={f.text[1] + 6} class="wandtext">{e.typ === 'tuer' && e.id === startTuerId ? '★ ' : ''}{elementName(e)}</text>
+            <text x={f.text[0]} y={f.text[1] + 6} class="wandtext">{e.typ === 'tuer' && e.id === startTuerId && !computer ? '★ ' : ''}{elementName(e)}</text>
           </g>
         {/each}
 
@@ -1095,7 +1107,8 @@
       <span><i class="l-leer"></i>leeres Regal</span>
       <span><i class="l-stell"></i>Stellfläche (Boden)</span>
       <span><i class="l-hind"></i>Hindernis</span>
-      <span><i class="l-tuer"></i>Tür (★ = Start für Wege)</span>
+      <span><i class="l-tuer"></i>Tür</span>
+      <span>★ = Start für Wege</span>
       <span><i class="l-fenster"></i>Fenster</span>
       <span class="tipp">Mehrere auswählen: <kbd>⇧</kbd>+Klick oder Rahmen ziehen</span>
     </div>
@@ -1282,9 +1295,20 @@
       {#each gewaehltProbleme as p}<p class="warnung">⚠ {p}</p>{/each}
 
       <section>
+        {#if e.typ === 'computer'}
+          <h4>Startpunkt</h4>
+          <p class="klein">Hier schaut man nach, wo etwas liegt. Alle Wege in der 3D-Ansicht beginnen vor dem Computer.</p>
+          <div class="feld abstand"><span>Auf dieser Seite steht man davor</span></div>
+          <div class="kompass">
+            {#each RICHTUNG as d}
+              <button class="r-{d.text}" class:an={Number(e.drehung) === d.grad} onclick={() => drehungSetzen('element', e, d.grad)}><b>{d.pfeil}</b>{d.text}</button>
+            {/each}
+            <span class="mitte">PC</span>
+          </div>
+        {:else}
         <h4>Art</h4>
         <div class="wahl arten">
-          {#each (istWand(e) ? WAND_TYPEN : FREI_TYPEN) as t}
+          {#each (istWand(e) ? WAND_TYPEN : HINDERNISSE) as t}
             <button class:an={e.typ === t} onclick={() => {
               if (!e.bezeichnung || e.bezeichnung === TYPEN[e.typ]?.name) e.bezeichnung = TYPEN[t].name;
               e.typ = t;
@@ -1292,6 +1316,7 @@
             }}><i style="background:{TYPEN[t].farbe}"></i>{t === 'sonstiges' ? 'Sonstiges' : TYPEN[t].name}</button>
           {/each}
         </div>
+        {/if}
         <label class="feld abstand"><span>Beschriftung</span>
           <input bind:value={e.bezeichnung} maxlength="60" placeholder={TYPEN[e.typ]?.name} oninput={() => spaeterSpeichern('element', e)} /></label>
       </section>
@@ -1315,7 +1340,9 @@
         </section>
         <section>
           <h4>Wegbeschreibung</h4>
-          {#if e.id === startTuerId}
+          {#if computer}
+            <p class="klein">Wege beginnen am eingezeichneten Computer.{e.id === startTuerId ? ' Diese Tür ist der Eingang für „Ab Eingang nummerieren“.' : ''}</p>
+          {:else if e.id === startTuerId}
             <p class="start">★ Wege zu den Fächern beginnen an dieser Tür.</p>
             {#if raum.start_tuer === e.id}
               <button class="knopf klein" onclick={() => startTuerSetzen(e)}>Startpunkt zurücksetzen</button>
@@ -1376,6 +1403,13 @@
       <!-- ================= Raum ================= -->
       <h3>Raum</h3>
       <p class="klein">Etwas im Plan anklicken, um es zu bearbeiten. Mehrere auswählen: <kbd>⇧</kbd>+Klick oder auf freier Fläche einen Rahmen ziehen.</p>
+      {#if !computer}
+        <section>
+          <h4>Wo steht der Computer?</h4>
+          <p class="klein">Ist er eingezeichnet, beginnen die Wege dort statt an der Tür.</p>
+          <button class="knopf klein" onclick={() => neuesElement('computer')}>＋ Computer einzeichnen</button>
+        </section>
+      {/if}
       <section>
         <h4>Raumgröße (innen)</h4>
         <div class="zwei">
@@ -1406,7 +1440,7 @@
         <div class="wahl liste">
           {#each elemente as e (e.id)}
             <button onclick={(ev) => (ev.shiftKey ? umschalten('element', e.id) : waehlen('element', e.id))} class:warn={hatProblem('element', e)}>
-              <span class="zeile"><i style="background:{TYPEN[e.typ]?.farbe}"></i>{e.id === startTuerId && e.typ === 'tuer' ? '★ ' : ''}{elementName(e)}</span>
+              <span class="zeile"><i style="background:{TYPEN[e.typ]?.farbe}"></i>{(computer ? e.typ === 'computer' : e.id === startTuerId && e.typ === 'tuer') ? '★ ' : ''}{elementName(e)}</span>
               <small>{TYPEN[e.typ]?.wand ? `Wand ${e.wand}` : TYPEN[e.typ]?.name}</small>
             </button>
           {/each}

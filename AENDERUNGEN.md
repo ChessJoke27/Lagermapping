@@ -3,6 +3,11 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.6.0
+- Neu: Der Computer lässt sich im Lagerplan einzeichnen. Alle Wege beginnen dann dort, wo man nachschaut, statt an der Tür
+- Neu: „Blick vom Computer“ zeigt das Lager auf Augenhöhe, so wie man davor steht. Ziehen = umsehen, Regale vor dem Ziel sind durchsichtig
+- 3D sieht mehr aus wie das echte Lager: brauner, fleckiger Boden, schwarze Lochwinkel-Regale, Kartons gemischt mit grauen Kisten und Klarsichtboxen, Decke mit Leuchten
+
 ## 2.5.1
 - 3D-Ansicht: Nur noch der gesuchte Ort leuchtet. Andere Stellflächen sind eine matte Bodenmarkierung und nicht mehr mit dem Abholort zu verwechseln
 

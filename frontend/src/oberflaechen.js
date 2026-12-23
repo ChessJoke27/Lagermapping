@@ -41,16 +41,15 @@ function flecken(g, b, h, r, n, staerke) { // am Rand gespiegelt, damit die Kach
   }
 }
 
-/** Estrich mit Fugen alle 2,5 m */
+/** Alter Estrich: fleckig, abgelaufen, ohne Fugen */
 export function beton(wx, wy) {
   const t = einmal('beton', () => leinwand(1024, 1024, (g, b, h, r) => {
     g.fillStyle = '#dddcd9'; g.fillRect(0, 0, b, h);
-    flecken(g, b, h, r, 46, 0.075);
-    sprenkel(g, b, h, r, 16000, 0.09);
+    flecken(g, b, h, r, 60, 0.13);
+    flecken(g, b, h, r, 40, 0.08);
+    sprenkel(g, b, h, r, 20000, 0.16, 2.2);
     g.strokeStyle = 'rgba(0,0,0,.035)'; g.lineWidth = 1; // feine Kratzer
     for (let i = 0; i < 26; i++) { const x = r() * b, y = r() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 160, y + (r() - 0.5) * 160); g.stroke(); }
-    g.fillStyle = 'rgba(60,56,50,.38)'; g.fillRect(0, 0, b, 3); g.fillRect(0, 0, 3, h);
-    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, 3, b, 2); g.fillRect(3, 0, 2, h);
   }, { kacheln: true }));
   t.repeat.set(wx, wy);
   return t;
@@ -126,4 +125,44 @@ export const kontaktschatten = () => einmal('kontakt', () => leinwand(128, 128, 
     px.data[i] = px.data[i + 1] = px.data[i + 2] = 255; px.data[i + 3] = 255 * k * k * (3 - 2 * k);
   }
   g.putImageData(px, 0, 0);
+}));
+
+/** Regalpfosten aus schwarzem Lochwinkel */
+export function lochwinkel() {
+  const t = einmal('loch', () => leinwand(32, 64, (g, b, h) => {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, b, h);
+    g.fillStyle = 'rgba(190,195,200,.0)'; g.fillRect(0, 0, b, h);
+    g.fillStyle = '#000000'; g.beginPath(); g.roundRect(11, 14, 10, 34, 5); g.fill();
+  }, { kacheln: true }));
+  t.repeat.set(1, 28);
+  return t;
+}
+
+/** Graue Kunststoffkiste mit Rippen, Griff und Deckelrand */
+export const kisteSeite = () => einmal('kisteSeite', () => leinwand(256, 256, (g, b, h, r) => {
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, b, h);
+  sprenkel(g, b, h, r, 700, 0.04);
+  g.fillStyle = 'rgba(0,0,0,.13)'; g.fillRect(0, 46, b, 5); g.fillRect(0, h - 26, b, 4);
+  for (const x of [30, 64, 188, 222]) { g.fillStyle = 'rgba(0,0,0,.10)'; g.fillRect(x, 56, 4, h - 88); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(x + 4, 56, 2, h - 88); }
+  g.fillStyle = 'rgba(20,22,26,.55)'; g.beginPath(); g.roundRect(b / 2 - 34, 14, 68, 20, 8); g.fill();
+  kanten(g, b, h, .16);
+}));
+export const kisteDeckel = () => einmal('kisteDeckel', () => leinwand(128, 128, (g, b, h, r) => {
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, b, h); sprenkel(g, b, h, r, 260, 0.04);
+  g.strokeStyle = 'rgba(0,0,0,.16)'; g.lineWidth = 3; g.strokeRect(10, 10, b - 20, h - 20);
+}));
+
+/** Klarsichtbox: heller Kunststoff, aufgerollte Kabel scheinen durch */
+export const klarSeite = () => einmal('klarSeite', () => leinwand(256, 256, (g, b, h, r) => {
+  g.fillStyle = '#e9edef'; g.fillRect(0, 0, b, h);
+  g.lineWidth = 7;
+  for (let i = 0; i < 26; i++) {
+    const v = 34 + r() * 60;
+    g.strokeStyle = `rgba(${v},${v + 4},${v + 10},${0.4 + r() * 0.35})`;
+    g.beginPath(); g.ellipse(b / 2 + (r() - .5) * 60, h * .64 + (r() - .5) * 50, 40 + r() * 62, 24 + r() * 46, r() * 3, 0, 7); g.stroke();
+  }
+  g.fillStyle = 'rgba(240,245,248,.42)'; g.fillRect(0, 0, b, h);
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(0, 0, b, 30);
+  g.fillStyle = 'rgba(70,80,90,.35)'; g.fillRect(0, 30, b, 4);
+  g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(26, 48, 9, h - 80);
 }));

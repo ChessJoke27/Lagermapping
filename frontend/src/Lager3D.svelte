@@ -51,6 +51,9 @@
   let auswahlRahmen = null;
   let fensterLinks = $state(false);
   let hilfe = $state(false);
+  let blickModus = $state('oben');  // oben | augen (vom Computer aus, auf Augenhöhe)
+  let leuchten = null;
+  let figurVorn = null;             // laufende Person – direkt vor der Kamera ausblenden
 
   const CM = 0.01;
   const ROT = 0xdc2626;
@@ -151,11 +154,17 @@
     kartonsZeichnen(g, liste, r.zugang === 'beidseitig', mats);
   }
 
+  /** Gemischt wie im echten Lager: Kartons, graue Kunststoffkisten und Klarsichtboxen. */
   function kartonsZeichnen(g, liste, beidseitig, mats) {
+    for (const k of liste) k.sorte = k.gross || k.ton < 0.56 ? 'karton' : k.ton < 0.8 ? 'kiste' : 'klar';
+    for (const sorte of ['karton', 'kiste', 'klar']) sorteZeichnen(g, liste.filter((k) => k.sorte === sorte), sorte, beidseitig, mats);
+  }
+
+  function sorteZeichnen(g, liste, sorte, beidseitig, mats) {
     if (!liste.length) return;
-    const grund = { color: 0xffffff, roughness: .92, metalness: 0 };
-    const seite = new THREE.MeshStandardMaterial({ ...grund, map: T3.kartonSeite() });
-    const deckel = new THREE.MeshStandardMaterial({ ...grund, map: T3.kartonDeckel() });
+    const grund = { color: 0xffffff, roughness: sorte === 'karton' ? .92 : sorte === 'kiste' ? .55 : .25, metalness: 0 };
+    const seite = new THREE.MeshStandardMaterial({ ...grund, map: { karton: T3.kartonSeite, kiste: T3.kisteSeite, klar: T3.klarSeite }[sorte]() });
+    const deckel = new THREE.MeshStandardMaterial({ ...grund, map: sorte === 'karton' ? T3.kartonDeckel() : T3.kisteDeckel() });
     const matE = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .7 });
     const matB = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .6, map: T3.aufkleber() });
     mats.push(seite, deckel, matE, matB);
@@ -167,7 +176,7 @@
     liste.forEach((k, i) => {
       o.rotation.set(0, k.dreh, 0); o.position.set(k.x, k.y, k.z); o.scale.set(k.b, k.h, k.t); o.updateMatrix();
       kiste.setMatrixAt(i, o.matrix);
-      kiste.setColorAt(i, k.ziel ? c.set(0xe04347) : c.setHSL(0.083 + k.ton * 0.012, 0.36, (ui.dunkel ? 0.46 : 0.56) + k.ton * 0.12));
+      kiste.setColorAt(i, k.ziel ? c.set(0xe04347) : sorte === 'kiste' ? c.setHSL(0.3, 0.03, ui.dunkel ? 0.44 : 0.62) : sorte === 'klar' ? c.setHSL(0.55, 0.05, ui.dunkel ? 0.6 : 0.85) : c.setHSL(0.083 + k.ton * 0.012, 0.36, (ui.dunkel ? 0.46 : 0.56) + k.ton * 0.12));
       const eb = Math.min(k.gross ? 0.24 : 0.13, k.b * 0.62), eh = Math.min(k.gross ? 0.16 : 0.085, k.h * 0.42), sh = eh * 0.34;
       seiten.forEach((sz, j) => {
         const n = i * seiten.length + j;
@@ -277,14 +286,15 @@
     if (istStell(r)) return stellflaecheBauen(r, istZiel, istMarkiert);
     const g = new THREE.Group();
     const w = r.breite * CM, t = r.tiefe * CM, h = r.hoehe * CM;
-    const matPfosten = new THREE.MeshStandardMaterial({ color: istMarkiert ? (ui.dunkel ? 0xc9a46b : 0x18181b) : 0x4d5866, roughness: .42, metalness: .55 });
-    const matBrett = new THREE.MeshStandardMaterial({ color: istMarkiert ? 0xb08d57 : ui.dunkel ? 0x85888f : 0xc6c9cd, roughness: .5, metalness: .35, map: T3.blech() });
-    const mats = [matPfosten, matBrett];
+    const matPfosten = new THREE.MeshStandardMaterial({ color: istMarkiert ? 0xb08d57 : ui.dunkel ? 0x3a3d43 : 0x34373c, roughness: .5, metalness: .4 });
+    const matLoch = new THREE.MeshStandardMaterial({ color: istMarkiert ? 0xb08d57 : ui.dunkel ? 0x3a3d43 : 0x34373c, roughness: .5, metalness: .4, map: T3.lochwinkel() });
+    const matBrett = new THREE.MeshStandardMaterial({ color: istMarkiert ? 0xb08d57 : ui.dunkel ? 0x55585e : 0x7b7e84, roughness: .5, metalness: .35, map: T3.blech() });
+    const mats = [matPfosten, matBrett, matLoch];
     // Teile sammeln und je Material gebündelt zeichnen (viel schneller auf iPad und älteren Rechnern)
-    const teile = new Map([[matPfosten, []], [matBrett, []]]);
+    const teile = new Map([[matPfosten, []], [matBrett, []], [matLoch, []]]);
     const teil = (b, hh, tt, mat, x, y, z, dreh = 0) => teile.get(mat).push([b, hh, tt, x, y, z, dreh]);
     const p = 0.035;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) teil(p, h, p, matPfosten, sx * (w / 2 - p / 2), h / 2, sz * (t / 2 - p / 2));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) teil(p, h, p, matLoch, sx * (w / 2 - p / 2), h / 2, sz * (t / 2 - p / 2));
     // Fächer 1 … n-1 im Regal, Fach n oben auf dem Regal (oberstes Brett = Dach)
     const innen = innenFaecher(r);
     for (let e = 0; e <= innen; e++) {
@@ -350,7 +360,7 @@
   function raumBauen() {
     const bw = raum.breite * CM, bt = raum.tiefe * CM;
     const boden = new THREE.Mesh(new THREE.PlaneGeometry(bw, bt),
-      new THREE.MeshStandardMaterial({ color: ui.dunkel ? 0x6d6d74 : 0xd3d2cf, roughness: ui.dunkel ? .5 : .72, metalness: 0, map: T3.beton(bw / 2.5, bt / 2.5) }));
+      new THREE.MeshStandardMaterial({ color: ui.dunkel ? 0x6a5d4d : 0xa99a85, roughness: ui.dunkel ? .62 : .8, metalness: 0, map: T3.beton(bw / 2.5, bt / 2.5) }));
     boden.receiveShadow = true;
     boden.rotation.x = -Math.PI / 2;
     boden.position.set(bw / 2, 0, bt / 2);
@@ -360,6 +370,19 @@
       new THREE.MeshBasicMaterial({ map: T3.kontaktschatten(), color: 0x000000, transparent: true, opacity: ui.dunkel ? .6 : .22, depthWrite: false }));
     draussen.rotation.x = -Math.PI / 2; draussen.position.set(bw / 2, -0.02, bt / 2);
     scene.add(draussen);
+
+    const decke = new THREE.Mesh(new THREE.PlaneGeometry(bw, bt), new THREE.MeshStandardMaterial({ color: ui.dunkel ? 0x85827c : 0xe6e2da, emissive: ui.dunkel ? 0x2e2a25 : 0x000000, roughness: 1, map: T3.putz() }));
+    decke.rotation.x = Math.PI / 2; decke.position.set(bw / 2, raumHoehe, bt / 2);
+    scene.add(decke);
+    leuchten = new THREE.Group();
+    const nl = Math.max(1, Math.min(4, Math.round(bt / 3)));
+    const roehre = new THREE.MeshBasicMaterial({ color: 0xfff4e0, toneMapped: false });
+    for (let i = 0; i < nl; i++) {
+      const l = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 1.2), roehre);
+      l.position.set(bw / 2, raumHoehe - 0.05, (bt / nl) * (i + 0.5)); leuchten.add(l);
+    }
+    leuchten.visible = blickModus === 'augen';
+    scene.add(leuchten);
 
     waende = [];
     const wh = wandModus === 'niedrig' ? 0.5 : raumHoehe;
@@ -446,6 +469,37 @@
 
   // ------------------------------------------------------------ Türen, Fenster, Hindernisse
 
+  /** Computer zum Nachschauen: Bildschirm und Tastatur, auf eigenem Tischchen oder auf der Werkbank darunter. */
+  function computerBauen(e, g, w, t, h) {
+    const { bw, bt } = grundmasse(e);
+    const mx = Number(e.x) + bw / 2, my = Number(e.y) + bt / 2;
+    const unter = elemente.find((o) => ['werkbank', 'tisch'].includes(o.typ) && (() => { const m = grundmasse(o); return mx > o.x && mx < Number(o.x) + m.bw && my > o.y && my < Number(o.y) + m.bt; })());
+    const y = unter ? unter.hoehe * CM : h;
+    const weiss = new THREE.MeshStandardMaterial({ color: ui.dunkel ? 0xb9b9bb : 0xf4f4f2, roughness: .6 });
+    const alu = new THREE.MeshStandardMaterial({ color: 0xc9ccd0, roughness: .35, metalness: .6 });
+    const dunkel = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: .5, metalness: .4 });
+    const teil = (b, hh, tt, m, x, yy, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(b, hh, tt), m); o.position.set(x, yy, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+    if (!unter) {
+      teil(w, 0.03, t, weiss, 0, y - 0.015, 0);
+      teil(0.06, y - 0.03, 0.06, dunkel, 0, (y - 0.03) / 2, 0);
+      teil(w * 0.75, 0.04, 0.06, dunkel, 0, 0.02, -t * 0.25); teil(w * 0.75, 0.04, 0.06, dunkel, 0, 0.02, t * 0.25); teil(0.06, 0.04, t * 0.6, dunkel, 0, 0.03, 0);
+      kontakt(g, w, t);
+    }
+    const bb = Math.min(0.56, w * 0.86), hint = -t / 2 + 0.14;
+    teil(0.2, 0.012, 0.17, alu, 0, y + 0.006, hint); teil(0.13, 0.17, 0.02, alu, 0, y + 0.09, hint - 0.03);
+    teil(bb, bb * 0.66, 0.025, dunkel, 0, y + 0.15 + bb * 0.33, hint);
+    teil(bb, bb * 0.1, 0.027, alu, 0, y + 0.15 + bb * 0.05, hint + 0.001);
+    const bild = new THREE.Mesh(new THREE.PlaneGeometry(bb * 0.95, bb * 0.52), new THREE.MeshBasicMaterial({ color: 0x3f7fd6, toneMapped: false }));
+    bild.position.set(0, y + 0.15 + bb * 0.375, hint + 0.0145); g.add(bild);
+    teil(bb * 0.72, 0.012, 0.11, weiss, -0.03, y + 0.007, hint + 0.24); teil(0.05, 0.02, 0.08, dunkel, bb * 0.42, y + 0.01, hint + 0.24);
+    g.position.set(mx * CM, 0, my * CM);
+    g.rotation.y = (-Number(e.drehung) * Math.PI) / 180;
+    scene.add(g);
+    const s = schild('Computer', { ...(ui.dunkel ? { farbe: '#26262b', schrift: '#8fb8f5' } : { schrift: '#1d4ed8' }), groesse: 0.24, rang: 3 });
+    s.position.set(mx * CM, y + 0.78, my * CM);
+    scene.add(s);
+  }
+
   function elementBauen(e) {
     const typ = TYPEN[e.typ] ?? TYPEN.sonstiges;
     const farbe = new THREE.Color(typ.farbe);
@@ -522,6 +576,7 @@
 
     const w = e.breite * CM, t = e.tiefe * CM, h = e.hoehe * CM;
     const g = new THREE.Group();
+    if (e.typ === 'computer') return computerBauen(e, g, w, t, h);
     const holz = e.typ === 'werkbank' || e.typ === 'tisch';
     const mat = new THREE.MeshStandardMaterial({ color: { werkbank: ui.dunkel ? 0x9a7850 : 0xc9a573, tisch: ui.dunkel ? 0x9a7850 : 0xc9a573, saeule: ui.dunkel ? 0x7a7a80 : 0xcfccc6, schrank: 0x8f959d, regal_eigen: 0x7d848d }[e.typ] ?? 0x9d9b97,
       roughness: holz ? .55 : .85, metalness: e.typ === 'schrank' ? .3 : 0, map: holz ? T3.holz() : T3.putz() });
@@ -709,6 +764,7 @@
 
     pfeileBauen(bahn, 0.75, false);
     const figur = personBauen();
+    figurVorn = figur.p; figurVorn.userData.paket = figur.paket;
     const tempo = 1.1; // m/s
     const gehzeit = bahn.gesamt / tempo;
     const blick = Math.atan2(weg.blick[0], weg.blick[1]);
@@ -846,10 +902,25 @@
     if (auswahl?.id === o.r.id) inhalt = neu;
   }
 
+  function blickSetzen(m) { blickModus = m; kameraSetzen(); }
+
   function kameraSetzen() {
     const bw = raum.breite * CM, bt = raum.tiefe * CM;
     const zielRegal = regale.find((r) => r.id === (ziel?.regal_id ?? (markierteIds.size === 1 ? [...markierteIds][0] : null)));
-    if (zielRegal) {
+    const augen = blickModus === 'augen' && weg?.start && zielRegal;
+    kamera.fov = augen ? 64 : 45; kamera.updateProjectionMatrix();
+    Object.assign(steuerung, augen
+      ? { minDistance: 0.05, maxDistance: 0.05, enableZoom: false, enablePan: false, rotateSpeed: -0.45, maxPolarAngle: Math.PI * 0.92 }
+      : { minDistance: 1, maxDistance: 40, enableZoom: true, enablePan: true, rotateSpeed: 1, maxPolarAngle: Math.PI / 2 - 0.05 });
+    if (leuchten) leuchten.visible = !!augen;
+    renderer.toneMappingExposure = augen && ui.dunkel ? 1.5 : 1;
+    if (augen) { // so, wie man es am Computer stehend sieht: Blick zum Ziel
+      const s0 = weg.start.computer ? weg.punkte[0] : weg.start.punkt;
+      const auge = new THREE.Vector3(s0[0] * CM, 1.62, s0[1] * CM);
+      const hin = mitte(zielRegal).setY(Math.min(1.5, zielHoehe(zielRegal, ziel?.ebene ?? 1) * 0.6 + 0.6)).sub(auge).normalize();
+      steuerung.target.copy(auge).addScaledVector(hin, 0.05);
+      kamera.position.copy(auge);
+    } else if (zielRegal) {
       const v = vorderseite(zielRegal);
       const m = mitte(zielRegal);
       const h = bauhoehe(zielRegal);
@@ -899,7 +970,7 @@
   function aufbauen(kameraNeu = true) {
     zielObjekte = [];
     animationen = [];
-    regalObjekte = []; schilder = []; auswahlRahmen = null; auswahl = null;
+    regalObjekte = []; schilder = []; auswahlRahmen = null; auswahl = null; figurVorn = null;
     scene = new THREE.Scene();
     scene.background = new THREE.Color(ui.dunkel ? 0x101013 : 0xe9e9ec);
     scene.environment = umgebung;
@@ -975,6 +1046,8 @@
     const t = s - startZeit;
     for (const a of animationen) a(t);
     steuerung.update();
+    if (figurVorn) figurVorn.visible = blickModus !== 'augen' || Math.hypot(figurVorn.position.x - kamera.position.x, figurVorn.position.z - kamera.position.z) > 1.1;
+    if (figurVorn && !figurVorn.visible) figurVorn.userData.paket.visible = false;
     waendeAnpassen();
     deckungAnpassen(false);
     schilderOrdnen();
@@ -1135,14 +1208,22 @@
 {/if}
 <div class="drei" class:vollbild class:fuellen class:aus={kein3d} bind:this={box} style:height={vollbild || fuellen ? null : hoehe + 'px'}>
   <div class="leiste oben">
+    {#if weg}
+      <div class="gruppe links" role="group" aria-label="Blick">
+        <span>Blick</span>
+        <button class:an={blickModus === 'oben'} onclick={() => blickSetzen('oben')}>Von oben</button>
+        <button class:an={blickModus === 'augen'} onclick={() => blickSetzen('augen')}>Vom {weg.start?.computer ? 'Computer' : 'Eingang'}</button>
+      </div>
+    {/if}
     <button class="einzeln" onclick={() => (hilfe = !hilfe)} class:an={hilfe} aria-pressed={hilfe}>Bedienung</button>
     <button class="einzeln" onclick={neuAusrichten}>Ansicht zurücksetzen</button>
     <button class="einzeln" class:an={vollbild} onclick={() => (vollbild ? vollbildAus() : vollbildAn())}>{vollbild ? 'Vollbild beenden' : 'Vollbild'}</button>
   </div>
   {#if hilfe}
     <div class="hilfe">
+      {#if blickModus === 'augen'}<span><b>Ziehen</b> umsehen</span><span>Regale vor dem Ziel sind durchsichtig</span>{:else}
       <span><b>Ziehen</b> drehen</span><span><b>Mausrad</b> oder zwei Finger: näher und weiter</span>
-      <span><b>Rechte Maustaste</b> oder zwei Finger schieben: verschieben</span><span><b>Regal anklicken</b> zeigt den Inhalt</span>
+      <span><b>Rechte Maustaste</b> oder zwei Finger schieben: verschieben</span>{/if}<span><b>Regal anklicken</b> zeigt den Inhalt</span>
     </div>
   {/if}
   <div class="leiste unten">
@@ -1203,6 +1284,7 @@
   .oben { top: 10px; justify-content: flex-end; }
   .unten { bottom: 10px; }
   .gruppe.rechts { margin-left: auto; }
+  .gruppe.links { margin-right: auto; }
   .gruppe {
     display: inline-flex; align-items: center; gap: 2px; background: color-mix(in srgb, var(--flaeche) 92%, transparent);
     border: 1px solid var(--linie); border-radius: var(--r); padding: 3px;
