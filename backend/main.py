@@ -23,17 +23,15 @@ from . import db, einzeln
 from .artikel import logo_url
 from .daten_io import auto_backup_starten, einrichtung as einrichtung_router, router as daten_router
 from .drucken import router as druck_router
-from .netz import router as netz_router
 from .verwaltung import router as verwaltung_router
 from . import artikel as artikel_modul
 
-VERSION = "2.6.3"
+VERSION = "2.7.0"
 HOST = "127.0.0.1"
 PORT = 8765
 FRONTEND = db.BASIS / "frontend" / "dist"
 INTERN_DATEI = db.DATEN_ORDNER / ".intern"
 SERVER = None  # laufender uvicorn-Server (wird vom Starter gesetzt)
-NEUSTART = False  # True = nach dem Beenden gleich wieder starten (z. B. WLAN-Einstellung geändert)
 STARTART = "sonst"  # "tray" (Windows-Infobereich), "launchd" (Mac-Autostart) oder "sonst"
 
 
@@ -73,7 +71,6 @@ app.include_router(verwaltung_router)
 app.include_router(daten_router)
 app.include_router(einrichtung_router)
 app.include_router(druck_router)
-app.include_router(netz_router)
 artikel_modul.router_einbinden(app)
 from .aktualisieren import router as update_router
 from .aufraeumen import router as aufraeumen_router  # noqa: E402
@@ -85,13 +82,12 @@ app.include_router(scan_chef)
 
 
 @app.middleware("http")
-async def _nur_eigenes_netz(request, weiter):
-    """Anfragen nur von diesem Rechner oder aus dem eigenen WLAN/LAN annehmen."""
+async def _nur_dieser_rechner(request, weiter):
+    """Zweite Absicherung: Der Server lauscht ohnehin nur auf 127.0.0.1, alles andere wird abgewiesen."""
     from fastapi.responses import PlainTextResponse
-    from .netz import erlaubt
     client = request.client.host if request.client else ""
-    if client and client != "testclient" and not erlaubt(client):
-        return PlainTextResponse("Zugriff nur aus dem eigenen Netz.", status_code=403)
+    if client and client not in ("testclient", "127.0.0.1", "::1", "::ffff:127.0.0.1"):
+        return PlainTextResponse("Das Programm ist nur auf dem eigenen Rechner erreichbar.", status_code=403)
     return await weiter(request)
 
 
@@ -237,8 +233,6 @@ def intern_beenden(x_intern: str = Header("")) -> dict:
         geheim = ""
     if not geheim or not hmac.compare_digest(geheim, x_intern):
         raise HTTPException(403, "Nicht erlaubt.")
-    global NEUSTART
-    NEUSTART = False
     if SERVER is not None:
         SERVER.should_exit = True
     else:
@@ -534,37 +528,13 @@ def vorbereiten() -> str:
                      "Bitte den Rechner neu starten und es erneut versuchen.")
 
 
-def neu_starten() -> None:
-    """Server kurz beenden und mit neuer Einstellung wieder starten (gleicher Prozess)."""
-    global NEUSTART
-    from .netz import neustart_spaeter
-    if SERVER is None:
-        return
-    NEUSTART = True
-    neustart_spaeter(SERVER)
-
-
 def dauerbetrieb() -> None:
-    """Server laufen lassen; bei Neustart-Wunsch mit aktueller Netz-Einstellung neu starten."""
-    import time
-
+    """Server laufen lassen, bis er beendet wird. Er ist immer nur auf diesem Rechner erreichbar."""
     import uvicorn
-
-    from .netz import bind_adresse
-    global SERVER, NEUSTART
-    while True:
-        NEUSTART = False
-        host = bind_adresse()
-        print(f"Server lauscht auf {host}:{PORT}" + (" (auch Tablets im WLAN)" if host == "0.0.0.0" else " (nur dieser Rechner)"))
-        for versuch in range(10):
-            SERVER = uvicorn.Server(uvicorn.Config(app, host=host, port=PORT, log_level="warning"))
-            SERVER.run()
-            if SERVER.started or not NEUSTART:
-                break
-            time.sleep(0.5)  # Anschluss noch belegt – kurz warten und erneut versuchen
-        if not NEUSTART:
-            break
-        time.sleep(0.3)
+    global SERVER
+    print(f"Server lauscht auf {HOST}:{PORT} (nur dieser Rechner)")
+    SERVER = uvicorn.Server(uvicorn.Config(app, host=HOST, port=PORT, log_level="warning"))
+    SERVER.run()
 
 
 def starten() -> None:

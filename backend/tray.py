@@ -160,7 +160,6 @@ def main() -> None:
             meldung(f"Autostart konnte nicht geändert werden:\n{e}", fehler=True)
 
     def beenden(icon, item):
-        hauptprogramm.NEUSTART = False
         if hauptprogramm.SERVER is not None:
             hauptprogramm.SERVER.should_exit = True
         icon.stop()
@@ -185,7 +184,6 @@ def main() -> None:
     threading.Thread(target=update_waechter, args=(faden, hauptprogramm), daemon=True).start()
     symbol.run()  # blockiert, bis „Beenden“ gewählt wird
 
-    hauptprogramm.NEUSTART = False
     if hauptprogramm.SERVER is not None:
         hauptprogramm.SERVER.should_exit = True
     faden.join(timeout=5)

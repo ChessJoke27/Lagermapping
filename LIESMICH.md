@@ -77,8 +77,10 @@ Ohne Autostart von Hand starten: `start_mac.command`.
 
 **Verwaltung (🔒 oben rechts, mit eigener PIN)**
 - Beim allerersten Mal wird die PIN des Benutzers „Chef“ festgelegt. Unter **„Benutzer“** bekommt jede
-  Person eine eigene PIN – im Verlauf steht dann, wer was gemacht hat. **Chef** darf alles,
-  **Mitarbeiter** alles außer Lagerplan, Firmen, Benutzer, Tablet-Zugang und Sicherungen.
+  Person eine eigene PIN (4 bis 8 Ziffern) – im Verlauf steht dann, wer was gemacht hat. Angemeldet wird mit
+  Name und PIN. Der Chef vergibt nur eine Start-PIN; beim ersten Anmelden legt jede Person ihre eigene fest.
+  Nach fünf falschen Versuchen ist die Anmeldung für diese Person kurz gesperrt. **Chef** darf alles,
+  **Mitarbeiter** alles außer Lagerplan, Firmen, Benutzer und Sicherungen.
 - Angemeldet ist der Kopf dunkelrot. Nach 10 Minuten ohne Eingabe wird automatisch abgemeldet.
 - **+ Gerät einlagern**: Firma, Gerät, Anzahl und Fach wählen. Firma und Fach bleiben
   danach gewählt, so lassen sich viele Geräte schnell hintereinander erfassen.
@@ -107,7 +109,8 @@ Ohne Autostart von Hand starten: `start_mac.command`.
   Auf langsamen Geräten wird die Darstellung von selbst einfacher (ohne Schatten und Spiegelungen).
 - **Computer als Startpunkt:** Unter Verwaltung → Lagerplan „＋ Tür, PC, Hindernis“ → „Computer“ einzeichnen und
   einstellen, auf welcher Seite man davor steht. Alle Wege beginnen dann dort statt an der Tür. In der Geräteansicht
-  zeigt **Blick → Vom Computer** das Lager auf Augenhöhe; Ziehen = umsehen.
+  zeigt **Blick → Vom Computer** das Lager auf Augenhöhe; Ziehen = umsehen. **Blick → Bildschirm** geht nah an den
+  Computer heran, auf dem die 3D-Ansicht selbst läuft.
 - **Stellflächen:** Für große Pakete, die in kein Regal passen. Unter Verwaltung → Lagerplan „＋ Stellfläche“
   anlegen, an die richtige Stelle ziehen, rechts Name und Größe eintragen. Danach ist sie überall wie ein Regalfach
   wählbar (Einlagern, Scannen, Umlagern, Inventur). Belegte Stellflächen umgeht der Weg, leere darf er kreuzen.
@@ -118,7 +121,7 @@ Ohne Autostart von Hand starten: `start_mac.command`.
   Fußspuren gezeigt. Die gewählten Ansichten merkt sich der Browser.
 - **Artikel**: alle Artikel, auch ohne Bestand. Je Artikel freiwillig: „Was ist das?“, Bereich,
   Codes (Barcode, Artikel-/Seriennummer), Mindest- und Sollbestand, ein **Piktogramm** (über 60 zur Auswahl)
-  oder ein **Foto** (am iPad direkt mit der Kamera). Ohne Bild erscheint nirgends ein Platzhalter.
+  oder ein **Foto**. Ohne Bild erscheint nirgends ein Platzhalter.
 - **Nachbestellen**: Artikel unter Mindestbestand (rot) bzw. unter Sollbestand (gelb).
 - **Inventur**: Regal für Regal zählen, Abweichungen übernehmen (steht im Verlauf).
 - Beim Einlagern schlägt das Programm passende Fächer vor („liegt hier schon“, „hier liegt Scanner
@@ -128,7 +131,7 @@ Ohne Autostart von Hand starten: `start_mac.command`.
   Logos gehören zu den Lagerdaten (Ordner `daten/logos`) und wandern im Lagerpaket mit.
 - **Verlauf**: wer wann was entnommen, eingelagert, umgelagert oder gelöscht hat.
 - **Drucken & Etiketten**: Bestandsliste je Firma (mit Kästchen zum Abhaken), **Einräumliste je Regal**,
-  große Regalschilder (A4 quer) und Fachetiketten für gängige A4-Etikettenbögen – auf Wunsch mit QR-Code.
+  große Regalschilder (A4 quer) und Fachetiketten für gängige A4-Etikettenbögen – auf Wunsch mit QR-Code für den Barcode-Scanner.
 - **Abgleich mit Business Central** (unter „Excel & Backup“): die BC-Bestandsliste hochladen → das Programm
   zeigt abweichende Mengen und übernimmt auf Wunsch Beschreibung, Bereich, Mindest- und Sollbestand.
 - **Neu beginnen** (unter „Excel & Backup“): nur alle Geräte oder alles löschen, z. B. um die Demodaten loszuwerden.
@@ -176,14 +179,6 @@ In einer Entwickler-Kopie mit `.git`-Ordner wird nicht automatisch installiert �
 2. Lagerplan: Raum ausmessen und eintragen, dann alle Regale anlegen und platzieren.
 3. Regalschilder und Fachetiketten drucken und anbringen.
 4. Geräte erfassen: entweder Fach für Fach über „+ Gerät einlagern“ oder per Excel-Vorlage.
-
-## Tablet / iPad
-Unter **Verwaltung → „Tablet / iPad“** auf **„Auch Tablets im WLAN“** umschalten. Danach mit dem iPad
-(im selben WLAN) den angezeigten QR-Code mit der Kamera scannen. In Safari unter Teilen →
-„Zum Home-Bildschirm“ wird daraus eine App, die im Vollbild startet.
-Zugriff ist nur aus dem eigenen Netz möglich, nie aus dem Internet. Für Änderungen braucht man auch am
-Tablet die PIN. Beim ersten Mal fragt Windows bzw. macOS, ob Python Verbindungen im privaten Netz
-annehmen darf. Das bitte mit „Zulassen“ bestätigen.
 
 ## Weitergabe und Updates über GitHub
 1. **Einmalig (Entwickler-PC):** Ein Repository auf GitHub anlegen (privat oder öffentlich) und diesen

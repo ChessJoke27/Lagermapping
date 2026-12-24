@@ -1,6 +1,6 @@
 // Gemeinsamer Zustand der Oberfläche: Anmeldung, Meldungen, Rückfragen, Datenstand.
 
-export const admin = $state({ token: null, name: '', rolle: '' });
+export const admin = $state({ token: null, id: null, name: '', rolle: '' });
 export const istChef = () => admin.rolle === 'chef';
 export const ui = $state({ meldung: null, frage: null, dunkel: false });
 
@@ -38,10 +38,10 @@ export function geaendert() {
 }
 
 /** Ruft die Server-API auf. Fehler kommen als Error mit deutscher Meldung. */
-export async function api(url, { method = 'GET', body } = {}) {
+export async function api(url, { method = 'GET', body, token = admin.token } = {}) {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (admin.token) headers['X-Token'] = admin.token;
+  if (token) headers['X-Token'] = token;
   let r;
   try {
     r = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -49,7 +49,7 @@ export async function api(url, { method = 'GET', body } = {}) {
     throw new Error('Keine Verbindung zum Lager-Programm. Läuft das schwarze Fenster noch?');
   }
   if (r.status === 401 && admin.token) {
-    admin.token = null; admin.name = ''; admin.rolle = '';
+    admin.token = null; admin.id = null; admin.name = ''; admin.rolle = '';
     throw new Error('Die Anmeldung ist abgelaufen. Bitte erneut mit PIN anmelden.');
   }
   let inhalt = null;

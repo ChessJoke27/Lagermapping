@@ -111,13 +111,13 @@
     if (!datei) return;
     if (!(await bestaetigen(`Das aktuelle Lager durch „${datei.name}“ ERSETZEN?\n\nLagerplan, Bestand, Artikel, Benutzer und Verlauf ` +
       'werden komplett durch den Inhalt der Datei ersetzt. Der jetzige Stand wird vorher automatisch gesichert. ' +
-      'Danach muss man sich mit einer PIN aus dem Paket neu anmelden.', 'Ja, ersetzen'))) return;
+      'Danach muss man sich mit Name und PIN aus dem Paket neu anmelden.', 'Ja, ersetzen'))) return;
     try {
       const r = await fetch('/api/admin/paket', { method: 'POST', headers: { 'X-Token': admin.token }, body: await datei.arrayBuffer() });
       const d = await r.json();
       if (!r.ok) throw new Error(d.fehler || `Fehler ${r.status}`);
       melden(`Eingespielt: ${d.regale} Regale, ${d.teile} Teile. Bitte neu anmelden.`);
-      admin.token = null; admin.name = ''; admin.rolle = '';
+      admin.token = null; admin.id = null; admin.name = ''; admin.rolle = '';
       geaendert();
     } catch (err) { melden(err.message, 'fehler'); }
   }

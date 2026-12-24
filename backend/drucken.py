@@ -59,13 +59,7 @@ def _qr_svg(inhalt: str) -> str:
 
 
 def fach_qr_inhalt(fach_id: int) -> str:
-    """Im WLAN-Modus ein Link (iPad-Kamera öffnet direkt das Fach), sonst ein kurzer Code für den Scanner."""
-    from .netz import eigene_adressen, modus
-    if modus() == "wlan":
-        adressen = eigene_adressen()
-        if adressen:
-            from .main import PORT
-            return f"http://{adressen[0]}:{PORT}/#fach={fach_id}"
+    """Kurzer Code für den Barcode-Scanner am Rechner."""
     return f"LAGER-F{fach_id}"
 
 
@@ -354,7 +348,7 @@ def fachetiketten(regale: str = Query("alle"), format: str = Query("3x8"), start
     anzahl = len(etiketten) - (min(start, pro_bogen) - 1)
     return _seite("Fachetiketten", css, "".join(boegen),
                   f"{anzahl} Etiketten · {fmt['name']} · Beim Drucken „Tatsächliche Größe / 100 %“ wählen, Ränder: keine."
-                  + (" QR-Code: mit dem Barcode-Scanner (oder im WLAN-Modus mit der iPad-Kamera) scannen → das Fach öffnet sich." if qr else ""))
+                  + (" QR-Code: mit dem Barcode-Scanner am Computer scannen → das Fach öffnet sich." if qr else ""))
 
 
 @router.get("/formate")

@@ -156,6 +156,7 @@
       scanPuffer = [];
       if (!schnell) return;
       const ziel = document.activeElement;
+      if (ziel?.type === 'password') return; // schnell getippte PIN ist kein Barcode
       if (ziel?.closest?.('[data-scan-ziel]')) return; // z. B. Codes-Feld: dort soll der Code hinein
       e.preventDefault();
       e.stopPropagation();
@@ -186,13 +187,6 @@
     else { ansicht = 'suche'; suchen(a.name); melden(`${a.name} liegt an ${voll.faecher.length} Plätzen.`); }
   }
 
-  // QR-Code auf dem Fachetikett mit der iPad-Kamera gescannt: …/#fach=123
-  function hashPruefen() {
-    const m = /fach=(\d+)/.exec(location.hash);
-    if (m) { fachOffen = Number(m[1]); history.replaceState(null, '', location.pathname); }
-  }
-  onMount(hashPruefen);
-
   // Wurde das Programm im Hintergrund aktualisiert, die Seite neu laden lassen
   let neueVersion = $state(false);
   let ersterStand = null;
@@ -218,7 +212,7 @@
 
   async function abmelden(hinweis = 'Abgemeldet.') {
     if (admin.token) await aktion('/api/admin/abmelden', { method: 'POST' });
-    admin.token = null; admin.name = ''; admin.rolle = '';
+    admin.token = null; admin.id = null; admin.name = ''; admin.rolle = '';
     ansicht = 'suche';
     einlagernOffen = false;
     melden(hinweis);
@@ -242,7 +236,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={aktivitaet} onkeydown={aktivitaet} onkeydowncapture={tasteFuerScanner} onhashchange={hashPruefen} />
+<svelte:window onpointerdown={aktivitaet} onkeydown={aktivitaet} onkeydowncapture={tasteFuerScanner} />
 
 <header>
   <button class="marke" onclick={() => { ansicht = 'suche'; suchen(''); }} title="Zur Startseite">

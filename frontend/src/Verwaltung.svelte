@@ -4,7 +4,6 @@
   import Lagerplan from './Lagerplan.svelte';
   import Drucken from './Drucken.svelte';
   import Daten from './Daten.svelte';
-  import Tablet from './Tablet.svelte';
   import Artikel from './Artikel.svelte';
   import Nachbestellen from './Nachbestellen.svelte';
   import Inventur from './Inventur.svelte';
@@ -114,14 +113,14 @@
   const ALLE_REITER = [['lagerplan', 'Lagerplan', true], ['artikel', 'Artikel', false], ['nachbestellen', 'Nachbestellen', false],
     ['inventur', 'Inventur', false], ['aufraeumen', 'Aufräumen', true], ['versand', 'Versand', false], ['verlauf', 'Verlauf', false], ['drucken', 'Drucken & Etiketten', false],
     ['konzerne', 'Firmen', true], ['daten', 'Excel & Backup', false], ['benutzer', 'Benutzer', true],
-    ['tablet', 'Tablet / iPad', true], ['updates', 'Updates', true], ['pin', 'Meine PIN', false]];
+    ['updates', 'Updates', true], ['pin', 'Meine PIN', false]];
   let REITER = $derived(ALLE_REITER.filter(([, , chef]) => !chef || istChef()));
   // Vier Bereiche statt einer langen Reihe – alles bleibt mit einem Klick erreichbar
   const BEREICHE = [
     ['Lager', ['lagerplan', 'inventur', 'aufraeumen', 'drucken']],
     ['Bestand', ['artikel', 'konzerne', 'versand']],
     ['Auswertung', ['nachbestellen', 'verlauf']],
-    ['Einstellungen', ['benutzer', 'pin', 'tablet', 'daten', 'updates']],
+    ['Einstellungen', ['benutzer', 'pin', 'daten', 'updates']],
   ];
   let bereiche = $derived(BEREICHE.map(([name, ids]) => ({ name, punkte: ids.map((i) => REITER.find(([r]) => r === i)).filter(Boolean) })).filter((b) => b.punkte.length));
   const AKTION_FARBE = { Entnahme: '#15803d', 'Entnahme (Rückgabe möglich)': '#15803d', Eingelagert: '#1d4ed8', Umgelagert: '#ca8a04',
@@ -219,14 +218,12 @@
   <Drucken />
 {:else if reiter === 'daten'}
   <Daten />
-{:else if reiter === 'tablet'}
-  <Tablet />
 {:else if reiter === 'pin'}
   <form class="karte pin" onsubmit={(e) => { e.preventDefault(); pinAendern(); }}>
-    <label class="feld"><span>Bisherige PIN</span><input type="password" inputmode="numeric" bind:value={pinAlt} /></label>
-    <label class="feld"><span>Neue PIN (4–8 Ziffern)</span><input type="password" inputmode="numeric" bind:value={pinNeu} /></label>
-    <label class="feld"><span>Neue PIN wiederholen</span><input type="password" inputmode="numeric" bind:value={pinNeu2} /></label>
-    <button class="knopf haupt" disabled={!pinAlt || !pinNeu || !pinNeu2}>PIN ändern</button>
+    <label class="feld"><span>Bisherige PIN</span><input type="password" inputmode="numeric" maxlength="8" autocomplete="off" bind:value={pinAlt} /></label>
+    <label class="feld"><span>Neue PIN (4 bis 8 Ziffern)</span><input type="password" inputmode="numeric" maxlength="8" autocomplete="off" bind:value={pinNeu} /></label>
+    <label class="feld"><span>Neue PIN wiederholen</span><input type="password" inputmode="numeric" maxlength="8" autocomplete="off" bind:value={pinNeu2} /></label>
+    <button class="knopf haupt" disabled={!pinAlt || !/^\d{4,8}$/.test(pinNeu) || !pinNeu2}>PIN ändern</button>
   </form>
 {/if}
 

@@ -2,7 +2,7 @@ import io
 
 from openpyxl import load_workbook
 
-from conftest import anmelden
+from conftest import anmelden, person
 
 
 def test_verlauf_excel_druck_und_loeschen(client, lager):
@@ -21,8 +21,7 @@ def test_verlauf_excel_druck_und_loeschen(client, lager):
     # Zeitraum-Filter
     assert client.get("/api/admin/verlauf?von=2000-01-01&bis=2000-12-31", headers=chef).json() == []
     # Löschen: nur Chef
-    client.post("/api/admin/benutzer", json={"name": "Max", "pin": "5555"}, headers=chef)
-    assert client.post("/api/admin/verlauf/loeschen", json={}, headers=anmelden(client, "5555")).status_code == 403
+    assert client.post("/api/admin/verlauf/loeschen", json={}, headers=person(client, chef, "Max", "5555")).status_code == 403
     assert client.post("/api/admin/verlauf/loeschen", json={"bis": "1999-01-01"}, headers=chef).json()["geloescht"] == 0
     r = client.post("/api/admin/verlauf/loeschen", json={}, headers=chef).json()
     assert r["geloescht"] >= 2 and r["sicherung"].endswith("vor-verlauf-loeschen.db")

@@ -91,7 +91,7 @@
         <input type="number" min="1" bind:value={start} />
       </label>
       <label class="haken"><input type="checkbox" bind:checked={rahmen} /> Schnittlinien mitdrucken (für normales Papier)</label>
-      <label class="haken"><input type="checkbox" bind:checked={qr} /> QR-Code aufs Etikett (zum Scannen)</label>
+      <label class="haken"><input type="checkbox" bind:checked={qr} /> QR-Code für den Barcode-Scanner mitdrucken</label>
     </div>
     <p class="tipp">Tipp: Bei einem angefangenen Bogen die Nummer des ersten freien Etiketts eintragen (gezählt von links oben, zeilenweise).
       Beim Drucken „Tatsächliche Größe / 100 %“ und „Ränder: keine“ wählen. Erst einen Probedruck auf normalem Papier machen und gegen den Bogen halten.</p>

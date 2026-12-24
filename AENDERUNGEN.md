@@ -3,6 +3,14 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.7.0
+- Anmelden mit Name und PIN: Zuerst den eigenen Namen antippen, dann die PIN mit 4 bis 8 Ziffern eingeben. Bisherige PINs gelten weiter
+- Das Programm verrät nicht mehr, ob eine PIN schon vergeben ist. Eine fremde PIN hilft ohne den passenden Namen nicht weiter
+- Der Chef vergibt nur noch eine Start-PIN. Beim ersten Anmelden legt jede Person ihre eigene fest
+- Nach fünf falschen PINs ist die Anmeldung für diese Person kurz gesperrt
+- 3D-Ansicht: Auf dem Computer im Lager läuft jetzt die 3D-Ansicht selbst, und darin wieder der Computer. Zum Hineinschauen oben auf „Bildschirm“ klicken oder den Computer anklicken
+- Die Tablet- und iPad-Funktion mit ihren QR-Codes ist entfernt. Das Programm ist nur noch auf dem eigenen Rechner erreichbar
+
 ## 2.6.3
 - Der Computer heißt im Lagerplan und beim Blick wieder „Computer“. Nur das Schild über ihm in der 3D-Ansicht bleibt weg, weil es die Sicht verdeckt hat
 

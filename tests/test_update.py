@@ -4,6 +4,7 @@ import shutil
 import zipfile
 from pathlib import Path
 
+from conftest import person
 from backend import aktualisieren, db
 
 PROJEKT = Path(__file__).resolve().parent.parent
@@ -61,9 +62,7 @@ def test_update_ablauf(client, chef, tmp_path, monkeypatch):
 
 
 def test_update_nur_chef(client, chef):
-    client.post("/api/admin/benutzer", json={"name": "Max", "pin": "5555"}, headers=chef)
-    t = client.post("/api/admin/anmelden", json={"pin": "5555"}).json()["token"]
-    assert client.get("/api/admin/update", headers={"X-Token": t}).status_code == 403
+    assert client.get("/api/admin/update", headers=person(client, chef, "Max", "5555")).status_code == 403
 
 
 def test_versionen_vergleichen():

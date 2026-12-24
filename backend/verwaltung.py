@@ -23,7 +23,7 @@ router = APIRouter()
 
 SITZUNG_DAUER = 30 * 60  # Sekunden ohne Aktivität bis zur automatischen Abmeldung
 _sitzungen: Dict[str, dict] = {}  # Token -> {ablauf, id, name, rolle}
-_fehlversuche: List[float] = []
+_fehlversuche: Dict[int, dict] = {}  # je Benutzer: Anzahl falscher PINs und Wartezeit
 
 
 # ================================================================ Hilfen
@@ -113,7 +113,7 @@ def _setzen(con: sqlite3.Connection, schluessel: str, wert: str) -> None:
     con.execute("INSERT OR REPLACE INTO einstellung VALUES (?, ?)", (schluessel, wert))
 
 
-async def angemeldet(x_token: Optional[str] = Header(None), token: Optional[str] = Query(None)) -> dict:
+async def sitzung_von(x_token: Optional[str] = Header(None), token: Optional[str] = Query(None)) -> dict:
     """Prüft die Anmeldung. Das Token kommt per Header oder – für Downloads/Druckseiten – per ?token=."""
     x_token = x_token or token
     jetzt = time.time()
@@ -126,6 +126,13 @@ async def angemeldet(x_token: Optional[str] = Header(None), token: Optional[str]
     return sitzung
 
 
+async def angemeldet(sitzung: dict = Depends(sitzung_von)) -> dict:
+    """Wie oben – aber wer noch die Start-PIN vom Chef benutzt, muss erst eine eigene festlegen."""
+    if sitzung.get("wechsel"):
+        raise HTTPException(403, {"code": "pin_wechsel", "fehler": "Bitte zuerst eine eigene PIN festlegen."})
+    return sitzung
+
+
 async def nur_chef(benutzer: dict = Depends(angemeldet)) -> dict:
     if benutzer["rolle"] != "chef":
         raise HTTPException(403, "Das darf nur ein Benutzer mit der Rolle „Chef“.")
@@ -134,53 +141,75 @@ async def nur_chef(benutzer: dict = Depends(angemeldet)) -> dict:
 
 class PinEingabe(BaseModel):
     pin: str = Field(..., min_length=1, max_length=20)
+    benutzer_id: Optional[int] = None  # wer sich anmeldet; darf fehlen, solange es nur eine Person gibt
 
 
 class PinAenderung(BaseModel):
-    alt: str
-    neu: str
+    alt: str = Field(..., max_length=20)
+    neu: str = Field(..., max_length=20)
 
 
 def _pin_pruefen(pin: str) -> None:
-    if not re.fullmatch(r"\d{4,8}", pin):
+    if not re.fullmatch(r"[0-9]{4,8}", pin):
         raise HTTPException(400, "Die PIN muss aus 4 bis 8 Ziffern bestehen.")
 
 
-def _benutzer_zur_pin(con: sqlite3.Connection, pin: str, ausser: Optional[int] = None) -> Optional[sqlite3.Row]:
-    """Jede PIN gehört genau einer Person – daran erkennt das Programm, wer sich anmeldet."""
-    for b in con.execute("SELECT * FROM benutzer WHERE id IS NOT ?", (ausser,)):
-        if hmac.compare_digest(b["pin_hash"], _hash(pin, b["pin_salz"])):
-            return b
-    return None
+# Angemeldet wird mit Name UND PIN. Deshalb dürfen zwei Personen zufällig dieselbe PIN haben, und niemand
+# erfährt beim Vergeben einer PIN, ob sie schon jemand anderem gehört.
+
+def _pin_setzen(con: sqlite3.Connection, bid: int, pin: str, wechsel: bool) -> None:
+    salz = secrets.token_hex(8)
+    con.execute("UPDATE benutzer SET pin_hash=?, pin_salz=?, pin_wechsel=? WHERE id=?", (_hash(pin, salz), salz, int(wechsel), bid))
+
+
+def _warten_lassen(bid: int) -> None:
+    """Bremse gegen Ausprobieren, je Person: nach 5 falschen PINs 1 Minute, nach 10 fünf, danach 15 Minuten."""
+    bis = _fehlversuche.get(bid, {}).get("bis", 0)
+    rest = bis - time.time()
+    if rest > 0:
+        minuten = max(1, round(rest / 60 + 0.49))
+        raise HTTPException(429, f"Zu viele falsche Versuche. Bitte {minuten} Minute{'n' if minuten > 1 else ''} warten.")
+
+
+def _falsch(bid: int) -> None:
+    f = _fehlversuche.setdefault(bid, {"n": 0, "bis": 0})
+    f["n"] += 1
+    if f["n"] % 5 == 0:
+        f["bis"] = time.time() + {5: 60, 10: 300}.get(f["n"], 900)
 
 
 @router.get("/api/admin/status")
 def admin_status() -> dict:
     with db.verbindung() as con:
-        return {"pin_gesetzt": con.execute("SELECT 1 FROM benutzer LIMIT 1").fetchone() is not None}
+        personen = [{"id": b["id"], "name": b["name"]}
+                    for b in con.execute("SELECT id, name FROM benutzer WHERE aktiv=1 ORDER BY name COLLATE NOCASE")]
+        return {"pin_gesetzt": con.execute("SELECT 1 FROM benutzer LIMIT 1").fetchone() is not None, "personen": personen}
 
 
 @router.post("/api/admin/anmelden")
 def anmelden(daten: PinEingabe) -> dict:
-    jetzt = time.time()
-    _fehlversuche[:] = [t for t in _fehlversuche if t > jetzt - 60]
-    if len(_fehlversuche) >= 5:
-        raise HTTPException(429, "Zu viele falsche Versuche. Bitte eine Minute warten.")
     with db.verbindung() as con:
         if con.execute("SELECT 1 FROM benutzer LIMIT 1").fetchone() is None:
             # Erste Anmeldung überhaupt: die eingegebene PIN gehört ab jetzt dem Benutzer „Chef“.
             _pin_pruefen(daten.pin)
-            salz = secrets.token_hex(8)
-            con.execute("INSERT INTO benutzer (name, rolle, pin_hash, pin_salz) VALUES ('Chef','chef',?,?)",
-                        (_hash(daten.pin, salz), salz))
+            cur = con.execute("INSERT INTO benutzer (name, rolle, pin_hash, pin_salz) VALUES ('Chef','chef','','')")
+            _pin_setzen(con, cur.lastrowid, daten.pin, False)
             protokoll(con, "PIN festgelegt", person="Chef")
-        b = _benutzer_zur_pin(con, daten.pin)
-        if not b or not b["aktiv"]:
-            _fehlversuche.append(jetzt)
-            raise HTTPException(403, "Falsche PIN." if not b else "Dieser Benutzer ist gesperrt.")
+        aktive = con.execute("SELECT * FROM benutzer WHERE aktiv=1").fetchall()
+        if daten.benutzer_id is None and len(aktive) != 1:
+            raise HTTPException(400, {"code": "name_fehlt", "fehler": "Bitte zuerst den eigenen Namen wählen."})
+        b = next((a for a in aktive if daten.benutzer_id in (None, a["id"])), None)
+        if not b:
+            raise HTTPException(403, "Die Anmeldung stimmt nicht.")
+        _warten_lassen(b["id"])
+        if not hmac.compare_digest(b["pin_hash"], _hash(daten.pin, b["pin_salz"])):
+            _falsch(b["id"])
+            raise HTTPException(403, "Die PIN stimmt nicht.")
+    _fehlversuche.pop(b["id"], None)
     token = secrets.token_urlsafe(24)
-    _sitzungen[token] = {"ablauf": jetzt + SITZUNG_DAUER, "id": b["id"], "name": b["name"], "rolle": b["rolle"]}
-    return {"token": token, "name": b["name"], "rolle": b["rolle"]}
+    wechsel = bool(b["pin_wechsel"])
+    _sitzungen[token] = {"ablauf": time.time() + SITZUNG_DAUER, "id": b["id"], "name": b["name"], "rolle": b["rolle"], "wechsel": wechsel}
+    return {"token": token, "id": b["id"], "name": b["name"], "rolle": b["rolle"], "wechsel": wechsel}
 
 
 @router.get("/api/admin/ich")
@@ -195,18 +224,23 @@ def abmelden(x_token: Optional[str] = Header(None)) -> dict:
 
 
 @router.post("/api/admin/pin")
-def pin_aendern(daten: PinAenderung, benutzer: dict = Depends(angemeldet)) -> dict:
-    """Eigene PIN ändern."""
+def pin_aendern(daten: PinAenderung, benutzer: dict = Depends(sitzung_von)) -> dict:
+    """Eigene PIN ändern (auch beim ersten Anmelden mit der Start-PIN)."""
     _pin_pruefen(daten.neu)
+    _warten_lassen(benutzer["id"])
     with db.verbindung() as con:
         b = con.execute("SELECT * FROM benutzer WHERE id=?", (benutzer["id"],)).fetchone()
         if not b or not hmac.compare_digest(b["pin_hash"], _hash(daten.alt, b["pin_salz"])):
+            _falsch(benutzer["id"])
             raise HTTPException(403, "Die bisherige PIN stimmt nicht.")
-        if _benutzer_zur_pin(con, daten.neu, ausser=b["id"]):
-            raise HTTPException(400, "Diese PIN ist schon vergeben. Bitte eine andere wählen.")
-        salz = secrets.token_hex(8)
-        con.execute("UPDATE benutzer SET pin_hash=?, pin_salz=? WHERE id=?", (_hash(daten.neu, salz), salz, b["id"]))
+        if daten.neu == daten.alt:
+            raise HTTPException(400, "Bitte eine andere PIN als bisher wählen.")
+        _pin_setzen(con, b["id"], daten.neu, False)
         protokoll(con, "PIN geändert")
+    _fehlversuche.pop(b["id"], None)
+    benutzer["wechsel"] = False
+    for t in [t for t, s in _sitzungen.items() if s["id"] == b["id"] and s is not benutzer]:
+        _sitzungen.pop(t, None)  # woanders noch mit der alten PIN angemeldet
     return {"ok": True}
 
 
@@ -224,29 +258,28 @@ def _chefs_uebrig(con: sqlite3.Connection, ohne: int) -> int:
 @router.get("/api/admin/benutzer", dependencies=[Depends(nur_chef)])
 def benutzer_liste() -> list:
     with db.verbindung() as con:
-        return [{"id": b["id"], "name": b["name"], "rolle": b["rolle"], "aktiv": bool(b["aktiv"]), "angelegt": b["angelegt"]}
+        return [{"id": b["id"], "name": b["name"], "rolle": b["rolle"], "aktiv": bool(b["aktiv"]), "angelegt": b["angelegt"],
+                 "start_pin": bool(b["pin_wechsel"])}
                 for b in con.execute("SELECT * FROM benutzer ORDER BY rolle, name")]
 
 
 @router.post("/api/admin/benutzer", dependencies=[Depends(nur_chef)])
 def benutzer_neu(d: BenutzerDaten) -> dict:
     if not d.pin:
-        raise HTTPException(400, "Bitte eine PIN für die neue Person festlegen.")
+        raise HTTPException(400, "Bitte eine Start-PIN für die neue Person festlegen.")
     _pin_pruefen(d.pin)
     with db.verbindung() as con:
         if con.execute("SELECT 1 FROM benutzer WHERE name=?", (d.name.strip(),)).fetchone():
             raise HTTPException(400, f"Den Namen „{d.name.strip()}“ gibt es schon.")
-        if _benutzer_zur_pin(con, d.pin):
-            raise HTTPException(400, "Diese PIN ist schon vergeben. Bitte eine andere wählen.")
-        salz = secrets.token_hex(8)
-        cur = con.execute("INSERT INTO benutzer (name, rolle, pin_hash, pin_salz, aktiv) VALUES (?,?,?,?,?)",
-                          (d.name.strip(), d.rolle, _hash(d.pin, salz), salz, int(d.aktiv)))
+        cur = con.execute("INSERT INTO benutzer (name, rolle, pin_hash, pin_salz, aktiv) VALUES (?,?,'','',?)",
+                          (d.name.strip(), d.rolle, int(d.aktiv)))
+        _pin_setzen(con, cur.lastrowid, d.pin, True)
         protokoll(con, "Benutzer angelegt", nach=f"{d.name.strip()} ({d.rolle})")
     return {"id": cur.lastrowid}
 
 
 @router.put("/api/admin/benutzer/{bid}", dependencies=[Depends(nur_chef)])
-def benutzer_aendern(bid: int, d: BenutzerDaten) -> dict:
+def benutzer_aendern(bid: int, d: BenutzerDaten, ich_selbst: dict = Depends(nur_chef)) -> dict:
     with db.verbindung() as con:
         alt = con.execute("SELECT * FROM benutzer WHERE id=?", (bid,)).fetchone()
         if not alt:
@@ -258,10 +291,11 @@ def benutzer_aendern(bid: int, d: BenutzerDaten) -> dict:
         con.execute("UPDATE benutzer SET name=?, rolle=?, aktiv=? WHERE id=?", (d.name.strip(), d.rolle, int(d.aktiv), bid))
         if d.pin:
             _pin_pruefen(d.pin)
-            if _benutzer_zur_pin(con, d.pin, ausser=bid):
-                raise HTTPException(400, "Diese PIN ist schon vergeben. Bitte eine andere wählen.")
-            salz = secrets.token_hex(8)
-            con.execute("UPDATE benutzer SET pin_hash=?, pin_salz=? WHERE id=?", (_hash(d.pin, salz), salz, bid))
+            _pin_setzen(con, bid, d.pin, bid != ich_selbst["id"])  # für andere: nur eine Start-PIN
+            _fehlversuche.pop(bid, None)
+            if bid != ich_selbst["id"]:
+                for t in [t for t, z in _sitzungen.items() if z["id"] == bid]:
+                    _sitzungen.pop(t, None)
         protokoll(con, "Benutzer geändert", von=alt["name"], nach=f"{d.name.strip()} ({d.rolle}{'' if d.aktiv else ', gesperrt'})")
     for s in _sitzungen.values():  # laufende Anmeldungen übernehmen die neue Rolle
         if s["id"] == bid:

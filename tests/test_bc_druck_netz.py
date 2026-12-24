@@ -41,7 +41,19 @@ def test_druckseiten(client, lager):
     assert client.get("/druck/liste").status_code == 401
 
 
-def test_nur_eigenes_netz():
-    from backend.netz import erlaubt
-    assert erlaubt("127.0.0.1") and erlaubt("192.168.178.20") and erlaubt("10.0.0.5") and erlaubt("::1")
-    assert not erlaubt("8.8.8.8") and not erlaubt("2001:4860:4860::8888") and not erlaubt("unsinn")
+def test_nur_auf_diesem_rechner(client, chef):
+    from backend import main
+    assert main.HOST == "127.0.0.1"
+    assert client.put("/api/admin/netz", json={"modus": "wlan"}, headers=chef).status_code in (404, 405)  # WLAN-Schalter gibt es nicht mehr
+    import asyncio
+
+    async def anfrage(ip):
+        antwort = []
+        async def empfangen(): return {"type": "http.request", "body": b"", "more_body": False}
+        async def senden(m): antwort.append(m)
+        await main.app({"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET", "scheme": "http",
+                        "path": "/api/status", "raw_path": b"/api/status", "query_string": b"", "headers": [],
+                        "client": (ip, 1234), "server": ("x", 80)}, empfangen, senden)
+        return antwort[0]["status"]
+    assert asyncio.run(anfrage("127.0.0.1")) == 200
+    assert asyncio.run(anfrage("192.168.178.20")) == 403

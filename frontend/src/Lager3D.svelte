@@ -51,7 +51,7 @@
   let auswahlRahmen = null;
   let fensterLinks = $state(false);
   let hilfe = $state(false);
-  let blickModus = $state('oben');  // oben | augen (vom Computer aus, auf Augenhöhe)
+  let blickModus = $state('oben');  // oben | augen (vom Computer aus, auf Augenhöhe) | bildschirm (nah am Computer)
   let leuchten = null;
   let figurVorn = null;             // laufende Person – direkt vor der Kamera ausblenden
 
@@ -114,7 +114,7 @@
     const da = [];
     for (const l of liste) {
       const unterLeiste = l.rang < 5 && (l.y < -1 + 56 * px || (l.y > 1 - 56 * px && l.x > 0));
-      const frei = !unterLeiste && da.every((o) => Math.abs(o.x - l.x) > o.hb + l.hb || Math.abs(o.y - l.y) > (o.hh + l.hh) * 1.02);
+      const frei = !unterLeiste && !(blickModus === 'bildschirm' && l.rang < 5) && da.every((o) => Math.abs(o.x - l.x) > o.hb + l.hb || Math.abs(o.y - l.y) > (o.hh + l.hh) * 1.02);
       l.s.visible = frei;
       if (frei) da.push(l);
     }
@@ -471,6 +471,85 @@
 
   // ------------------------------------------------------------ Türen, Fenster, Hindernisse
 
+  // Auf dem Bildschirm läuft die 3D-Ansicht selbst – darin steht wieder der Computer, darauf wieder die Ansicht …
+  // Dafür wird die Szene klein in ein Bild gezeichnet, während auf dem Bildschirm noch das vorige Bild zu sehen ist.
+  let bildschirm = null;      // { mesh, breite, leer }
+  let spiegel = null;         // zwei Bilder im Wechsel; false = kann die Grafikkarte nicht
+  let spiegelKamera = null, spiegelZaehler = 0;
+  function spiegelBereit() {
+    if (spiegel === null) {
+      const fein = renderer.capabilities.isWebGL2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
+      try {
+        spiegel = [0, 1].map(() => new THREE.WebGLRenderTarget(768, 420, { type: fein ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: renderer.capabilities.isWebGL2 ? 4 : 0 }));
+      } catch { spiegel = false; }
+    }
+    return !!spiegel;
+  }
+
+  /** Obere Leiste des Programms auf dem Bildschirm. */
+  function kopfleiste() {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 37;
+    const x = c.getContext('2d');
+    x.fillStyle = '#26262b'; x.fillRect(0, 0, 1024, 37);
+    x.fillStyle = '#ffffff'; x.font = '600 21px "IBM Plex Sans", system-ui, sans-serif'; x.textBaseline = 'middle'; x.fillText('mITs Lager', 18, 20);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return t;
+  }
+
+  /** Bild auf dem Computer erneuern – nur, wenn man ihn gerade sieht, und nicht bei jedem Einzelbild. */
+  const bsMitte = new THREE.Vector3(), bsVorn = new THREE.Vector3();
+  function spiegelZeichnen() {
+    if (!bildschirm || !spiegel) return;
+    const takt = [2, 6, 45][stufe]; // langsame Rechner: seltener
+    if (++spiegelZaehler % takt && !bildschirm.leer) return;
+    const { mesh, breite } = bildschirm;
+    mesh.getWorldPosition(bsMitte); mesh.getWorldDirection(bsVorn);
+    const abstand = bsMitte.distanceTo(kamera.position);
+    const px = (breite / (2 * abstand * Math.tan((kamera.fov * Math.PI) / 360))) * (box.clientHeight || hoehe);
+    if (bsVorn.dot(kamera.position.clone().sub(bsMitte)) <= 0 || px < 14) return; // von hinten oder winzig
+    const p = bsMitte.clone().project(kamera);
+    if (abstand > 1 && (Math.abs(p.x) > 1.15 || Math.abs(p.y) > 1.15 || p.z > 1)) return; // nicht im Bild
+    spiegelKamera ??= new THREE.PerspectiveCamera();
+    spiegelKamera.copy(kamera, false);
+    spiegelKamera.aspect = 768 / 420; spiegelKamera.updateProjectionMatrix();
+    const schatten = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(spiegel[1]);
+    renderer.render(scene, spiegelKamera);
+    renderer.setRenderTarget(null);
+    renderer.shadowMap.autoUpdate = schatten;
+    spiegel.reverse();
+    mesh.material.map = spiegel[0].texture;
+    bildschirm.leer = false;
+  }
+
+  // Klick auf den Bildschirm: nah heran, sodass man hineinschauen kann. Noch ein Klick: wieder zurück.
+  let fahrt = null;
+  function zumBildschirm() {
+    if (blickModus === 'bildschirm') { blickSetzen('oben'); return; }
+    if (!bildschirm) return;
+    blickModus = 'bildschirm';
+    kamera.fov = 45; kamera.updateProjectionMatrix();
+    if (leuchten) leuchten.visible = false;
+    renderer.toneMappingExposure = 1;
+    bildschirm.mesh.getWorldPosition(bsMitte); bildschirm.mesh.getWorldDirection(bsVorn);
+    const quer = new THREE.Vector3(bsVorn.z, 0, -bsVorn.x);
+    const d = bildschirm.breite * 1.3 * Math.max(1, 1.5 / kamera.aspect);
+    Object.assign(steuerung, { minDistance: 0.25, maxDistance: 40, enableZoom: true, enablePan: true, rotateSpeed: 1, maxPolarAngle: Math.PI / 2 - 0.05 });
+    fahrt = {
+      ab: performance.now(), pos0: kamera.position.clone(), ziel0: steuerung.target.clone(), ziel1: bsMitte.clone(),
+      pos1: bsMitte.clone().addScaledVector(bsVorn, d).addScaledVector(quer, d * 0.1).setY(bsMitte.y + d * 0.12),
+    };
+    zeigeRegal(null);
+  }
+  function fahren() {
+    if (!fahrt) return;
+    const k = Math.min(1, (performance.now() - fahrt.ab) / 1100), w = k * k * (3 - 2 * k);
+    kamera.position.lerpVectors(fahrt.pos0, fahrt.pos1, w);
+    steuerung.target.lerpVectors(fahrt.ziel0, fahrt.ziel1, w);
+    if (k === 1) fahrt = null;
+  }
+
   /** Computer zum Nachschauen: Bildschirm und Tastatur, auf eigenem Tischchen oder auf der Werkbank darunter. */
   function computerBauen(e, g, w, t, h) {
     const { bw, bt } = grundmasse(e);
@@ -493,10 +572,18 @@
     teil(bb, bb * 0.1, 0.027, alu, 0, y + 0.15 + bb * 0.05, hint + 0.001);
     const bild = new THREE.Mesh(new THREE.PlaneGeometry(bb * 0.95, bb * 0.52), new THREE.MeshBasicMaterial({ color: 0x3f7fd6, toneMapped: false }));
     bild.position.set(0, y + 0.15 + bb * 0.375, hint + 0.0145); g.add(bild);
+    if (spiegelBereit()) {
+      bild.material.dispose();
+      bild.material = new THREE.MeshBasicMaterial({ map: spiegel[0].texture });
+      const leiste = new THREE.Mesh(new THREE.PlaneGeometry(bb * 0.95, bb * 0.034), new THREE.MeshBasicMaterial({ map: kopfleiste(), toneMapped: false }));
+      leiste.position.set(0, bild.position.y + bb * 0.243, hint + 0.0152); g.add(leiste);
+      bildschirm = { mesh: bild, breite: bb * 0.95, leer: true };
+    }
     teil(bb * 0.72, 0.012, 0.11, weiss, -0.03, y + 0.007, hint + 0.24); teil(0.05, 0.02, 0.08, dunkel, bb * 0.42, y + 0.01, hint + 0.24);
     g.position.set(mx * CM, 0, my * CM);
     g.rotation.y = (-Number(e.drehung) * Math.PI) / 180;
     scene.add(g);
+    if (bildschirm) { g.updateMatrixWorld(true); bildschirm.kasten = new THREE.Box3().setFromObject(bildschirm.mesh).expandByScalar(0.05); }
   }
 
   function elementBauen(e) {
@@ -873,7 +960,7 @@
   // ------------------------------------------------------------ Regal anklicken: Was liegt drin?
 
   let gedrueckt = null;
-  function runter(e) { gedrueckt = [e.clientX, e.clientY]; }
+  function runter(e) { fahrt = null; gedrueckt = [e.clientX, e.clientY]; }
   function hoch(e) {
     if (!gedrueckt || Math.hypot(e.clientX - gedrueckt[0], e.clientY - gedrueckt[1]) > 6) return;
     const b = renderer.domElement.getBoundingClientRect();
@@ -885,6 +972,10 @@
       const p = rc.ray.intersectBox(o.kasten, new THREE.Vector3());
       const d = p?.distanceTo(kamera.position);
       if (p && (!nah || d < nah.d)) nah = { o, d };
+    }
+    if (bildschirm) {
+      const t = rc.ray.intersectBox(bildschirm.kasten, new THREE.Vector3())?.distanceTo(kamera.position);
+      if (t != null && (!nah || t < nah.d)) { zumBildschirm(); return; }
     }
     zeigeRegal(nah?.o ?? null);
   }
@@ -904,6 +995,8 @@
   function blickSetzen(m) { blickModus = m; kameraSetzen(); }
 
   function kameraSetzen() {
+    fahrt = null;
+    if (blickModus === 'bildschirm') blickModus = 'oben';
     const bw = raum.breite * CM, bt = raum.tiefe * CM;
     const zielRegal = regale.find((r) => r.id === (ziel?.regal_id ?? (markierteIds.size === 1 ? [...markierteIds][0] : null)));
     const augen = blickModus === 'augen' && weg?.start && zielRegal;
@@ -969,7 +1062,7 @@
   function aufbauen(kameraNeu = true) {
     zielObjekte = [];
     animationen = [];
-    regalObjekte = []; schilder = []; auswahlRahmen = null; auswahl = null; figurVorn = null;
+    regalObjekte = []; schilder = []; auswahlRahmen = null; auswahl = null; figurVorn = null; bildschirm = null;
     scene = new THREE.Scene();
     scene.background = new THREE.Color(ui.dunkel ? 0x101013 : 0xe9e9ec);
     scene.environment = umgebung;
@@ -1003,6 +1096,7 @@
   }
 
   function aufraeumen() {
+    if (bildschirm) bildschirm.mesh.material.map = null; // das Bild selbst wird weiterverwendet
     scene?.traverse((o) => {
       o.geometry?.dispose();
       if (o.isInstancedMesh || o.isLight) o.dispose?.();
@@ -1044,12 +1138,14 @@
     }
     const t = s - startZeit;
     for (const a of animationen) a(t);
+    fahren();
     steuerung.update();
-    if (figurVorn) figurVorn.visible = blickModus !== 'augen' || Math.hypot(figurVorn.position.x - kamera.position.x, figurVorn.position.z - kamera.position.z) > 1.1;
+    if (figurVorn) figurVorn.visible = blickModus === 'oben' || Math.hypot(figurVorn.position.x - kamera.position.x, figurVorn.position.z - kamera.position.z) > 1.1;
     if (figurVorn && !figurVorn.visible) figurVorn.userData.paket.visible = false;
     waendeAnpassen();
     deckungAnpassen(false);
     schilderOrdnen();
+    spiegelZeichnen();
     renderer.render(scene, kamera);
   }
 
@@ -1193,6 +1289,7 @@
     beobachter?.disconnect();
     steuerung?.dispose();
     aufraeumen();
+    if (spiegel) for (const b of spiegel) b.dispose();
     renderer?.dispose();
   });
 </script>
@@ -1212,6 +1309,7 @@
         <span>Blick</span>
         <button class:an={blickModus === 'oben'} onclick={() => blickSetzen('oben')}>Von oben</button>
         <button class:an={blickModus === 'augen'} onclick={() => blickSetzen('augen')}>Vom {weg.start?.computer ? 'Computer' : 'Eingang'}</button>
+        {#if weg.start?.computer}<button class:an={blickModus === 'bildschirm'} onclick={() => blickModus !== 'bildschirm' && zumBildschirm()}>Bildschirm</button>{/if}
       </div>
     {/if}
     <button class="einzeln" onclick={() => (hilfe = !hilfe)} class:an={hilfe} aria-pressed={hilfe}>Bedienung</button>
@@ -1223,6 +1321,7 @@
       {#if blickModus === 'augen'}<span><b>Ziehen</b> umsehen</span><span>Regale vor dem Ziel sind durchsichtig</span>{:else}
       <span><b>Ziehen</b> drehen</span><span><b>Mausrad</b> oder zwei Finger: näher und weiter</span>
       <span><b>Rechte Maustaste</b> oder zwei Finger schieben: verschieben</span>{/if}<span><b>Regal anklicken</b> zeigt den Inhalt</span>
+      {#if elemente.some((e) => e.typ === 'computer')}<span><b>Bildschirm am Computer anklicken</b>: hineinschauen, noch einmal: zurück</span>{/if}
     </div>
   {/if}
   <div class="leiste unten">

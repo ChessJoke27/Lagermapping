@@ -158,7 +158,7 @@ MIGRATIONEN = [
     );
 
     -- Jede Person hat eine eigene PIN. Rolle 'chef' darf alles, 'mitarbeiter' alles außer
-    -- Lagerplan, Firmen, Benutzer, Tablet-Zugang und Sicherungen/Zurücksetzen.
+    -- Lagerplan, Firmen, Benutzer und Sicherungen/Zurücksetzen.
     CREATE TABLE benutzer (
         id       INTEGER PRIMARY KEY,
         name     TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -223,6 +223,11 @@ MIGRATIONEN = [
     # v10: … und heißt wieder „Computer“
     """
     UPDATE element SET bezeichnung = 'Computer' WHERE typ = 'computer' AND bezeichnung = 'Startpunkt';
+    """,
+    # v11: Vom Chef vergebene PINs gelten nur für die erste Anmeldung. Tablet-Zugang über WLAN gibt es nicht mehr.
+    """
+    ALTER TABLE benutzer ADD COLUMN pin_wechsel INTEGER NOT NULL DEFAULT 0;
+    DELETE FROM einstellung WHERE schluessel = 'netz';
     """,
 ]
 

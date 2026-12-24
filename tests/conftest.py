@@ -31,10 +31,18 @@ def client():
         yield c
 
 
-def anmelden(client, pin="1234") -> dict:
-    r = client.post("/api/admin/anmelden", json={"pin": pin})
+def anmelden(client, pin="1234", bid=None) -> dict:
+    r = client.post("/api/admin/anmelden", json={"pin": pin, "benutzer_id": bid})
     assert r.status_code == 200, r.text
     return {"X-Token": r.json()["token"]}
+
+
+def person(client, chef, name, pin, rolle="mitarbeiter") -> dict:
+    """Person anlegen, mit der Start-PIN anmelden und die eigene PIN festlegen."""
+    bid = client.post("/api/admin/benutzer", json={"name": name, "rolle": rolle, "pin": "0099"}, headers=chef).json()["id"]
+    kopf = anmelden(client, "0099", bid)
+    assert client.post("/api/admin/pin", json={"alt": "0099", "neu": pin}, headers=kopf).status_code == 200
+    return kopf
 
 
 @pytest.fixture()
