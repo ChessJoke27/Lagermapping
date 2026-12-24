@@ -11,6 +11,7 @@
   import FachAnsicht from './FachAnsicht.svelte';
   import CodeUnbekannt from './CodeUnbekannt.svelte';
   import Unterwegs from './Unterwegs.svelte';
+  import { reihenVerteilen } from './startseitenBild.js';
   import { admin, ui, daten, api, aktion, melden, themaSetzen, geaendert } from './zustand.svelte.js';
 
   let suchbegriff = $state('');
@@ -76,17 +77,7 @@
   let sortiert = $derived([...konzerne].sort((a, b) => (!a.stueck - !b.stueck) || a.name.localeCompare(b.name, 'de', { sensitivity: 'base' })));
   let gesamtStueck = $derived(konzerne.reduce((s, k) => s + k.stueck, 0));
 
-  // Firmen gleichmäßig auf Reihen verteilen; jede Reihe füllt die volle Breite (z. B. 11 → 4 + 4 + 3).
-  // So bleibt nie eine Lücke, egal wie viele Firmen es sind – und gescrollt wird auch nicht.
-  let reihen = $derived.by(() => {
-    const n = konzerne.length;
-    if (!n) return [];
-    const max = n <= 4 ? n : n <= 12 ? 4 : n <= 20 ? 5 : 6;
-    const r = Math.ceil(n / max), basis = Math.floor(n / r), mehr = n % r;
-    const aus = []; let i = 0;
-    for (let z = 0; z < r; z++) { const m = basis + (z < mehr ? 1 : 0); aus.push(sortiert.slice(i, i + m)); i += m; }
-    return aus;
-  });
+  let reihen = $derived(reihenVerteilen(sortiert)); // jede Reihe füllt die volle Breite, nie eine Lücke
 
   // Zuletzt gesucht (nur auf diesem Gerät gemerkt)
   function zuletztLesen() { try { return JSON.parse(localStorage.getItem('lager.zuletzt') || '[]'); } catch { return []; } }

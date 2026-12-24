@@ -110,7 +110,7 @@ Ohne Autostart von Hand starten: `start_mac.command`.
 - **Computer als Startpunkt:** Unter Verwaltung → Lagerplan „＋ Tür, PC, Hindernis“ → „Computer“ einzeichnen und
   einstellen, auf welcher Seite man davor steht. Alle Wege beginnen dann dort statt an der Tür. In der Geräteansicht
   zeigt **Blick → Vom Computer** das Lager auf Augenhöhe; Ziehen = umsehen. **Blick → Bildschirm** geht nah an den
-  Computer heran, auf dem die 3D-Ansicht selbst läuft.
+  Computer heran, auf dem die Startseite zu sehen ist.
 - **Stellflächen:** Für große Pakete, die in kein Regal passen. Unter Verwaltung → Lagerplan „＋ Stellfläche“
   anlegen, an die richtige Stelle ziehen, rechts Name und Größe eintragen. Danach ist sie überall wie ein Regalfach
   wählbar (Einlagern, Scannen, Umlagern, Inventur). Belegte Stellflächen umgeht der Weg, leere darf er kreuzen.

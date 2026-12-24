@@ -3,6 +3,9 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.7.1
+- 3D-Ansicht: Auf dem Computer im Lager steht jetzt die Startseite als Bild. Die mitlaufende 3D-Ansicht ist wieder raus, dadurch lädt es schneller
+
 ## 2.7.0
 - Anmelden mit Name und PIN: Zuerst den eigenen Namen antippen, dann die PIN mit 4 bis 8 Ziffern eingeben. Bisherige PINs gelten weiter
 - Das Programm verrät nicht mehr, ob eine PIN schon vergeben ist. Eine fremde PIN hilft ohne den passenden Namen nicht weiter

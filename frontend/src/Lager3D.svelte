@@ -11,6 +11,7 @@
   import * as T3 from './oberflaechen.js';
   import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
   import { ui, api } from './zustand.svelte.js';
+  import { startseitenBild } from './startseitenBild.js';
   import { obenDrauf, innenFaecher, istStell, platzName } from './fachlage.js';
   import { TYPEN, istWand, wandPunkt, wandLaenge, scharnierAmAnfang, schwenkRichtung } from './elementtypen.js';
 
@@ -471,59 +472,11 @@
 
   // ------------------------------------------------------------ Türen, Fenster, Hindernisse
 
-  // Auf dem Bildschirm läuft die 3D-Ansicht selbst – darin steht wieder der Computer, darauf wieder die Ansicht …
-  // Dafür wird die Szene klein in ein Bild gezeichnet, während auf dem Bildschirm noch das vorige Bild zu sehen ist.
-  let bildschirm = null;      // { mesh, breite, leer }
-  let spiegel = null;         // zwei Bilder im Wechsel; false = kann die Grafikkarte nicht
-  let spiegelKamera = null, spiegelZaehler = 0;
-  function spiegelBereit() {
-    if (spiegel === null) {
-      const fein = renderer.capabilities.isWebGL2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
-      try {
-        spiegel = [0, 1].map(() => new THREE.WebGLRenderTarget(768, 420, { type: fein ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: renderer.capabilities.isWebGL2 ? 4 : 0 }));
-      } catch { spiegel = false; }
-    }
-    return !!spiegel;
-  }
-
-  /** Obere Leiste des Programms auf dem Bildschirm. */
-  function kopfleiste() {
-    const c = document.createElement('canvas'); c.width = 1024; c.height = 37;
-    const x = c.getContext('2d');
-    x.fillStyle = '#26262b'; x.fillRect(0, 0, 1024, 37);
-    x.fillStyle = '#ffffff'; x.font = '600 21px "IBM Plex Sans", system-ui, sans-serif'; x.textBaseline = 'middle'; x.fillText('mITs Lager', 18, 20);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-    return t;
-  }
-
-  /** Bild auf dem Computer erneuern – nur, wenn man ihn gerade sieht, und nicht bei jedem Einzelbild. */
+  // Auf dem Bildschirm steht die Startseite des Programms – als Standbild, damit nichts laden oder ruckeln muss.
+  let bildschirm = null;      // { mesh, breite, kasten }
   const bsMitte = new THREE.Vector3(), bsVorn = new THREE.Vector3();
-  function spiegelZeichnen() {
-    if (!bildschirm || !spiegel) return;
-    const takt = [2, 6, 45][stufe]; // langsame Rechner: seltener
-    if (++spiegelZaehler % takt && !bildschirm.leer) return;
-    const { mesh, breite } = bildschirm;
-    mesh.getWorldPosition(bsMitte); mesh.getWorldDirection(bsVorn);
-    const abstand = bsMitte.distanceTo(kamera.position);
-    const px = (breite / (2 * abstand * Math.tan((kamera.fov * Math.PI) / 360))) * (box.clientHeight || hoehe);
-    if (bsVorn.dot(kamera.position.clone().sub(bsMitte)) <= 0 || px < 14) return; // von hinten oder winzig
-    const p = bsMitte.clone().project(kamera);
-    if (abstand > 1 && (Math.abs(p.x) > 1.15 || Math.abs(p.y) > 1.15 || p.z > 1)) return; // nicht im Bild
-    spiegelKamera ??= new THREE.PerspectiveCamera();
-    spiegelKamera.copy(kamera, false);
-    spiegelKamera.aspect = 768 / 420; spiegelKamera.updateProjectionMatrix();
-    const schatten = renderer.shadowMap.autoUpdate;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.setRenderTarget(spiegel[1]);
-    renderer.render(scene, spiegelKamera);
-    renderer.setRenderTarget(null);
-    renderer.shadowMap.autoUpdate = schatten;
-    spiegel.reverse();
-    mesh.material.map = spiegel[0].texture;
-    bildschirm.leer = false;
-  }
 
-  // Klick auf den Bildschirm: nah heran, sodass man hineinschauen kann. Noch ein Klick: wieder zurück.
+  // Klick auf den Bildschirm: nah heran. Noch ein Klick: wieder zurück.
   let fahrt = null;
   function zumBildschirm() {
     if (blickModus === 'bildschirm') { blickSetzen('oben'); return; }
@@ -570,20 +523,17 @@
     teil(0.2, 0.012, 0.17, alu, 0, y + 0.006, hint); teil(0.13, 0.17, 0.02, alu, 0, y + 0.09, hint - 0.03);
     teil(bb, bb * 0.66, 0.025, dunkel, 0, y + 0.15 + bb * 0.33, hint);
     teil(bb, bb * 0.1, 0.027, alu, 0, y + 0.15 + bb * 0.05, hint + 0.001);
-    const bild = new THREE.Mesh(new THREE.PlaneGeometry(bb * 0.95, bb * 0.52), new THREE.MeshBasicMaterial({ color: 0x3f7fd6, toneMapped: false }));
+    const seite = new THREE.CanvasTexture(startseitenBild(() => (seite.needsUpdate = true)));
+    seite.colorSpace = THREE.SRGBColorSpace; seite.anisotropy = 8;
+    const bild = new THREE.Mesh(new THREE.PlaneGeometry(bb * 0.95, bb * 0.52), new THREE.MeshBasicMaterial({ map: seite, toneMapped: false }));
     bild.position.set(0, y + 0.15 + bb * 0.375, hint + 0.0145); g.add(bild);
-    if (spiegelBereit()) {
-      bild.material.dispose();
-      bild.material = new THREE.MeshBasicMaterial({ map: spiegel[0].texture });
-      const leiste = new THREE.Mesh(new THREE.PlaneGeometry(bb * 0.95, bb * 0.034), new THREE.MeshBasicMaterial({ map: kopfleiste(), toneMapped: false }));
-      leiste.position.set(0, bild.position.y + bb * 0.243, hint + 0.0152); g.add(leiste);
-      bildschirm = { mesh: bild, breite: bb * 0.95, leer: true };
-    }
+    bildschirm = { mesh: bild, breite: bb * 0.95 };
     teil(bb * 0.72, 0.012, 0.11, weiss, -0.03, y + 0.007, hint + 0.24); teil(0.05, 0.02, 0.08, dunkel, bb * 0.42, y + 0.01, hint + 0.24);
     g.position.set(mx * CM, 0, my * CM);
     g.rotation.y = (-Number(e.drehung) * Math.PI) / 180;
     scene.add(g);
-    if (bildschirm) { g.updateMatrixWorld(true); bildschirm.kasten = new THREE.Box3().setFromObject(bildschirm.mesh).expandByScalar(0.05); }
+    g.updateMatrixWorld(true);
+    bildschirm.kasten = new THREE.Box3().setFromObject(bildschirm.mesh).expandByScalar(0.05);
   }
 
   function elementBauen(e) {
@@ -1096,7 +1046,6 @@
   }
 
   function aufraeumen() {
-    if (bildschirm) bildschirm.mesh.material.map = null; // das Bild selbst wird weiterverwendet
     scene?.traverse((o) => {
       o.geometry?.dispose();
       if (o.isInstancedMesh || o.isLight) o.dispose?.();
@@ -1145,7 +1094,6 @@
     waendeAnpassen();
     deckungAnpassen(false);
     schilderOrdnen();
-    spiegelZeichnen();
     renderer.render(scene, kamera);
   }
 
@@ -1289,7 +1237,6 @@
     beobachter?.disconnect();
     steuerung?.dispose();
     aufraeumen();
-    if (spiegel) for (const b of spiegel) b.dispose();
     renderer?.dispose();
   });
 </script>
@@ -1321,7 +1268,7 @@
       {#if blickModus === 'augen'}<span><b>Ziehen</b> umsehen</span><span>Regale vor dem Ziel sind durchsichtig</span>{:else}
       <span><b>Ziehen</b> drehen</span><span><b>Mausrad</b> oder zwei Finger: näher und weiter</span>
       <span><b>Rechte Maustaste</b> oder zwei Finger schieben: verschieben</span>{/if}<span><b>Regal anklicken</b> zeigt den Inhalt</span>
-      {#if elemente.some((e) => e.typ === 'computer')}<span><b>Bildschirm am Computer anklicken</b>: hineinschauen, noch einmal: zurück</span>{/if}
+      {#if elemente.some((e) => e.typ === 'computer')}<span><b>Bildschirm am Computer anklicken</b>: nah heran, noch einmal: zurück</span>{/if}
     </div>
   {/if}
   <div class="leiste unten">
