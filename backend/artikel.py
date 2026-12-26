@@ -22,6 +22,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from . import db, einzeln
+from .einzeln import code_norm, codes_liste, codes_pruefen
 from .verwaltung import (angemeldet, artikel_sichern, fach_kurz, konzern_name, nur_chef, protokoll,
                          zusammenfuehren)
 
@@ -33,14 +34,6 @@ BILD_GROESSE_MAX = 3 * 1024 * 1024
 
 
 # ================================================================ Hilfen
-
-def code_norm(code: str) -> str:
-    return re.sub(r"\s+", "", str(code)).upper()
-
-
-def codes_liste(codes: str) -> List[str]:
-    return [c for c in (code_norm(x) for x in re.split(r"[\n,;]+", codes or "")) if c]
-
 
 def _artikel_dict(r: sqlite3.Row, bestand: Optional[int] = None) -> dict:
     d = {k: r[k] for k in ("id", "konzern_id", "name", "beschreibung", "bereich", "codes",
@@ -116,8 +109,17 @@ def code_suchen(c: str = Query(..., min_length=1, max_length=300)) -> dict:
         if not treffer:  # notfalls exakter Gerätename (manche Etiketten tragen den Namen)
             for r in con.execute(ARTIKEL_SQL + " WHERE a.name = ?", (roh,)):
                 treffer.append(_artikel_dict(r))
+        einzel = []
+        if not treffer:  # Seriennummer? (Teilenummern gehen vor)
+            for e in con.execute("SELECT e.*, k.name AS konzern_name, g.id AS geraet_id FROM einzelgeraet e JOIN konzern k ON k.id=e.konzern_id "
+                                 "LEFT JOIN geraet g ON g.konzern_id=e.konzern_id AND g.name=e.name COLLATE NOCASE AND g.fach_id=e.fach_id "
+                                 "AND e.status='lager' WHERE e.seriennummer=? ORDER BY e.status<>'lager', e.name", (einzeln.sn_norm(roh),)):
+                einzel.append({"id": e["id"], "seriennummer": e["seriennummer"], "name": e["name"], "konzern": e["konzern_name"],
+                               "status": e["status"], "geraet_id": e["geraet_id"]})
     if treffer:
         return {"typ": "artikel", "code": code, "artikel": treffer}
+    if einzel:
+        return {"typ": "seriennummer", "code": roh, "geraete": einzel}
     return {"typ": "unbekannt", "code": code_norm(roh)}
 
 
@@ -338,15 +340,6 @@ class ArtikelDaten(BaseModel):
     piktogramm: str = Field("", max_length=40)
 
 
-def _codes_pruefen(con: sqlite3.Connection, codes: str, aid: int) -> str:
-    liste = codes_liste(codes)
-    for r in con.execute("SELECT id, name, codes FROM artikel WHERE codes <> '' AND id <> ?", (aid,)):
-        doppelt = set(liste) & set(codes_liste(r["codes"]))
-        if doppelt:
-            raise HTTPException(400, f"Der Code {', '.join(sorted(doppelt))} gehört schon zu „{r['name']}“.")
-    return "\n".join(dict.fromkeys(liste))
-
-
 @admin.get("/artikel")
 def artikel_liste(q: str = "", konzern_id: Optional[int] = None, grenze: int = 500) -> list:
     sql, args = ARTIKEL_SQL + " WHERE 1=1", []
@@ -367,12 +360,12 @@ def artikel_liste(q: str = "", konzern_id: Optional[int] = None, grenze: int = 5
 def artikel_aendern(aid: int, d: ArtikelDaten) -> dict:
     with db.verbindung() as con:
         alt = _artikel(con, aid)
-        codes = _codes_pruefen(con, d.codes, aid)
+        codes = codes_pruefen(con, d.codes, aid)
         con.execute("UPDATE artikel SET beschreibung=?, bereich=?, codes=?, mindestbestand=?, sollbestand=?, piktogramm=? "
                     "WHERE id=?", (d.beschreibung.strip(), d.bereich.strip(), codes, d.mindestbestand, d.sollbestand,
                                    d.piktogramm.strip(), aid))
         if codes != alt["codes"]:
-            protokoll(con, "Code geändert", alt["name"], alt["konzern_name"], von=alt["codes"].replace("\n", ", "),
+            protokoll(con, "Teilenummer geändert", alt["name"], alt["konzern_name"], von=alt["codes"].replace("\n", ", "),
                       nach=codes.replace("\n", ", "))
     return {"ok": True, "codes": codes}
 
@@ -386,9 +379,9 @@ def code_zuordnen(aid: int, d: CodeDazu) -> dict:
     """Gescannten Code einem Artikel zuordnen (damit er beim nächsten Scan sofort gefunden wird)."""
     with db.verbindung() as con:
         a = _artikel(con, aid)
-        codes = _codes_pruefen(con, (a["codes"] + "\n" + d.code), aid)
+        codes = codes_pruefen(con, (a["codes"] + "\n" + d.code), aid)
         con.execute("UPDATE artikel SET codes=? WHERE id=?", (codes, aid))
-        protokoll(con, "Code zugeordnet", a["name"], a["konzern_name"], nach=code_norm(d.code))
+        protokoll(con, "Teilenummer zugeordnet", a["name"], a["konzern_name"], nach=code_norm(d.code))
     return {"ok": True, "codes": codes}
 
 

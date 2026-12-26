@@ -65,9 +65,9 @@ Ohne Autostart von Hand starten: `start_mac.command`.
 **Kunden (ohne PIN)**
 - Gerät, Firma oder Regal in die Suchzeile tippen. Es werden nur Geräte vorgeschlagen,
   die gerade im Lager liegen. Gesucht wird auch in „Was ist das?“ (z. B. „Netzwerkkabel grau“)
-  und in hinterlegten Codes.
+  und in Teilenummern und Seriennummern.
 - **Barcode-Scanner** (USB oder Bluetooth, arbeitet wie eine Tastatur): einfach scannen, egal wo man
-  gerade ist. Gerätecode → das Gerät öffnet sich; QR-Code vom Fachetikett → der Inhalt des Fachs.
+  gerade ist. Teilenummer oder Seriennummer → das Gerät öffnet sich; QR-Code vom Fachetikett → der Inhalt des Fachs.
   Ein noch unbekannter Code kann nach Anmeldung einem Gerät zugeordnet werden.
 - Treffer anklicken: Die 3D-Ansicht zeigt Regal und Fach rot markiert.
 - „Gerät entnehmen“: Anzahl wählen, optional eintragen, wer abholt, und bestätigen.
@@ -120,10 +120,16 @@ Ohne Autostart von Hand starten: `start_mac.command`.
   um Regale und Hindernisse herum. Er wird als Person, die das Paket holt, als laufende Pfeile oder als
   Fußspuren gezeigt. Die gewählten Ansichten merkt sich der Browser.
 - **Artikel**: alle Artikel, auch ohne Bestand. Je Artikel freiwillig: „Was ist das?“, Bereich,
-  Codes (Barcode, Artikel-/Seriennummer), Mindest- und Sollbestand, ein **Piktogramm** (über 60 zur Auswahl)
+  Teilenummern (auch Barcode), Mindest- und Sollbestand, ein **Piktogramm** (über 60 zur Auswahl)
   oder ein **Foto**. Ohne Bild erscheint nirgends ein Platzhalter.
 - **Nachbestellen**: Artikel unter Mindestbestand (rot) bzw. unter Sollbestand (gelb).
-- **Inventur**: Regal für Regal zählen, Abweichungen übernehmen (steht im Verlauf).
+- **Inventur**: Regal für Regal zählen, Abweichungen übernehmen (steht im Verlauf). Mit „Zählen und Nummern erfassen“
+  dabei Teilenummern und Seriennummern scannen; jede Nummer wird sofort gespeichert.
+- **Neu einräumen**: leert alle Regale (Lagerplan, Firmen und Benutzer bleiben) und führt Fach für Fach durch das
+  Eintragen. Vorher wird gesichert (Excel & Backup → Datensicherung, „vor dem Neu-Einräumen“). Eine Merkliste zeigt,
+  was vom alten Bestand noch nicht wieder eingetragen ist.
+- **Teilenummer und Seriennummer**: Die Teilenummer ist bei jedem Gerät einer Sorte gleich, die Seriennummer bei jedem
+  Stück anders. Beides lässt sich beim Einlagern, unter „Bearbeiten“ und in der Inventur eintragen.
 - Beim Einlagern schlägt das Programm passende Fächer vor („liegt hier schon“, „hier liegt Scanner
   von derselben Firma“, „leeres Fach“).
 - **Firmen**: Namen, Farben und Logos verwalten. Fürs Logo auf das Logo-Feld klicken: Bild-Datei wählen,
@@ -199,7 +205,7 @@ Ohne GitHub geht es auch per USB-Stick: den Ordner ohne `.venv` und `daten` kopi
 
 ## Lager auf einen anderen Rechner bringen
 - **Lagerpaket:** Verwaltung → Excel & Backup → „Lagerpaket herunterladen“ erzeugt eine Datei `Lager_….lagerpaket`
-  mit allem (Lagerplan, Bestand, Artikel mit Codes und Fotos, Benutzer mit PINs, Verlauf). Auf dem neuen Rechner nach
+  mit allem (Lagerplan, Bestand, Artikel mit Teilenummern und Fotos, Benutzer mit PINs, Verlauf). Auf dem neuen Rechner nach
   der Installation auf der Startseite „Lagerpaket einspielen …“ wählen (geht ohne PIN, solange das Lager noch leer ist)
   oder später unter Excel & Backup.
 - **Setup mit Lagerdaten:** `STARTDATEN=daten/lager.db sh installer/bauen.sh` baut
@@ -225,7 +231,8 @@ Windows-Setup neu bauen: `installer/bauen.sh` (braucht NSIS).
 - `backend/`: Python (FastAPI) mit SQLite.
   - `main.py`: Suche
   - `verwaltung.py`: Benutzer/PIN, Geräte, Regale
-  - `artikel.py`: Artikel-Stammdaten, Codes, Fotos, Unterwegs, Inventur, Nachbestellen, BC-Abgleich
+  - `einraeumen.py`: Lager neu einräumen
+  - `artikel.py`: Artikel-Stammdaten, Teilenummern, Fotos, Unterwegs, Inventur, Nachbestellen, BC-Abgleich
   - `drucken.py`: Druckseiten
   - `daten_io.py`: Excel und Backup
 - `frontend/`: Svelte 5 und Three.js. Gebaut liegt die Oberfläche in `frontend/dist`.

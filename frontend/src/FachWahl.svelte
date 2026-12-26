@@ -144,7 +144,7 @@
   .fach.an { border-color: #16a34a; background: color-mix(in srgb, #16a34a 16%, var(--flaeche)); box-shadow: 0 0 0 2px #16a34a inset; }
   .fach.an .bel { color: #16a34a; font-weight: 600; }
   .plan { border: 1px solid var(--linie); border-radius: var(--r); padding: 10px; margin-bottom: 10px; background: var(--hell); }
-  .plan svg { width: 100%; height: 360px; display: block; }
+  .plan svg { width: 100%; height: var(--planhoehe, 360px); display: block; }
   .plan .raum { fill: var(--flaeche); stroke: var(--linie-stark); stroke-width: 3; }
   .pregal { cursor: pointer; }
   .pregal rect { fill: color-mix(in srgb, var(--text) 10%, var(--flaeche)); stroke: var(--grau); stroke-width: 2; }

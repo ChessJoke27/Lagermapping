@@ -4,9 +4,12 @@
   import { onMount } from 'svelte';
   import { api, aktion, melden, geaendert } from './zustand.svelte.js';
   import FachWahl from './FachWahl.svelte';
-  import SnWahl from './SnWahl.svelte';
+  import NummernFeld from './NummernFeld.svelte';
+  import PiktoWahl from './PiktoWahl.svelte';
+  import { fotoLesen } from './foto.js';
 
-  let { geraet = null, startFach = null, onfertig, onabbrechen } = $props();
+  // platzFest: der Platz kommt von außen (Neu einräumen) und wird hier nicht noch einmal abgefragt; alleInfos: gleich aufgeklappt
+  let { geraet = null, startFach = null, onfertig, onabbrechen, platzFest = false, alleInfos = false, vorgabe = null } = $props();
   const neu = !geraet;
 
   let konzerne = $state([]);
@@ -19,10 +22,54 @@
   let anzahl = $state(geraet?.anzahl ?? 1);
   let notiz = $state(geraet?.notiz ?? '');
   let fachId = $state(startFach);
+  $effect(() => { if (platzFest) fachId = startFach; });
   let neuerKonzern = $state(null);
   let speichert = $state(false);
-  let snWahl = $state([]);      // Anzahl verkleinert: welche Seriennummern fehlen
-  let snOffen = $state(false);
+  let nummern = $state(geraet?.seriennummern?.map((n) => n.seriennummer) ?? []);
+  let teilenummern = $state(geraet?.artikel?.codes?.split('\n').filter(Boolean) ?? []);
+  // Beschreibung, Bild usw. – gehören zum Gerät allgemein, nicht zu diesem Platz
+  const LEER = { beschreibung: '', bereich: '', piktogramm: '', mindestbestand: '', sollbestand: '' };
+  let mehr = $state(alleInfos);
+  let info = $state({ ...LEER });
+  let bekannt = $state(null);    // Artikel, den das Programm unter diesem Namen schon kennt
+  let vorbelegt = { ...LEER };
+  let bereiche = $state([]);
+  let foto = $state(null), fotoFeld = $state();
+  function bekanntSetzen(a) {
+    bekannt = a ?? null;
+    hinterlegt = a?.codes.split('\n').filter(Boolean) ?? [];
+    for (const k in LEER) { // selbst Eingetipptes bleibt stehen
+      const neu = a?.[k] ?? '';
+      if (info[k] === '' || info[k] === vorbelegt[k]) info[k] = neu;
+      vorbelegt[k] = neu;
+    }
+  }
+  async function fotoGewaehlt(e) {
+    const datei = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (datei) foto = await fotoLesen(datei).catch(() => (melden('Das Foto konnte nicht gelesen werden.', 'fehler'), null));
+  }
+  // Teilenummer gescannt, bevor ein Name dasteht: kennt das Programm das Gerät, füllt es Firma und Name aus
+  async function teilGescannt() {
+    snFeld?.focus();
+    if (!neu || name.trim()) return;
+    const c = teilenummern.at(-1);
+    const r = await api(`/api/code?c=${encodeURIComponent(c)}`).catch(() => null);
+    if (r?.typ !== 'artikel' || name.trim()) return;
+    const a = r.artikel.find((x) => x.konzern_id === konzernId) ?? (r.artikel.length === 1 || !konzernId ? r.artikel[0] : null);
+    if (!a) return;
+    if (r.artikel.length > 1 && a.konzern_id !== konzernId) return melden('Dieses Gerät gibt es bei mehreren Firmen. Bitte zuerst die Firma wählen.', 'fehler');
+    konzernId = a.konzern_id; name = a.name;
+    teilenummern = teilenummern.filter((x) => x !== c);
+    melden(`Erkannt: ${a.name}`);
+  }
+  // Von außen vorgeschlagenes Gerät (Merkliste beim Neu-Einräumen)
+  $effect(() => { if (vorgabe) { konzernId = vorgabe.konzern_id; name = vorgabe.name; namensFeld?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } });
+
+  let hinterlegt = $state([]);   // beim Einlagern: Teilenummern, die das Programm zu diesem Gerät schon kennt
+  let snFeld = $state();
+  // Mehr Seriennummern als Stück: Anzahl geht mit hoch
+  const snGeaendert = (w) => { if (w.length > Number(anzahl)) anzahl = w.length; };
   let zuletzt = $state([]);
   let vorschlaege = $state([]);   // „Wo ist Platz?“
   let namensFeld;
@@ -30,10 +77,14 @@
 
   // Platzvorschläge, sobald Firma (und evtl. Name) feststehen
   $effect(() => {
-    if (!neu || !konzernId) { vorschlaege = []; return; }
+    if (!neu || !konzernId) { vorschlaege = []; if (neu) bekanntSetzen(null); return; }
     const n = name.trim();
     clearTimeout(vTimer);
     vTimer = setTimeout(async () => {
+      const passt = n ? await api(`/api/admin/artikel?konzern_id=${konzernId}&q=${encodeURIComponent(n)}`).catch(() => []) : [];
+      if (n !== name.trim()) return;
+      bekanntSetzen(passt.find((a) => a.name.toLowerCase() === n.toLowerCase()));
+      if (platzFest) return;
       vorschlaege = await api(`/api/platz?konzern_id=${konzernId}&name=${encodeURIComponent(n)}`).catch(() => []);
     }, 250);
   });
@@ -43,13 +94,16 @@
   async function laden() {
     [konzerne, regale, namen] = await Promise.all([api('/api/konzerne'), planLaden(), api('/api/geraetenamen')]);
   }
-  onMount(laden);
+  onMount(async () => {
+    await laden();
+    if (neu) bereiche = [...new Set((await api('/api/admin/artikel?grenze=2000').catch(() => [])).map((x) => x.bereich).filter(Boolean))].sort();
+  });
 
   let fehlt = $derived(
     !konzernId ? 'Bitte eine Firma wählen.' :
     !name.trim() ? 'Bitte den Gerätenamen eingeben.' :
     !(anzahl >= 1) ? 'Die Anzahl muss mindestens 1 sein.' :
-    snOffen ? 'Bitte wählen, welche Geräte fehlen.' :
+    nummern.length > Number(anzahl) ? `Bitte noch ${nummern.length - Number(anzahl)} Seriennummer${nummern.length - Number(anzahl) === 1 ? '' : 'n'} entfernen (×).` :
     neu && !fachId ? 'Bitte einen Platz wählen.' : ''
   );
 
@@ -69,22 +123,26 @@
   async function speichern() {
     if (fehlt) return melden(fehlt, 'fehler');
     speichert = true;
+    const zahl = (v) => (v === '' || v === null ? null : Number(v));
     try {
       if (neu) {
+        const artikel = { ...info, mindestbestand: zahl(info.mindestbestand), sollbestand: zahl(info.sollbestand) };
         const r = await aktion('/api/admin/geraete', {
-          method: 'POST', body: { konzern_id: konzernId, fach_id: fachId, name, anzahl: Number(anzahl), notiz },
+          method: 'POST', body: { konzern_id: konzernId, fach_id: fachId, name, anzahl: Number(anzahl), notiz, nummern, teilenummern, artikel },
         });
         if (r) {
+          if (foto) await aktion(`/api/admin/artikel/${r.artikel_id}/bild`, { method: 'POST', body: { daten: foto } });
           melden(`${anzahl} × ${name} eingelagert.`);
           zuletzt = [{ name, anzahl }, ...zuletzt].slice(0, 5);
           geaendert();
-          name = ''; anzahl = 1; notiz = '';
+          name = ''; anzahl = 1; notiz = ''; nummern = []; teilenummern = []; foto = null;
+          info = { ...LEER }; vorbelegt = { ...LEER }; bekannt = null; hinterlegt = [];
           [regale, namen] = await Promise.all([planLaden(), api('/api/geraetenamen')]);
           namensFeld?.focus();
         }
       } else {
         const r = await aktion(`/api/admin/geraete/${geraet.id}`, {
-          method: 'PUT', body: { konzern_id: konzernId, name, anzahl: Number(anzahl), notiz, seriennummern: snWahl },
+          method: 'PUT', body: { konzern_id: konzernId, name, anzahl: Number(anzahl), notiz, nummern, teilenummern },
         });
         if (r) { melden('Änderungen gespeichert.'); geaendert(); onfertig?.(); }
       }
@@ -136,9 +194,18 @@
     </div>
   </div>
 
-  {#if !neu}
-    <SnWahl nummern={geraet.seriennummern} gesamt={geraet.anzahl} menge={geraet.anzahl - Number(anzahl)} bind:wahl={snWahl} bind:offen={snOffen} frage="Welche Geräte sind nicht mehr da?" />
-  {/if}
+  <div class="feld">
+    <span>Teilenummer <small>steht auf jedem Gerät dieser Sorte gleich (auch Barcode)</small></span>
+    <NummernFeld bind:werte={teilenummern} name="Teilenummer" onneu={teilGescannt}
+      verboten={nummern} verbotenText="ist schon als Seriennummer eingetragen." />
+    {#if neu && hinterlegt.length}<small class="grau">Schon hinterlegt: {hinterlegt.join(', ')}</small>{/if}
+  </div>
+  <div class="feld">
+    <span>Seriennummern <small>bei jedem Gerät anders · {nummern.length} von {anzahl} eingetragen</small></span>
+    <NummernFeld bind:werte={nummern} name="Seriennummer" bind:el={snFeld} ongeaendert={snGeaendert}
+      verboten={[...teilenummern, ...hinterlegt]} verbotenText="ist die Teilenummer, keine Seriennummer." />
+    {#if nummern.length > Number(anzahl)}<small class="zuviel">Es sind mehr Seriennummern als Stück. Bitte die Geräte, die nicht mehr da sind, mit × entfernen.</small>{/if}
+  </div>
 
   <label class="feld">
     <span>Notiz (optional)</span>
@@ -146,6 +213,32 @@
   </label>
 
   {#if neu}
+    {#if !mehr}
+      <button type="button" class="knopf klein auf" onclick={() => (mehr = true)}>+ Beschreibung, Bild und Mindestbestand</button>
+    {:else}
+      <fieldset class="infos">
+        <legend>Zum Gerät allgemein{bekannt ? ' – schon bekannt' : ''} <small>(alles freiwillig)</small></legend>
+        <label class="feld"><span>Was ist das?</span>
+          <input bind:value={info.beschreibung} maxlength="300" placeholder="z. B. Netzwerkkabel 3 m, grau" /></label>
+        <div class="zeile">
+          <label class="feld name"><span>Bereich</span>
+            <input bind:value={info.bereich} list="neubereiche" maxlength="80" placeholder="z. B. Scanner" autocomplete="off" />
+            <datalist id="neubereiche">{#each bereiche as b}<option value={b}></option>{/each}</datalist></label>
+          <label class="feld klein"><span>Mindestbestand</span><input type="number" min="0" bind:value={info.mindestbestand} placeholder="–" /></label>
+          <label class="feld klein"><span>Sollbestand</span><input type="number" min="0" bind:value={info.sollbestand} placeholder="–" /></label>
+        </div>
+        <div class="bilder">
+          {#if foto || bekannt?.bild}<img src={foto ?? `/api/bilder/${bekannt.bild}`} alt="Foto des Geräts" />{/if}
+          <button type="button" class="knopf" onclick={() => fotoFeld.click()}>{foto || bekannt?.bild ? 'Anderes Foto' : 'Foto hinzufügen'}</button>
+          {#if foto}<button type="button" class="knopf klein" onclick={() => (foto = null)}>Foto verwerfen</button>{/if}
+          <input bind:this={fotoFeld} type="file" accept="image/*" hidden onchange={fotoGewaehlt} />
+          <PiktoWahl bind:wert={info.piktogramm} />
+        </div>
+      </fieldset>
+    {/if}
+  {/if}
+
+  {#if neu && !platzFest}
     <div class="feld">
       <span>Platz (Regalfach oder Stellfläche)</span>
       {#if vorschlaege.length}
@@ -162,7 +255,7 @@
     </div>
   {/if}
 
-  {#if zuletzt.length}
+  {#if zuletzt.length && !platzFest}
     <div class="zuletzt">
       <b>Gerade eingelagert:</b>
       {#each zuletzt as z}<span>{z.anzahl} × {z.name}</span>{/each}
@@ -172,9 +265,9 @@
 
   <div class="knoepfe">
     {#if fehlt}<span class="fehlt">{fehlt}</span>{/if}
-    <button type="button" class="knopf" onclick={onabbrechen}>{neu && zuletzt.length ? 'Fertig' : 'Abbrechen'}</button>
+    {#if onabbrechen}<button type="button" class="knopf" onclick={onabbrechen}>{neu && zuletzt.length ? 'Fertig' : 'Abbrechen'}</button>{/if}
     <button type="submit" class="knopf haupt" disabled={speichert || !!fehlt}>
-      {neu ? 'Einlagern' : 'Speichern'}
+      {neu ? (platzFest ? 'Eintragen' : 'Einlagern') : 'Speichern'}
     </button>
   </div>
 </form>
@@ -191,6 +284,16 @@
   .vorschlaege button span { color: var(--grau); font-size: 12px; }
   .vorschlaege button.an { border-color: #dc2626; background: var(--rot-hell); }
   .name { flex: 1 1 260px; }
+  .klein.feld { flex: 0 1 130px; min-width: 0; }
+  .auf { margin-bottom: 14px; }
+  .infos { border: 1px solid var(--linie); border-radius: var(--r); padding: 12px 14px; margin: 0 0 14px; min-width: 0; }
+  .infos legend { font-size: 13px; font-weight: 600; color: var(--grau); padding: 0 6px; }
+  .infos legend small { font-weight: 400; }
+  .bilder { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .bilder img { width: 56px; height: 56px; object-fit: cover; border-radius: var(--r); border: 1px solid var(--linie); }
+  .feld > span small { font-weight: 400; margin-left: 4px; }
+  .grau { color: var(--grau); }
+  .zuviel { color: var(--rot-text); font-weight: 600; }
   .zuletzt {
     display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 4px 0 14px;
     background: var(--gruen-hell); border: 1px solid var(--gruen-linie); padding: 10px 14px; border-radius: var(--r); font-size: 14px;

@@ -56,8 +56,10 @@ def backup_erstellen(grund: str = "auto") -> Path:
     finally:
         quelle.close()
     # Alte automatische Backups aufräumen
-    alle = sorted(BACKUP_ORDNER.glob("lager_*.db"))
-    for alt in alle[:-BEHALTEN]:
+    # (der Stand vor dem Neu-Einräumen bleibt, bis ihn jemand selbst löscht)
+    def zu_alt(ordner: Path) -> list:
+        return sorted(p for p in ordner.glob("lager_*.db") if not p.stem.endswith("_vor-einraeumen"))[:-BEHALTEN]
+    for alt in zu_alt(BACKUP_ORDNER):
         alt.unlink(missing_ok=True)
     # Zusätzliche Kopie in den eingestellten Ordner (falls vorhanden und erreichbar)
     extra = _einstellung("backup_ordner").strip()
@@ -66,7 +68,7 @@ def backup_erstellen(grund: str = "auto") -> Path:
             ordner = Path(extra)
             if ordner.is_dir():
                 shutil.copy2(ziel, ordner / ziel.name)
-                for alt in sorted(ordner.glob("lager_*.db"))[:-BEHALTEN]:
+                for alt in zu_alt(ordner):
                     alt.unlink(missing_ok=True)
         except OSError as e:
             print("Backup in Zusatzordner fehlgeschlagen:", e)

@@ -24,26 +24,14 @@ router = APIRouter(prefix="/api/admin/scan", dependencies=[Depends(angemeldet)])
 chef = APIRouter(prefix="/api/admin/scan", dependencies=[Depends(nur_chef)])
 
 
-def _sn(s: str) -> str:
-    return " ".join((s or "").split()).strip()
-
-
 def _einzel(con, sn: str, konzern_id: Optional[int] = None, name: Optional[str] = None):
     """Das Gerät mit dieser Seriennummer. Kurze Nummern („01“) gibt es bei mehreren Geräten – dann zählt, welches gewählt ist."""
-    rows = con.execute("SELECT * FROM einzelgeraet WHERE seriennummer = ?", (_sn(sn),)).fetchall()
+    rows = con.execute("SELECT * FROM einzelgeraet WHERE seriennummer = ?", (einzeln.sn_norm(sn),)).fetchall()
     if konzern_id and name:
         return next((r for r in rows if r["konzern_id"] == konzern_id and r["name"].lower() == name.strip().lower()), None)
     if len(rows) > 1:
         raise HTTPException(409, "Diese Seriennummer gibt es bei mehreren Geräten – bitte die Teilenummer dazu scannen.")
     return rows[0] if rows else None
-
-
-def _von_unterwegs_abziehen(con, e) -> None:
-    """Das Gerät war mit „kommt evtl. zurück“ mitgenommen: dort austragen, sonst käme es zweimal zurück."""
-    if not e or not e["unterwegs_id"]:
-        return
-    con.execute("DELETE FROM unterwegs WHERE id=? AND anzahl<=1", (e["unterwegs_id"],))
-    con.execute("UPDATE unterwegs SET anzahl=anzahl-1 WHERE id=?", (e["unterwegs_id"],))
 
 
 def _beschreiben(con, e) -> dict:
@@ -96,7 +84,7 @@ def pruefen(sn: str = Query("", max_length=200), code: str = Query("", max_lengt
     """Was ist über Seriennummer/Teilenummer bekannt? Grundlage für die Fragen im Scan-Fenster."""
     with db.verbindung() as con:
         artikel = _artikel_zu_code(con, code) if code.strip() else []
-        rows = con.execute("SELECT * FROM einzelgeraet WHERE seriennummer=? ORDER BY name", (_sn(sn),)).fetchall() if _sn(sn) else []
+        rows = con.execute("SELECT * FROM einzelgeraet WHERE seriennummer=? ORDER BY name", (einzeln.sn_norm(sn),)).fetchall() if einzeln.sn_norm(sn) else []
         if artikel:  # Teilenummer bekannt: nur Geräte, zu denen sie passt
             passt = {(a["konzern_id"], a["name"].lower()) for a in artikel}
             rows = [r for r in rows if (r["konzern_id"], r["name"].lower()) in passt]
@@ -129,7 +117,7 @@ class Raus(BaseModel):
 
 @router.post("/raus")
 def raus(d: Raus) -> dict:
-    sn = _sn(d.seriennummer)
+    sn = einzeln.sn_norm(d.seriennummer)
     with db.verbindung() as con:
         e = _einzel(con, sn, d.konzern_id, d.name) if sn else None
         if e and e["status"] == "raus":
@@ -192,7 +180,7 @@ class Rein(BaseModel):
 
 @router.post("/rein")
 def rein(d: Rein) -> dict:
-    sn = _sn(d.seriennummer)
+    sn = einzeln.sn_norm(d.seriennummer)
     if not sn:
         return _rein_ohne_sn(d)
     with db.verbindung() as con:
@@ -216,7 +204,7 @@ def rein(d: Rein) -> dict:
             if not vf:
                 raise HTTPException(409, "Es ist noch kein Versandregal festgelegt (Verwaltung → Versand).")
             werte = (konzern_id, name, vf)
-            _von_unterwegs_abziehen(con, e)
+            einzeln.von_unterwegs_abziehen(con, e)
             if e:
                 con.execute("UPDATE einzelgeraet SET status='versand', fach_id=?, unterwegs_id=NULL, geaendert=datetime('now','localtime') "
                             "WHERE id=?", (vf, e["id"]))
@@ -236,7 +224,7 @@ def rein(d: Rein) -> dict:
         if not fach:
             raise HTTPException(400, "Bitte ein Fach wählen, in das das Gerät kommt.")
         platz = fach_kurz(con, fach)  # meldet sich, falls es das Fach nicht (mehr) gibt
-        _von_unterwegs_abziehen(con, e)
+        einzeln.von_unterwegs_abziehen(con, e)
         zusammenfuehren(con, konzern_id, fach, name, 1)
         if e:
             einzeln.einbuchen(con, [e["id"]], fach)

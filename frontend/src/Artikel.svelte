@@ -1,5 +1,5 @@
 <script>
-  // Alle Artikel (auch ohne Bestand): Beschreibung, Bereich, Codes, Mindest-/Sollbestand, Bild.
+  // Alle Artikel (auch ohne Bestand): Beschreibung, Bereich, Teilenummer, Mindest-/Sollbestand, Bild.
   import { onMount } from 'svelte';
   import Modal from './Modal.svelte';
   import ArtikelBild from './ArtikelBild.svelte';
@@ -54,7 +54,7 @@
   </div>
 
   <table>
-    <thead><tr><th></th><th>Artikel</th><th>Bereich</th><th class="zahl">Bestand</th><th>Min / Soll</th><th>Codes</th><th></th></tr></thead>
+    <thead><tr><th></th><th>Artikel</th><th>Bereich</th><th class="zahl">Bestand</th><th>Min / Soll</th><th>Teilenummer</th><th></th></tr></thead>
     <tbody>
       {#each sichtbar.slice(0, 400) as a (a.id)}
         <tr class:leer={!a.bestand}>

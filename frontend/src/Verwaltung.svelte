@@ -7,6 +7,7 @@
   import Artikel from './Artikel.svelte';
   import Nachbestellen from './Nachbestellen.svelte';
   import Inventur from './Inventur.svelte';
+  import Einraeumen from './Einraeumen.svelte';
   import Benutzer from './Benutzer.svelte';
   import Updates from './Updates.svelte';
   import Aufraeumen from './Aufraeumen.svelte';
@@ -111,13 +112,13 @@
 
   // [id, Text, nur für Chef]
   const ALLE_REITER = [['lagerplan', 'Lagerplan', true], ['artikel', 'Artikel', false], ['nachbestellen', 'Nachbestellen', false],
-    ['inventur', 'Inventur', false], ['aufraeumen', 'Aufräumen', true], ['versand', 'Versand', false], ['verlauf', 'Verlauf', false], ['drucken', 'Drucken & Etiketten', false],
+    ['inventur', 'Inventur', false], ['einraeumen', 'Neu einräumen', false], ['aufraeumen', 'Aufräumen', true], ['versand', 'Versand', false], ['verlauf', 'Verlauf', false], ['drucken', 'Drucken & Etiketten', false],
     ['konzerne', 'Firmen', true], ['daten', 'Excel & Backup', false], ['benutzer', 'Benutzer', true],
     ['updates', 'Updates', true], ['pin', 'Meine PIN', false]];
   let REITER = $derived(ALLE_REITER.filter(([, , chef]) => !chef || istChef()));
   // Vier Bereiche statt einer langen Reihe – alles bleibt mit einem Klick erreichbar
   const BEREICHE = [
-    ['Lager', ['lagerplan', 'inventur', 'aufraeumen', 'drucken']],
+    ['Lager', ['lagerplan', 'einraeumen', 'inventur', 'aufraeumen', 'drucken']],
     ['Bestand', ['artikel', 'konzerne', 'versand']],
     ['Auswertung', ['nachbestellen', 'verlauf']],
     ['Einstellungen', ['benutzer', 'pin', 'daten', 'updates']],
@@ -144,6 +145,8 @@
   <Artikel />
 {:else if reiter === 'nachbestellen'}
   <Nachbestellen />
+{:else if reiter === 'einraeumen'}
+  <Einraeumen />
 {:else if reiter === 'inventur'}
   <Inventur />
 {:else if reiter === 'benutzer'}

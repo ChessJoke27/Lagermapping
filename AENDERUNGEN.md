@@ -3,6 +3,14 @@
 Neue Versionen stehen oben. Jede Version beginnt mit „## <Versionsnummer>“ – dieser Text wird
 im Programm unter Verwaltung → Updates angezeigt, bevor jemand aktualisiert.
 
+## 2.8.0
+- Neu einräumen (Verwaltung → Lager): Alle Regale werden leer, danach trägt man Fach für Fach ein, was wirklich wo liegt. Vorher wird automatisch gesichert. Unterbrechen und später weitermachen geht jederzeit
+- Teilenummer und Seriennummern lassen sich jetzt beim Einlagern und unter „Bearbeiten“ eintragen, mit dem Scanner oder von Hand
+- Beim Einlagern gehen auch Beschreibung, Bereich, Foto, Piktogramm und Mindestbestand gleich mit
+- Inventur: „Zählen und Nummern erfassen“ speichert jede gescannte Nummer sofort. Fehlende Geräte lassen sich direkt im Fach eintragen
+- Suchen und Scannen findet Geräte auch über die Seriennummer
+- „Codes“ heißt jetzt überall „Teilenummer“. Dasselbe Gerät darf bei mehreren Firmen dieselbe Teilenummer haben
+
 ## 2.7.1
 - 3D-Ansicht: Auf dem Computer im Lager steht jetzt die Startseite als Bild. Die mitlaufende 3D-Ansicht ist wieder raus, dadurch lädt es schneller
 

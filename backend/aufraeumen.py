@@ -26,7 +26,12 @@ SICHERUNG_TAGE = 30
 def hinweise() -> list:
     from .artikel import nachbestellen
     erg = []
-    mind = [a for a in nachbestellen() if a["stufe"] == "unter_mindest"]
+    with db.verbindung() as con:
+        if con.execute("SELECT 1 FROM einstellung WHERE schluessel='einraeumen'").fetchone():
+            n = con.execute("SELECT COUNT(DISTINCT fach_id) FROM geraet WHERE anzahl>0").fetchone()[0]
+            # Solange eingeräumt wird, fehlt fast alles: Hinweise auf den Mindestbestand wären nur Lärm
+            erg.append({"art": "einraeumen", "text": f"Neu einräumen läuft: {n} {'Fach' if n == 1 else 'Fächer'} gefüllt", "ziel": "einraeumen"})
+    mind = [] if erg else [a for a in nachbestellen() if a["stufe"] == "unter_mindest"]
     if mind:
         erg.append({"art": "nachbestellen", "text": f"{len(mind)} Artikel unter Mindestbestand", "ziel": "nachbestellen"})
     with db.verbindung() as con:

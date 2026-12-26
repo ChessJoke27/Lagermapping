@@ -13,7 +13,7 @@
   import { wegPlanen } from './wegsuche.js';
   import { admin, api, aktion, melden, bestaetigen, geaendert } from './zustand.svelte.js';
 
-  let { gid, onschliessen, start = null } = $props();
+  let { gid, onschliessen, start = null, startSn = null } = $props(); // startSn: diese Seriennummer wurde gescannt
 
   let g = $state(null);
   let lager = $state(null);
@@ -42,7 +42,7 @@
   }
   onMount(async () => {
     await laden();
-    if (start === 'entnahme' && g?.anzahl > 0) zuModus('entnahme');  // nach Barcode-Scan: gleich entnehmen
+    if (start === 'entnahme' && g?.anzahl > 0) { zuModus('entnahme'); if (startSn) snWahl = [startSn]; }  // nach Barcode-Scan: gleich entnehmen
   });
 
   function zuModus(m) {
@@ -145,13 +145,14 @@
         </p>
 
         {#if modus === 'ansicht'}
-          {#if g.artikel?.bild || g.artikel?.bereich || g.notiz || g.seriennummern?.length}
+          {#if g.artikel?.bild || g.artikel?.bereich || g.artikel?.codes || g.notiz || g.seriennummern?.length}
             <dl class="angaben">
               {#if g.artikel?.bild || g.artikel?.piktogramm || g.artikel?.bereich}
                 <dt>Bereich</dt>
                 <dd class="mitbild"><ArtikelBild artikel={g.artikel} groesse={g.artikel.bild ? 84 : 32} onclick={() => (fotoGross = true)} />{g.artikel.bereich || '–'}</dd>
               {/if}
               {#if g.notiz}<dt>Notiz</dt><dd>{g.notiz}</dd>{/if}
+              {#if g.artikel?.codes}<dt>Teilenr.</dt><dd class="nummern">{g.artikel.codes.split('\n').join(', ')}</dd>{/if}
               {#if g.seriennummern?.length}
                 <dt>Seriennr.</dt>
                 <dd class="nummern">{g.seriennummern.slice(0, alleSn ? undefined : 4).map((n) => n.seriennummer).join(', ')}
@@ -177,7 +178,7 @@
               <button class="knopf" onclick={() => zuModus('umlagern')}>Umlagern</button>
               <button class="knopf" onclick={() => zuModus('bearbeiten')}>Bearbeiten</button>
               <button class="knopf" onclick={() => window.open(`/druck/geraet/${g.id}?token=${admin.token}`, '_blank')}>Etikett drucken</button>
-              <button class="knopf" disabled={!g.artikel?.id} onclick={() => zuModus('artikel')}>Codes und Bild</button>
+              <button class="knopf" disabled={!g.artikel?.id} onclick={() => zuModus('artikel')}>Beschreibung und Bild</button>
               <button class="knopf gefahr" onclick={loeschen}>Lagerplatz löschen</button>
             {/if}
           </div>
@@ -233,7 +234,7 @@
           </div>
         {:else if modus === 'artikel'}
           <div class="box">
-            <h3>Beschreibung, Codes und Bild</h3>
+            <h3>Beschreibung, Teilenummer und Bild</h3>
             <ArtikelForm artikelId={g.artikel.id} onfertig={async () => { await laden(); modus = 'ansicht'; }}
               onabbrechen={() => (modus = 'ansicht')} />
           </div>

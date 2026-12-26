@@ -9,6 +9,7 @@ Bleibt offen, welches von mehreren Geräten gemeint ist, wird nie geraten: Es ko
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 from typing import Iterable, List, Optional
 
@@ -16,6 +17,32 @@ from fastapi import HTTPException
 
 JETZT = "geaendert=datetime('now','localtime')"
 _RANG = {"lager": 0, "versand": 1, "raus": 2, "versendet": 3}
+
+
+# ---------------------------------------------------------------- Schreibweise der Nummern
+
+def sn_norm(s: str) -> str:
+    return " ".join((s or "").split())
+
+
+def code_norm(code: str) -> str:
+    return re.sub(r"\s+", "", str(code)).upper()
+
+
+def codes_liste(codes: str) -> List[str]:
+    return [c for c in (code_norm(x) for x in re.split(r"[\n,;]+", codes or "")) if c]
+
+
+def codes_pruefen(con: sqlite3.Connection, codes: str, aid: int) -> str:
+    """Teilenummern eines Artikels. Dasselbe Gerät darf es bei mehreren Firmen geben, in einer Firma nur einmal."""
+    liste = codes_liste(codes)
+    for r in con.execute("SELECT name, codes FROM artikel WHERE codes <> '' AND id <> ? "
+                         "AND konzern_id = (SELECT konzern_id FROM artikel WHERE id = ?)", (aid, aid)):
+        doppelt = sorted(set(liste) & set(codes_liste(r["codes"])))
+        if doppelt:
+            raise HTTPException(400, {"code": "nummer", "nummer": doppelt[0],
+                                      "fehler": f"Die Teilenummer {', '.join(doppelt)} gehört schon zu „{r['name']}“."})
+    return "\n".join(dict.fromkeys(liste))
 
 
 def im_fach(con: sqlite3.Connection, konzern_id: int, name: str, fach_id: int) -> List[sqlite3.Row]:
@@ -77,6 +104,51 @@ def umhaengen(con: sqlite3.Connection, von: tuple, nach: tuple, fach_id: Optiona
 def loeschen(con: sqlite3.Connection, konzern_id: int, name: str, fach_id: int) -> None:
     con.execute("DELETE FROM einzelgeraet WHERE status='lager' AND konzern_id=? AND name=? COLLATE NOCASE AND fach_id=?",
                 (konzern_id, name, fach_id))
+
+
+def von_unterwegs_abziehen(con: sqlite3.Connection, e) -> None:
+    """Das Gerät war mit „kommt evtl. zurück“ mitgenommen: dort austragen, sonst käme es zweimal zurück."""
+    if not e or not e["unterwegs_id"]:
+        return
+    con.execute("DELETE FROM unterwegs WHERE id=? AND anzahl<=1", (e["unterwegs_id"],))
+    con.execute("UPDATE unterwegs SET anzahl=anzahl-1 WHERE id=?", (e["unterwegs_id"],))
+
+
+def liste_pruefen(nummern: Iterable[str], anzahl: int, codes: str = "") -> List[str]:
+    """Eingetippte oder gescannte Seriennummern: aufräumen, doppelte weglassen, höchstens so viele wie Stück."""
+    erg = {}
+    for n in (sn_norm(x) for x in nummern):
+        if len(n) > 200:
+            raise HTTPException(400, "Eine Seriennummer ist zu lang (höchstens 200 Zeichen).")
+        if n and code_norm(n) in codes_liste(codes):
+            raise HTTPException(400, {"code": "nummer", "nummer": n, "fehler": f"{n} ist die Teilenummer dieses Geräts, keine Seriennummer."})
+        if n:
+            erg.setdefault(n.lower(), n)
+    if len(erg) > anzahl:
+        raise HTTPException(400, f"Es sind mehr Seriennummern eingetragen ({len(erg)}) als Stück ({anzahl}).")
+    return list(erg.values())
+
+
+def aufnehmen(con: sqlite3.Connection, konzern_id: int, name: str, fach_id: int, nummern: Iterable[str], platz) -> None:
+    """Seriennummern zu Geräten eintragen, die in diesem Fach liegen. Die Stückzahl ändert sich dadurch nicht."""
+    for sn in nummern:
+        e = con.execute("SELECT * FROM einzelgeraet WHERE konzern_id=? AND name=? COLLATE NOCASE AND seriennummer=?",
+                        (konzern_id, name, sn)).fetchone()
+        if e and e["status"] in ("lager", "versand"):
+            wo = platz(con, e["fach_id"]) if e["fach_id"] else "?"
+            raise HTTPException(409, {"code": "nummer", "nummer": sn, "fehler":
+                                      f"Seriennummer {sn} ist schon eingetragen und liegt laut Programm in {wo}. Bitte dort umlagern oder entfernen."})
+        if e:  # war raus und liegt jetzt wieder hier
+            von_unterwegs_abziehen(con, e)
+            einbuchen(con, [e["id"]], fach_id)
+        else:
+            con.execute("INSERT INTO einzelgeraet (seriennummer, konzern_id, name, status, fach_id) VALUES (?,?,?,'lager',?)",
+                        (sn, konzern_id, name, fach_id))
+
+
+def vergessen(con: sqlite3.Connection, ids: List[int]) -> None:
+    """Falsch eingetragene Seriennummern entfernen."""
+    con.execute(f"DELETE FROM einzelgeraet WHERE {_fuer(ids)}", ids)
 
 
 def reparieren(con: sqlite3.Connection) -> int:

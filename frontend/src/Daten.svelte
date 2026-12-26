@@ -131,7 +131,7 @@
     if (r) { melden('Erledigt – das Lager ist leer. Die Sicherung steht unten in der Liste.'); geaendert(); backupsLaden(); }
   }
 
-  const GRUND = { auto: 'automatisch', manuell: 'von Hand', 'vor-import': 'vor Excel-Import', 'vor-wiederherstellung': 'vor Wiederherstellung', 'vor-loeschen': 'vor Regal-Löschen', 'vor-neuanfang': 'vor Neuanfang' };
+  const GRUND = { auto: 'automatisch', manuell: 'von Hand', 'vor-import': 'vor Excel-Import', 'vor-wiederherstellung': 'vor Wiederherstellung', 'vor-loeschen': 'vor Regal-Löschen', 'vor-neuanfang': 'vor Neuanfang', 'vor-einraeumen': 'vor dem Neu-Einräumen' };
   const kb = (n) => (n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 </script>
 
@@ -212,7 +212,7 @@
   {#if istChef()}
   <section class="karte breit">
     <h3>Lager umziehen (anderer Rechner)</h3>
-    <p class="grau">Das komplette Lager – Lagerplan, Bestand, Artikel mit Codes und Fotos, Benutzer und Verlauf – als eine Datei
+    <p class="grau">Das komplette Lager – Lagerplan, Bestand, Artikel mit Teilenummern und Fotos, Benutzer und Verlauf – als eine Datei
       (<code>.lagerpaket</code>). Auf dem neuen Rechner nach der Installation auf der Startseite oder hier einspielen.
       Die PINs kommen mit: Dort meldet man sich mit denselben PINs an wie hier.</p>
     <div class="zeile">

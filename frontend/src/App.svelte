@@ -42,6 +42,7 @@
     }
     return [...m.values()].map((g) => ({ ...g, summe: g.plaetze.reduce((n, p) => n + p.anzahl, 0), plaetze: g.plaetze.sort((a, b) => b.anzahl - a.anzahl) }));
   }
+  let detailSn = $state(null);       // gescannte Seriennummer: beim Entnehmen schon ausgewählt
   let detailStart = $state(null);    // 'entnahme' nach Barcode-Scan: gleich „1 Stück entnehmen“
   let hinweise = $state([]);          // nur für Chefs: Mindestbestand, lange unterwegs, Sicherung
 
@@ -168,10 +169,19 @@
   async function codeGescannt(code) {
     let r;
     try { r = await api(`/api/code?c=${encodeURIComponent(code)}`); } catch (e) { return melden(e.message, 'fehler'); }
-    detailId = null;
+    detailId = null; detailSn = null;
     if (r.typ === 'fach') { fachOffen = r.fach_id; return; }
     if (r.typ === 'unbekannt') { unbekannterCode = r.code; return; }
-    const a = r.artikel.find((x) => x.bestand > 0) ?? r.artikel[0];
+    if (r.typ === 'seriennummer') {
+      const da = r.geraete.filter((x) => x.geraet_id);
+      if (da.length === 1) { detailStart = 'entnahme'; detailSn = da[0].id; detailId = da[0].geraet_id; }
+      else if (da.length) { ansicht = 'suche'; suchen(code); }
+      else melden(`${r.geraete[0].name} (SN ${code}) ist gerade nicht im Lager.`, 'fehler');
+      return;
+    }
+    const imLager = r.artikel.filter((x) => x.bestand > 0);
+    if (imLager.length > 1) { ansicht = 'suche'; suchen(code); return; } // gleiches Gerät bei mehreren Firmen
+    const a = imLager[0] ?? r.artikel[0];
     if (!a.bestand) return melden(`${a.name} (${a.konzern.name}) ist gerade nicht im Lager.`, 'fehler');
     const voll = await api(`/api/artikel/${a.id}`);
     if (voll.faecher.length === 1) { detailStart = 'entnahme'; detailId = voll.faecher[0].geraet_id; }
@@ -433,7 +443,7 @@
 
 {#if detailId}
   {#key detailId}
-    <Detail gid={detailId} start={detailStart} onschliessen={() => { detailId = null; detailStart = null; }} />
+    <Detail gid={detailId} start={detailStart} startSn={detailSn} onschliessen={() => { detailId = null; detailStart = null; detailSn = null; }} />
   {/key}
 {/if}
 

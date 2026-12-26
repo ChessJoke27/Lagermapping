@@ -395,12 +395,24 @@ def entnahme_rueckgaengig(d: EntnahmeZurueck) -> dict:
 
 # ================================================================ Geräte (PIN)
 
+class ArtikelAngaben(BaseModel):
+    """Beim Einlagern gleich mit ausgefüllt. Leer gelassenes ändert nichts an dem, was schon hinterlegt ist."""
+    beschreibung: str = Field("", max_length=300)
+    bereich: str = Field("", max_length=80)
+    piktogramm: str = Field("", max_length=40)
+    mindestbestand: Optional[int] = Field(None, ge=0, le=100000)
+    sollbestand: Optional[int] = Field(None, ge=0, le=100000)
+
+
 class GeraetNeu(BaseModel):
     konzern_id: int
     fach_id: int
     name: str = Field(..., min_length=1, max_length=150)
     anzahl: int = Field(1, ge=1, le=100000)
     notiz: str = Field("", max_length=300)
+    nummern: List[str] = Field([], max_length=5000)        # Seriennummern der neuen Stücke
+    teilenummern: List[str] = Field([], max_length=50)     # kommen zu den schon hinterlegten dazu
+    artikel: Optional[ArtikelAngaben] = None
 
 
 class GeraetAendern(BaseModel):
@@ -409,6 +421,14 @@ class GeraetAendern(BaseModel):
     anzahl: int = Field(..., ge=1, le=100000)
     notiz: str = Field("", max_length=300)
     seriennummern: List[int] = []  # wird die Anzahl kleiner: welche Einzelgeräte fehlen
+    nummern: Optional[List[str]] = Field(None, max_length=5000)       # alle Seriennummern in diesem Fach (None = nicht ändern)
+    teilenummern: Optional[List[str]] = Field(None, max_length=50)    # alle Teilenummern (None = nicht ändern)
+
+
+class Nummern(BaseModel):
+    nummern: Optional[List[str]] = Field(None, max_length=5000)
+    teilenummern: Optional[List[str]] = Field(None, max_length=50)
+    anzahl: Optional[int] = Field(None, ge=1, le=100000)   # so viele liegen wirklich da (nur nach oben)
 
 
 class Umlagern(BaseModel):
@@ -421,6 +441,66 @@ admin = APIRouter(prefix="/api/admin", dependencies=[Depends(angemeldet)])
 chef = APIRouter(prefix="/api/admin", dependencies=[Depends(nur_chef)])  # Lagerplan, Firmen, Zurücksetzen
 
 
+def _codes(con: sqlite3.Connection, konzern_id: int, name: str) -> str:
+    r = con.execute("SELECT codes FROM artikel WHERE konzern_id=? AND name=? COLLATE NOCASE", (konzern_id, name)).fetchone()
+    return r[0] if r else ""
+
+
+def teilenummern_setzen(con: sqlite3.Connection, konzern_id: int, name: str, nummern: List[str], dazu: bool = False) -> None:
+    artikel_sichern(con, konzern_id, name)
+    a = con.execute("SELECT id, codes FROM artikel WHERE konzern_id=? AND name=? COLLATE NOCASE", (konzern_id, name)).fetchone()
+    codes = einzeln.codes_pruefen(con, "\n".join(([a["codes"]] if dazu else []) + nummern), a["id"])
+    if codes != a["codes"]:
+        con.execute("UPDATE artikel SET codes=? WHERE id=?", (codes, a["id"]))
+        protokoll(con, "Teilenummer geändert", name, konzern_name(con, konzern_id), von=a["codes"].replace("\n", ", "),
+                  nach=codes.replace("\n", ", "))
+
+
+def _nummern_protokoll(con: sqlite3.Connection, konzern_id: int, name: str, fach_id: int, dazu: List[str], weg: List[str]) -> None:
+    """Eine Zeile je Gerät und Fach: Wer 20 Geräte hintereinander scannt, soll nicht 20 Zeilen im Verlauf haben."""
+    platz, kname = fach_kurz(con, fach_id), konzern_name(con, konzern_id)
+    if weg:
+        protokoll(con, "Seriennummer entfernt", name, kname, von=", ".join(weg), nach=platz)
+    if not dazu:
+        return
+    text = ", ".join(dazu)
+    z = con.execute("SELECT id, aktion, geraet, konzern, von, nach, person, zeit > datetime('now','localtime','-30 minutes') AS frisch "
+                    "FROM verlauf ORDER BY id DESC LIMIT 1").fetchone()
+    b = aktueller_benutzer.get()
+    if z and z["frisch"] and (z["aktion"], z["geraet"], z["konzern"], z["von"], z["person"]) == \
+            ("Seriennummern erfasst", name, kname, platz, b["name"] if b else ""):
+        con.execute("UPDATE verlauf SET nach=nach || ', ' || ?, anzahl=anzahl+?, zeit=datetime('now','localtime') WHERE id=?",
+                    (text, len(dazu), z["id"]))
+    else:
+        protokoll(con, "Seriennummern erfasst", name, kname, von=platz, nach=text, anzahl=len(dazu))
+
+
+@admin.put("/geraete/{gid}/nummern")
+def nummern_erfassen(gid: int, d: Nummern) -> dict:
+    """Seriennummern und Teilenummern eintragen, ohne sonst etwas zu ändern (Inventur: jeder Scan wird sofort gespeichert).
+    Liegen mehr Geräte da, als das Programm weiß, geht die Stückzahl mit hoch."""
+    with db.verbindung() as con:
+        g = geraet_laden(con, gid)
+        k, name, fach = g["konzern_id"], g["name"], g["fach_id"]
+        if d.teilenummern is not None:
+            teilenummern_setzen(con, k, name, d.teilenummern)
+        anzahl = max(g["anzahl"], d.anzahl or 0)
+        if d.nummern is not None:
+            soll = einzeln.liste_pruefen(d.nummern, anzahl, _codes(con, k, name))
+            da = einzeln.im_fach(con, k, name, fach)
+            weg = [z for z in da if z["seriennummer"].lower() not in {s.lower() for s in soll}]
+            neu = [s for s in soll if s.lower() not in {z["seriennummer"].lower() for z in da}]
+            einzeln.vergessen(con, [z["id"] for z in weg])
+            einzeln.aufnehmen(con, k, name, fach, neu, fach_kurz)
+            _nummern_protokoll(con, k, name, fach, neu, [z["seriennummer"] for z in weg])
+        if anzahl > g["anzahl"]:
+            con.execute("UPDATE geraet SET anzahl=?, geaendert=datetime('now','localtime') WHERE id=?", (anzahl, gid))
+            protokoll(con, "Inventur", name, g["konzern_name"], von=f"{g['anzahl']} Stück laut Programm",
+                      nach=f"{anzahl} Stück gezählt ({fach_kurz(con, fach)})", anzahl=anzahl - g["anzahl"])
+        return {"anzahl": anzahl, "seriennummern": einzeln.kurz(einzeln.im_fach(con, k, name, fach)),
+                "teilenummern": einzeln.codes_liste(_codes(con, k, name))}
+
+
 @admin.post("/geraete")
 def geraet_neu(d: GeraetNeu) -> dict:
     name = " ".join(d.name.split())
@@ -429,7 +509,17 @@ def geraet_neu(d: GeraetNeu) -> dict:
         ziel = fach_kurz(con, d.fach_id)
         gid = zusammenfuehren(con, d.konzern_id, d.fach_id, name, d.anzahl, d.notiz.strip())
         protokoll(con, "Eingelagert", name, kname, nach=ziel, anzahl=d.anzahl)
-    return {"id": gid}
+        if d.teilenummern:
+            teilenummern_setzen(con, d.konzern_id, name, d.teilenummern, dazu=True)
+        neu = einzeln.liste_pruefen(d.nummern, d.anzahl, _codes(con, d.konzern_id, name))
+        einzeln.aufnehmen(con, d.konzern_id, name, d.fach_id, neu, fach_kurz)
+        _nummern_protokoll(con, d.konzern_id, name, d.fach_id, neu, [])
+        aid = artikel_sichern(con, d.konzern_id, name)
+        for feld, wert in (d.artikel.model_dump() if d.artikel else {}).items():
+            wert = wert.strip() if isinstance(wert, str) else wert
+            if wert not in ("", None):
+                con.execute(f"UPDATE artikel SET {feld}=? WHERE id=?", (wert, aid))
+    return {"id": gid, "artikel_id": aid}
 
 
 @admin.put("/geraete/{gid}")
@@ -439,8 +529,20 @@ def geraet_aendern(gid: int, d: GeraetAendern) -> dict:
         alt = geraet_laden(con, gid)
         kname = konzern_name(con, d.konzern_id)
         nummern = einzeln.im_fach(con, alt["konzern_id"], alt["name"], alt["fach_id"])
-        einzeln.ausbuchen(con, einzeln.auswaehlen(nummern, alt["anzahl"], alt["anzahl"] - d.anzahl, d.seriennummern, alt["name"]))
-        dazu = 0
+        neue_nummern: List[str] = []
+        if d.nummern is None:
+            einzeln.ausbuchen(con, einzeln.auswaehlen(nummern, alt["anzahl"], alt["anzahl"] - d.anzahl, d.seriennummern, alt["name"]))
+        else:
+            soll = einzeln.liste_pruefen(d.nummern, d.anzahl)
+            behalten, bekannt = {s.lower() for s in soll}, {z["seriennummer"].lower() for z in nummern}
+            weg = [z for z in nummern if z["seriennummer"].lower() not in behalten]
+            neue_nummern = [s for s in soll if s.lower() not in bekannt]
+            if d.anzahl < alt["anzahl"]:  # das Gerät ist nicht mehr da
+                einzeln.ausbuchen(con, [z["id"] for z in weg])
+            else:                         # die Nummer war falsch
+                einzeln.vergessen(con, [z["id"] for z in weg])
+            _nummern_protokoll(con, alt["konzern_id"], alt["name"], alt["fach_id"], [], [z["seriennummer"] for z in weg])
+        dazu, codes_dazu = 0, False
         if (alt["name"], alt["konzern_id"]) != (name, d.konzern_id):
             # Umbenannt: Stammdaten (Beschreibung, Codes, Bild …) mitnehmen, wenn sonst niemand den
             # alten Namen nutzt und es den neuen noch nicht gibt.
@@ -450,6 +552,7 @@ def geraet_aendern(gid: int, d: GeraetAendern) -> dict:
             if not andere and not ziel:
                 con.execute("UPDATE artikel SET konzern_id=?, name=? WHERE konzern_id=? AND name=?",
                             (d.konzern_id, name, alt["konzern_id"], alt["name"]))
+            codes_dazu = bool(ziel)  # das Gerät gibt es unter dem neuen Namen schon: dessen Teilenummern behalten
             artikel_sichern(con, d.konzern_id, name)
             # Seriennummern mitnehmen: aus diesem Fach immer, alles andere (raus, Versand) nur, wenn der alte Name ausstirbt
             einzeln.umhaengen(con, (alt["konzern_id"], alt["name"]), (d.konzern_id, name), alt["fach_id"] if andere else None)
@@ -474,6 +577,12 @@ def geraet_aendern(gid: int, d: GeraetAendern) -> dict:
         if aenderungen:
             protokoll(con, "Geändert", name, kname, von="; ".join(aenderungen),
                       nach=fach_kurz(con, alt["fach_id"]))
+        if d.teilenummern is not None:
+            teilenummern_setzen(con, d.konzern_id, name, d.teilenummern, dazu=codes_dazu)
+        if d.nummern is not None:
+            einzeln.liste_pruefen(d.nummern, d.anzahl, _codes(con, d.konzern_id, name))
+            einzeln.aufnehmen(con, d.konzern_id, name, alt["fach_id"], neue_nummern, fach_kurz)
+            _nummern_protokoll(con, d.konzern_id, name, alt["fach_id"], neue_nummern, [])
     return {"ok": True}
 
 
@@ -891,7 +1000,7 @@ def zuruecksetzen(d: Zuruecksetzen) -> dict:
             con.execute("DELETE FROM element")
             con.execute("DELETE FROM konzern")
             con.execute("DELETE FROM verlauf")
-            con.execute("DELETE FROM einstellung WHERE schluessel IN ('start_tuer', 'versand_regal')")
+            con.execute("DELETE FROM einstellung WHERE schluessel IN ('start_tuer', 'versand_regal', 'einraeumen', 'namen_ab')")
         protokoll(con, "Neu begonnen", nach="alle Geräte gelöscht" if d.was == "geraete" else "komplettes Lager gelöscht",
                   von=f"Sicherung: {sicherung.name}")
     return {"ok": True, "sicherung": sicherung.name}

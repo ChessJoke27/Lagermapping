@@ -26,7 +26,7 @@ from .drucken import router as druck_router
 from .verwaltung import router as verwaltung_router
 from . import artikel as artikel_modul
 
-VERSION = "2.7.1"
+VERSION = "2.8.0"
 HOST = "127.0.0.1"
 PORT = 8765
 FRONTEND = db.BASIS / "frontend" / "dist"
@@ -76,6 +76,8 @@ from .aktualisieren import router as update_router
 from .aufraeumen import router as aufraeumen_router  # noqa: E402
 app.include_router(update_router)
 app.include_router(aufraeumen_router)
+from .einraeumen import router as einraeumen_router  # noqa: E402
+app.include_router(einraeumen_router)
 from .scan import router as scan_router, chef as scan_chef  # noqa: E402
 app.include_router(scan_router)
 app.include_router(scan_chef)
@@ -303,11 +305,12 @@ def geraet(gid: int) -> dict:
 def geraetenamen() -> list:
     """Alle je verwendeten Gerätenamen – für die Autovervollständigung beim Einlagern."""
     with db.verbindung() as con:
+        ab = con.execute("SELECT wert FROM einstellung WHERE schluessel='namen_ab'").fetchone()
         rows = con.execute(
             "SELECT name FROM geraet GROUP BY name COLLATE NOCASE "
             "UNION SELECT name FROM artikel "
-            "UNION SELECT geraet FROM verlauf WHERE geraet != '' AND geraet NOT LIKE '% (SN %' ORDER BY 1 COLLATE NOCASE"
-        ).fetchall()
+            "UNION SELECT geraet FROM verlauf WHERE geraet != '' AND geraet NOT LIKE '% (SN %' AND zeit >= ? ORDER BY 1 COLLATE NOCASE",
+            (ab[0] if ab else "",)).fetchall()
     gesehen, namen = set(), []
     for (n,) in rows:
         if n.lower() not in gesehen:
@@ -368,6 +371,10 @@ def suche(q: str = Query("", max_length=100)) -> dict:
     tokens = _woerter(q)
     with db.verbindung() as con:
         rows = _bestand(con)
+        nummern: Dict[tuple, str] = {}
+        for e in con.execute("SELECT konzern_id, name, fach_id, GROUP_CONCAT(seriennummer, ' ') AS sn FROM einzelgeraet "
+                             "WHERE status='lager' GROUP BY konzern_id, name, fach_id"):
+            nummern[(e["konzern_id"], e["name"].lower(), e["fach_id"])] = e["sn"]
     q_n = " ".join(tokens)
 
     def durchsuchen(unscharf: bool) -> tuple:
@@ -379,7 +386,7 @@ def suche(q: str = Query("", max_length=100)) -> dict:
                 ft = fach_text(row)
                 heu = " ".join([row["name"], row["konzern_name"], ("stellfläche boden " if row["regal_art"] == "stellflaeche" else "regal ") + row["regal_name"],
                                 ft["kurz"], row["notiz"], row["beschreibung"], row["bereich"], row["codes"]])
-                heu_n = _norm(heu)
+                heu_n = _norm(heu + " " + nummern.get((row["konzern_id"], row["name"].lower(), row["fach_id"]), ""))
                 if unscharf:
                     worte = _woerter(heu)
                     if not all(t in heu_n or any(_aehnlich(t, w) for w in worte) for t in tokens):
